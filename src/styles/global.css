@@ -327,7 +327,6 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .tipbox{position:absolute;z-index:50;background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;color:var(--tx);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 .tipbox span{color:var(--mu);font-size:11.5px}.tipbox p{margin:4px 0 0;color:var(--mu)}
 .exh{display:flex;justify-content:space-between;margin:0;padding:0 16px 6px;font-size:11px;color:var(--fa)}
-.exh2{justify-content:flex-start;gap:14px;margin-top:-4px}
 .exc-2>span{display:block;overflow:hidden;text-overflow:ellipsis}
 .exc-2 [data-f=gap]{min-width:4.4em}.exc-2 [data-f=sp].w{color:var(--warn)}
 .sc .acc{margin-top:0}
@@ -363,3 +362,10 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
   .exd>summary,.exh,.exc summary,.exc-o,.ex-n,.acc{padding-left:16px;padding-right:16px}
   .sp-c{height:260px}
 }
+
+/* 기준가 문장: 숫자 칸은 inline-block(폭은 서버가 min-width로 지정) */
+.bl .bv>span,.bl .bvc>span{display:inline-block}
+.bl .bvc{font-weight:600}
+.exd-t{display:inline-flex;align-items:center}
+.tipbox>div+div{margin-top:8px}
+.m-KR .bl .c-krw{display:inline-block!important}

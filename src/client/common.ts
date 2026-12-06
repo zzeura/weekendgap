@@ -82,13 +82,14 @@ document.addEventListener('click', (e) => {
   const same = tipBox?.dataset.k === b.dataset.tip;
   closeTip();
   if (same) return;
-  const t = TERMS[root.lang === 'en' ? 'en' : 'ko'][b.dataset.tip as TermKey];
-  if (!t) return;
+  // data-tip="spread,funding,gap"처럼 여러 용어를 한 팝오버에
+  const ts = b.dataset.tip!.split(',').map((k) => TERMS[root.lang === 'en' ? 'en' : 'ko'][k as TermKey]).filter(Boolean);
+  if (!ts.length) return;
   tipBox = document.createElement('div');
   tipBox.className = 'tipbox';
   tipBox.dataset.k = b.dataset.tip!;
   tipBox.setAttribute('role', 'dialog');
-  tipBox.innerHTML = `<b>${t.label}</b> <span>${t.orig}</span><p>${t.desc}</p>`;
+  tipBox.innerHTML = ts.map((t) => `<div><b>${t.label}</b> <span>${t.orig}</span><p>${t.desc}</p></div>`).join('');
   document.body.appendChild(tipBox);
   const r = b.getBoundingClientRect();
   const w = Math.min(300, window.innerWidth - 24);

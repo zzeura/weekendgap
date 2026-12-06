@@ -51,6 +51,13 @@ const basisNote = isKR && s.baseKind !== 'official' && s.baseErr !== null
     : (ko ? '선물 기준 추정(오차 미측정)' : 'Futures-based estimate (error not measured)');
 const absChg = s.rep !== null && s.base !== null ? s.rep - s.base : null;
 const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
+// 기준가 문장 "금요일 종가 $30.97 대비 +$1.40 · 추정 ⓘ": 숫자 칸은 처음 글자 수 + 1자리만큼 폭을 잡아 두어
+// 값이 바뀌어도(자릿수 하나 늘어도) 뒤의 "· 추정 ⓘ"가 밀리지 않는다(CLS 0). '원'은 2칸으로 센다
+const mw = (t: string) => `min-width:${[...t].reduce((a, c) => a + (c === '원' ? 2 : 1), 0) + 1}ch`;
+const baseU = s.base !== null ? usd(s.base) : '—';
+const baseK = s.base !== null ? krw(s.base * rate, lang) : '—';
+const chgU = absChg !== null ? sign(absChg) + (isIdx ? pts(Math.abs(absChg)) : usdLike(Math.abs(absChg), s.base ?? 1)) : null;
+const chgK = absChg !== null ? sign(absChg) + krw(Math.abs(absChg) * rate, lang) : null;
 const pct1 = (r: number | null) => (r === null ? '—' : pct(r, 1));
 const sp2 = (r: number | null) => (r === null ? '—' : `${(r * 100).toFixed(r < 0.001 ? 3 : 2)}%`);
 const fxLabel = snapshot.fx.src === 'usdt'
@@ -108,10 +115,13 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
             </div>
             <div class="bl" id="basis" title={`${basisWhen}${s.baseSrc ? ` · ${sourceLabel(s.baseSrc, lang)}` : ''}`}>
               <span class="lb" id="basis-t">{basisWord(lst, now, lang, isKR)}</span>
+              <b class="bv num"><span class="c-usd" id="basis-u">{baseU}</span><span class="c-krw" id="basis-k">{baseK}</span></b>
+              {absChg !== null && <Fragment>
+                <span class="lb">{ko ? '대비' : 'vs'}</span>
+                <span class={`bvc num ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd" style={mw(chgU!)}>{chgU}</span><span class="c-krw" style={mw(chgK!)}>{chgK}</span></span>
+              </Fragment>}
               {!(isKR && s.baseKind !== 'official') && <span class="lb" id="basis-k2">· {s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'est.')}</span>}
               <button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button>
-              <b class="bv num"><span class="c-usd" id="basis-u">{s.base !== null ? usd(s.base) : '—'}</span><span class="c-krw" id="basis-k">{s.base !== null ? krw(s.base * rate, lang) : '—'}</span></b>
-              {absChg !== null && <span class={`bvc num ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd">{sign(absChg)}{isIdx ? pts(Math.abs(absChg)) : usdLike(Math.abs(absChg), s.base ?? 1)}</span><span class="c-krw">{sign(absChg)}{krw(Math.abs(absChg) * rate, lang)}</span></span>}
               <div class="bpop" id="bpop" role="dialog" hidden>
                 <p id="bpop-t">{basisNote}</p>
                 <p>{ko ? '공식 종가는 증권사 앱에서 확인하세요.' : 'Check the official close in your brokerage app.'}</p>
@@ -134,9 +144,8 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
 
     <aside class="sc">
       <details class="card exd" id="exd" open>
-        <summary>{d.exchanges}<span class="bg w exdv" id="divb" hidden={!s.diverge}>⚠︎{d.diverge}</span></summary>
+        <summary><span class="exd-t">{d.exchanges}<button class="ti" type="button" data-tip="spread,funding,gap" aria-label={ko ? '호가 차이·펀딩비·지수 대비 설명' : 'About spread, funding, vs index'}>ⓘ</button></span><span class="bg w exdv" id="divb" hidden={!s.diverge}>⚠︎{d.diverge}</span></summary>
         <p class="exh"><span>{TT.mark.label}<Fragment set:html={tip('mark')} /></span><span>{TT.vsmain.label}<Fragment set:html={tip('vsmain')} /></span></p>
-        <p class="exh exh2"><span>{TT.spread.label}<Fragment set:html={tip('spread')} /></span><span>{TT.funding.label}<Fragment set:html={tip('funding')} /></span><span>{TT.gap.label}<Fragment set:html={tip('gap')} /></span></p>
         <ul class="exc num">
           {rows.map((q) => (
             <li data-sym={q.sym} data-ex={q.ex} class:list={{ head: q.sym === s.headSym }}>
