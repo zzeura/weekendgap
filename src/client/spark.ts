@@ -28,6 +28,7 @@ export function sparkline(o: SparkOpts) {
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return; // 레이아웃 확정 전(크기 0)에는 그리지 않는다. 크기가 생기면 ResizeObserver가 다시 그린다
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);

@@ -3,6 +3,7 @@
 // - Binance가 헤드라인인 행은 흐리게 시작하고, 로드 즉시 premiumIndex(전 종목 1회 호출)로 채운다(첫 반영은 플래시 없음).
 import { usd, krw, pts, pctArrow, dir } from '../lib/format';
 import { setDigits } from './flash';
+import { bnFetch } from '../lib/bnrest';
 import { change, headline, type HeadVenue } from '../lib/price';
 import { STALE_MS, THIN_SPREAD } from '../config';
 import type { Market } from '../lib/market';
@@ -120,7 +121,7 @@ export function startLiveList(detailTickers: () => string[]) {
   const bnSyms = new Set(venues.filter((v) => v.ex === 'bn').map((v) => v.sym));
   const bnHeads = new Set([...st.values()].map((s) => s.head).filter((h): h is string => !!h && bnSyms.has(h)));
   if (bnHeads.size) {
-    fetch('https://fapi.binance.com/fapi/v1/premiumIndex')
+    bnFetch('https://fapi.binance.com/fapi/v1/premiumIndex')
       .then((r) => (r.ok ? r.json() : []))
       .then((xs: { symbol: string; markPrice: string; indexPrice: string }[]) => {
         for (const x of xs) if (bnHeads.has(x.symbol) && !st.get(bySym.get(x.symbol)!)?.live.has(x.symbol)) onPatch(x.symbol, { px: Number(x.markPrice), ox: Number(x.indexPrice) });

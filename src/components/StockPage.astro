@@ -134,6 +134,7 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
           <div class="sp-box">
             <canvas class="sp-c" id="spark" role="img" aria-label={d.chartHint}></canvas>
             <div class="sp-tip num" id="sptip" hidden></div>
+            <div class="sp-err" id="sperr" hidden>{ko ? '차트를 불러오지 못했어요' : "Couldn't load the chart"} · <button type="button" id="spretry">{ko ? '다시 시도' : 'Retry'}</button></div>
           </div>
           <p class="sp-cap" id="spsrc">{headName}</p>
         </div>

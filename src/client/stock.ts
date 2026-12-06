@@ -15,6 +15,7 @@ import { loadCandles } from './candles';
 import { startFeed } from './feed';
 import { fetchBase, estimateBase } from './base';
 import { setDigits } from './flash';
+import { BnBlocked, bnFetch } from '../lib/bnrest';
 import { set } from './prefs';
 import { liveChg, lang as getLang } from './state';
 
@@ -105,18 +106,57 @@ const spark = sparkline({
   band,
   bandText: ko ? { after: '애프터', night: '주말/야간', pre: '프리' } : { after: 'After', night: 'Weekend/Night', pre: 'Pre' },
 });
+// ── 차트 로드: 헤드라인 거래소 캔들 → 실패 시 최대 3회 재시도(0.5·1·2초, Binance 차단 418/429는 재시도하지 않음)
+//    → 그래도 안 되면 다른 거래소 캔들(캡션에 "차트 ○○") → 모두 실패하면 "차트를 불러오지 못했어요 · 다시 시도"(빈 상자 금지).
+//    늦게 도착한 이전 요청 결과는 버린다(token). 탭으로 돌아왔을 때 차트가 비어 있으면 다시 로드
 let sparkVenue = '';
-function loadSpark(v: V | null) {
-  if (!v || !q.baseTs || v.sym === sparkVenue) return;
-  sparkVenue = v.sym;
-  loadCandles(v, q.baseTs, base).then((c) => {
-    if (!c) return;
-    spark.set(c);
-    const m = c.step / 60_000;
-    ivText = m < 60 ? (ko ? `${m}분` : `${m}m`) : (ko ? `${m / 60}시간` : `${m / 60}h`);
-    writeCaption();
-  });
+let sparkOk = false;
+let sparkToken = 0;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function candlesWithRetry(v: V) {
+  for (let a = 0; ; a++) {
+    try { return await loadCandles(v, q.baseTs!, base); } catch (e) {
+      if (e instanceof BnBlocked || a >= 3) throw e;
+      await sleep(500 * 2 ** a);
+    }
+  }
 }
+function showSparkErr(on: boolean) {
+  const e = el('sperr');
+  if (e) e.hidden = !on;
+}
+function loadSpark(v: V | null, force = false) {
+  if (!v || !q.baseTs || (!force && v.sym === sparkVenue)) return;
+  sparkVenue = v.sym;
+  const my = ++sparkToken;
+  showSparkErr(false);
+  const order = [v, ...[...venues.values()].filter((x) => x.sym !== v.sym && !(binanceDown && x.ex === 'bn')).sort((a, b) => b.vol - a.vol)];
+  (async () => {
+    for (const x of order) {
+      try {
+        const c = await candlesWithRetry(x);
+        if (my !== sparkToken) return;
+        spark.set(c);
+        sparkOk = true;
+        const m = c.step / 60_000;
+        const iv = m < 60 ? (ko ? `${m}분` : `${m}m`) : (ko ? `${m / 60}시간` : `${m / 60}h`);
+        ivText = x.sym === v.sym ? iv : `${ko ? '차트' : 'chart'} ${venueShort(x, lang)} ${iv}`;
+        writeCaption();
+        return;
+      } catch {
+        if (my !== sparkToken) return;
+      }
+    }
+    sparkOk = false;
+    ivText = '';
+    writeCaption();
+    showSparkErr(true);
+  })();
+}
+el('spretry')?.addEventListener('click', () => loadSpark(pick().v, true));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !sparkOk && sparkVenue) loadSpark(pick().v, true);
+});
 
 function setPair(node: Element | null, a: string, b: string) {
   if (!node) return;
@@ -229,7 +269,7 @@ function patch(sym: string, p: Partial<V>) {
 // 헤드라인이 Binance면 WS를 기다리지 않고 REST 1회로 바로 채운다(첫 반영은 플래시 없음)
 const headV = q.head ? venues.get(q.head) : undefined;
 if (headV?.ex === 'bn') {
-  fetch(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${headV.sym}`)
+  bnFetch(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${headV.sym}`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((d: { markPrice: string; indexPrice: string; lastFundingRate: string }) => {
       if (!live.has(headV.sym)) patch(headV.sym, { px: Number(d.markPrice), ox: Number(d.indexPrice), f: Number(d.lastFundingRate) * (24 / (headV.fi || 8)) * 365 });
