@@ -1,7 +1,7 @@
 // 거래 시간 계산: 정규장 개장/폐장, 휴장일, 서머타임.
 // 브라우저(시장 상태 바)와 Worker(cron, 기준가 시각) 양쪽에서 같은 코드를 쓴다.
 // 시간대 변환은 Intl만 사용한다(라이브러리 없음). 서머타임은 IANA tz 데이터가 처리한다.
-import holidays from '../../data/holidays.json';
+import holidays from '../../data/holidays.json' with { type: 'json' };
 
 export type Market = 'US' | 'KR';
 

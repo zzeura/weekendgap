@@ -1,1 +1,12 @@
-{"xyz":"trade[XYZ]","io":"EntropyIO","para":"Paragon"}
+{
+ "xyz": "XYZ",
+ "flx": "Felix Exchange",
+ "vntl": "Ventuals",
+ "hyna": "HyENA",
+ "km": "Markets by Kinetiq",
+ "abcd": "ABCDEx",
+ "cash": "dreamcash",
+ "para": "Paragon",
+ "mkts": "Markets By Kinetiq",
+ "io": "EntropyIO"
+}

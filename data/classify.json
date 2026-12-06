@@ -1,0 +1,262 @@
+{
+ "_note": "build-universe 분류 규칙. 근거는 scripts/build-universe.ts 주석 참고. 거래소 심볼이 바뀌면 여기만 고친다.",
+ "exclude": {
+  "_why": "SEC 티커와 우연히 겹치지만 주식이 아닌 HL 종목(원자재·FX·금리·변동성·암호화폐 지수·비상장 지분)",
+  "list": [
+   "GOLD",
+   "SILVER",
+   "CL",
+   "HO",
+   "COPPER",
+   "NATGAS",
+   "BRENTOIL",
+   "PLATINUM",
+   "PALLADIUM",
+   "URANIUM",
+   "ALUMINIUM",
+   "CORN",
+   "WHEAT",
+   "TTF",
+   "OIL",
+   "GAS",
+   "JPY",
+   "EUR",
+   "GBP",
+   "KRW",
+   "DXY",
+   "10Y",
+   "2Y",
+   "30Y",
+   "VIX",
+   "VOL",
+   "BVIV",
+   "TOTAL2",
+   "OTHERS",
+   "BTCD",
+   "H100",
+   "OAI",
+   "ANTH",
+   "OPENAI",
+   "ANTHROPIC",
+   "SPACEX",
+   "USDEX"
+  ]
+ },
+ "index": {
+  "_why": "HL 지수 코인 → 사이트 티커. 미국·한국 지수만 다룬다(JP225·NIFTY 등 제외)",
+  "xyz:XYZ100": {
+   "t": "NDX",
+   "en": "Nasdaq-100",
+   "mkt": "US"
+  },
+  "xyz:SP500": {
+   "t": "SPX",
+   "en": "S&P 500",
+   "mkt": "US"
+  },
+  "xyz:KR200": {
+   "t": "KR200",
+   "en": "KOSPI 200",
+   "mkt": "KR"
+  }
+ },
+ "kr": {
+  "_why": "한국 섹션 종목. hl/bn은 거래소별 기초자산 이름, code는 KRX 종목코드(전체 검색 목록과 중복 제거용)",
+  "SMSN": {
+   "en": "Samsung Electronics",
+   "hl": [
+    "SMSN"
+   ],
+   "bn": [
+    "SAMSUNG"
+   ],
+   "code": "005930",
+   "kind": "stock"
+  },
+  "SKHX": {
+   "en": "SK hynix",
+   "hl": [
+    "SKHX"
+   ],
+   "bn": [
+    "SKHYNIX"
+   ],
+   "code": "000660",
+   "kind": "stock"
+  },
+  "SKHY": {
+   "en": "SK hynix ADS (Nasdaq)",
+   "hl": [
+    "SKHY"
+   ],
+   "bn": [
+    "SKHY"
+   ],
+   "kind": "stock"
+  },
+  "HYUNDAI": {
+   "en": "Hyundai Motor",
+   "hl": [
+    "HYUNDAI"
+   ],
+   "bn": [
+    "HYUNDAI"
+   ],
+   "code": "005380",
+   "kind": "stock"
+  },
+  "SEMCO": {
+   "en": "Samsung Electro-Mechanics",
+   "hl": [],
+   "bn": [
+    "SAMSUNGEM"
+   ],
+   "code": "009150",
+   "kind": "stock"
+  },
+  "HANMI": {
+   "en": "Hanmi Semiconductor",
+   "hl": [],
+   "bn": [
+    "HANMI"
+   ],
+   "code": "042700",
+   "kind": "stock"
+  },
+  "LGE": {
+   "en": "LG Electronics",
+   "hl": [],
+   "bn": [
+    "LGELECTRONICS"
+   ],
+   "code": "066570",
+   "kind": "stock"
+  },
+  "NAVER": {
+   "en": "NAVER",
+   "hl": [],
+   "bn": [
+    "NAVER"
+   ],
+   "code": "035420",
+   "kind": "stock"
+  },
+  "KR200": {
+   "en": "KOSPI 200",
+   "hl": [],
+   "bn": [],
+   "kind": "index"
+  },
+  "KODEX200": {
+   "en": "KODEX 200 ETF",
+   "hl": [],
+   "bn": [
+    "KODEX200"
+   ],
+   "code": "069500",
+   "kind": "etf"
+  },
+  "EWY": {
+   "en": "iShares MSCI South Korea ETF",
+   "hl": [
+    "EWY"
+   ],
+   "bn": [
+    "EWY"
+   ],
+   "kind": "etf"
+  },
+  "KORU": {
+   "en": "Direxion Daily South Korea Bull 3X",
+   "hl": [
+    "KORU"
+   ],
+   "bn": [
+    "KORU"
+   ],
+   "kind": "etf"
+  }
+ },
+ "alias": {
+  "_why": "같은 기초자산을 거래소가 다른 이름으로 부를 때(Binance baseAsset → 사이트 티커)"
+ },
+ "names": {
+  "_why": "영문명 지정: SEC 상장사 목록에 없는 ETF, 또는 SEC 표기가 어색한 종목",
+  "QQQ": "Invesco QQQ Trust",
+  "SPY": "SPDR S&P 500 ETF",
+  "IWM": "iShares Russell 2000 ETF",
+  "TQQQ": "ProShares UltraPro QQQ",
+  "SQQQ": "ProShares UltraPro Short QQQ",
+  "SOXL": "Direxion Daily Semiconductor Bull 3X",
+  "SOXS": "Direxion Daily Semiconductor Bear 3X",
+  "SOXX": "iShares Semiconductor ETF",
+  "SMH": "VanEck Semiconductor ETF",
+  "TSLL": "Direxion Daily TSLA Bull 2X",
+  "NVDL": "GraniteShares 2x Long NVDA",
+  "AMDL": "GraniteShares 2x Long AMD",
+  "MSTU": "T-Rex 2X Long MSTR",
+  "MUU": "Direxion Daily MU Bull 2X",
+  "GDX": "VanEck Gold Miners ETF",
+  "XLE": "Energy Select Sector SPDR",
+  "XBI": "SPDR S&P Biotech ETF",
+  "IGV": "iShares Expanded Tech-Software ETF",
+  "URNM": "Sprott Uranium Miners ETF",
+  "TLT": "iShares 20+ Year Treasury Bond ETF",
+  "TBT": "ProShares UltraShort 20+ Year Treasury",
+  "TMF": "Direxion Daily 20+ Yr Treasury Bull 3X",
+  "TZA": "Direxion Daily Small Cap Bear 3X",
+  "EWJ": "iShares MSCI Japan ETF",
+  "EWT": "iShares MSCI Taiwan ETF",
+  "EWZ": "iShares MSCI Brazil ETF",
+  "EWZS": "iShares MSCI Brazil Small-Cap ETF",
+  "EIDO": "iShares MSCI Indonesia ETF",
+  "BITO": "ProShares Bitcoin Strategy ETF",
+  "MAGS": "Roundhill Magnificent Seven ETF",
+  "DRV": "Direxion Daily Real Estate Bear 3X",
+  "BRKB": "Berkshire Hathaway Class B",
+  "ARTY": "iShares Future AI & Tech ETF",
+  "AMZN": "Amazon",
+  "JPM": "JPMorgan Chase",
+  "LLY": "Eli Lilly",
+  "KLAC": "KLA",
+  "MCD": "McDonald's",
+  "XOM": "Exxon Mobil",
+  "UVXY": "ProShares Ultra VIX Short-Term Futures ETF",
+  "STRC": "Strategy Variable Rate Series A Preferred (STRC)",
+  "BB": "BlackBerry",
+  "SMR": "NuScale Power",
+  "AMC": "AMC Entertainment",
+  "ASML": "ASML Holding",
+  "NVO": "Novo Nordisk",
+  "BAC": "Bank of America",
+  "TSM": "Taiwan Semiconductor (TSMC)",
+  "TTWO": "Take-Two Interactive",
+  "COST": "Costco",
+  "GLW": "Corning",
+  "QCOM": "Qualcomm",
+  "AMAT": "Applied Materials",
+  "OXY": "Occidental Petroleum",
+  "MP": "MP Materials",
+  "RIVN": "Rivian",
+  "KO": "Coca-Cola",
+  "MRK": "Merck",
+  "EBAY": "eBay",
+  "IBM": "IBM",
+  "GS": "Goldman Sachs",
+  "ARM": "Arm Holdings",
+  "NVDA": "NVIDIA",
+  "NIO": "NIO",
+  "IREN": "IREN",
+  "EQT": "EQT",
+  "ICE": "Intercontinental Exchange",
+  "UNH": "UnitedHealth",
+  "TSLA": "Tesla",
+  "MDT": "Medtronic",
+  "ANT": "Anthropic",
+  "SPCX": "SpaceX",
+  "WULF": "TeraWulf",
+  "MELI": "MercadoLibre",
+  "AXTI": "AXT",
+  "GTLB": "GitLab"
+ }
+}

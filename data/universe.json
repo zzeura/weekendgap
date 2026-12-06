@@ -1,49 +1,44 @@
 {
- "_mock": true,
- "generated": "2026-12-06T05:00:00.000Z",
+ "baseline": "2026-12-06",
  "stocks": [
   {
-   "t": "SMSN",
-   "en": "Samsung Electronics",
+   "t": "EWY",
+   "en": "iShares MSCI South Korea ETF",
    "mkt": "KR",
-   "kind": "stock",
+   "kind": "etf",
    "theme": "korea",
-   "added": "2026-10-01",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:SMSN"
-    }
-   ]
-  },
-  {
-   "t": "SKHX",
-   "en": "SK hynix",
-   "mkt": "KR",
-   "kind": "stock",
-   "theme": "korea",
-   "added": "2026-10-01",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:SKHX"
-    }
-   ]
-  },
-  {
-   "t": "SKHY",
-   "en": "SK hynix ADS (Nasdaq)",
-   "mkt": "KR",
-   "kind": "stock",
-   "theme": "korea",
-   "added": "2026-11-20",
+   "added": "2026-09-10",
    "venues": [
     {
      "ex": "hl",
      "dex": "io",
-     "sym": "io:SKHY"
+     "sym": "io:EWY"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:EWY"
+    },
+    {
+     "ex": "bn",
+     "sym": "EWYUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "HANMI",
+   "en": "Hanmi Semiconductor",
+   "mkt": "KR",
+   "kind": "stock",
+   "code": "042700",
+   "theme": "korea",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "HANMIUSDT",
+     "fi": 4
     }
    ]
   },
@@ -52,6 +47,7 @@
    "en": "Hyundai Motor",
    "mkt": "KR",
    "kind": "stock",
+   "code": "005380",
    "theme": "korea",
    "added": "2026-10-15",
    "venues": [
@@ -59,6 +55,47 @@
      "ex": "hl",
      "dex": "xyz",
      "sym": "xyz:HYUNDAI"
+    },
+    {
+     "ex": "bn",
+     "sym": "HYUNDAIUSDT",
+     "fi": 4
+    }
+   ]
+  },
+  {
+   "t": "KODEX200",
+   "en": "KODEX 200 ETF",
+   "mkt": "KR",
+   "kind": "etf",
+   "code": "069500",
+   "theme": "korea",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "KODEX200USDT",
+     "fi": 4
+    }
+   ]
+  },
+  {
+   "t": "KORU",
+   "en": "Direxion Daily South Korea Bull 3X",
+   "mkt": "KR",
+   "kind": "etf",
+   "theme": "korea",
+   "added": "2026-11-02",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:KORU"
+    },
+    {
+     "ex": "bn",
+     "sym": "KORUUSDT",
+     "fi": 8
     }
    ]
   },
@@ -78,161 +115,142 @@
    ]
   },
   {
-   "t": "EWY",
-   "en": "iShares MSCI South Korea ETF",
+   "t": "LGE",
+   "en": "LG Electronics",
    "mkt": "KR",
-   "kind": "etf",
+   "kind": "stock",
+   "code": "066570",
    "theme": "korea",
-   "added": "2026-09-10",
+   "added": "2026-12-06",
    "venues": [
     {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:EWY"
-    },
-    {
      "ex": "bn",
-     "sym": "EWYUSDT"
+     "sym": "LGELECTRONICSUSDT",
+     "fi": 4
     }
    ]
   },
   {
-   "t": "KORU",
-   "en": "Direxion Daily South Korea Bull 3X",
+   "t": "NAVER",
+   "en": "NAVER",
    "mkt": "KR",
-   "kind": "etf",
+   "kind": "stock",
+   "code": "035420",
    "theme": "korea",
-   "added": "2026-11-02",
+   "added": "2026-12-06",
    "venues": [
-    {
-     "ex": "hl",
-     "dex": "para",
-     "sym": "para:KORU"
-    }
-   ]
-  },
-  {
-   "t": "NVDA",
-   "en": "NVIDIA",
-   "mkt": "US",
-   "kind": "stock",
-   "theme": "semis",
-   "added": "2026-08-01",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:NVDA"
-    },
     {
      "ex": "bn",
-     "sym": "NVDAUSDT"
+     "sym": "NAVERUSDT",
+     "fi": 4
     }
    ]
   },
   {
-   "t": "TSLA",
-   "en": "Tesla",
-   "mkt": "US",
+   "t": "SEMCO",
+   "en": "Samsung Electro-Mechanics",
+   "mkt": "KR",
    "kind": "stock",
-   "theme": "ev",
-   "added": "2026-08-01",
+   "code": "009150",
+   "theme": "korea",
+   "added": "2026-12-06",
    "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:TSLA"
-    },
     {
      "ex": "bn",
-     "sym": "TSLAUSDT"
+     "sym": "SAMSUNGEMUSDT",
+     "fi": 4
     }
    ]
   },
   {
-   "t": "US500",
-   "en": "S&P 500",
-   "mkt": "US",
-   "kind": "index",
-   "theme": "index",
-   "added": "2026-08-01",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:US500"
-    }
-   ]
-  },
-  {
-   "t": "US100",
-   "en": "Nasdaq-100",
-   "mkt": "US",
-   "kind": "index",
-   "theme": "index",
-   "added": "2026-08-01",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:US100"
-    }
-   ]
-  },
-  {
-   "t": "PLTR",
-   "en": "Palantir",
-   "mkt": "US",
+   "t": "SKHX",
+   "en": "SK hynix",
+   "mkt": "KR",
    "kind": "stock",
-   "theme": "software",
-   "added": "2026-08-01",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:PLTR"
-    },
-    {
-     "ex": "bn",
-     "sym": "PLTRUSDT"
-    }
-   ]
-  },
-  {
-   "t": "MSTR",
-   "en": "Strategy",
-   "mkt": "US",
-   "kind": "stock",
-   "theme": "crypto",
-   "added": "2026-08-01",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:MSTR"
-    },
-    {
-     "ex": "bn",
-     "sym": "MSTRUSDT"
-    }
-   ]
-  },
-  {
-   "t": "IONQ",
-   "en": "IonQ",
-   "mkt": "US",
-   "kind": "stock",
-   "theme": "quantum",
-   "added": "2026-09-15",
+   "code": "000660",
+   "theme": "korea",
+   "added": "2026-10-01",
    "venues": [
     {
      "ex": "hl",
      "dex": "io",
-     "sym": "io:IONQ"
+     "sym": "io:SKHX"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SKHX"
     },
     {
      "ex": "bn",
-     "sym": "IONQUSDT"
+     "sym": "SKHYNIXUSDT",
+     "fi": 4
+    }
+   ]
+  },
+  {
+   "t": "SKHY",
+   "en": "SK hynix ADS (Nasdaq)",
+   "mkt": "KR",
+   "kind": "stock",
+   "theme": "korea",
+   "added": "2026-11-20",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SKHY"
+    },
+    {
+     "ex": "bn",
+     "sym": "SKHYUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SMSN",
+   "en": "Samsung Electronics",
+   "mkt": "KR",
+   "kind": "stock",
+   "code": "005930",
+   "theme": "korea",
+   "added": "2026-10-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SMSN"
+    },
+    {
+     "ex": "bn",
+     "sym": "SAMSUNGUSDT",
+     "fi": 4
+    }
+   ]
+  },
+  {
+   "t": "AAOI",
+   "en": "Applied Optoelectronics",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:AAOI"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:AAOI"
+    },
+    {
+     "ex": "bn",
+     "sym": "AAOIUSDT",
+     "fi": 8
     }
    ]
   },
@@ -246,8 +264,143 @@
    "venues": [
     {
      "ex": "hl",
+     "dex": "io",
+     "sym": "io:AAPL"
+    },
+    {
+     "ex": "hl",
      "dex": "xyz",
      "sym": "xyz:AAPL"
+    },
+    {
+     "ex": "bn",
+     "sym": "AAPLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ABBV",
+   "en": "AbbVie",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ABBVUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ACN",
+   "en": "Accenture",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ACNUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ADBE",
+   "en": "Adobe",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ADBEUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "AGPU",
+   "en": "Axe Compute",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "AGPUUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "AKAM",
+   "en": "Akamai Technologies",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "AKAMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ALAB",
+   "en": "Astera Labs",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ALABUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "AMAT",
+   "en": "Applied Materials",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:AMAT"
+    },
+    {
+     "ex": "bn",
+     "sym": "AMATUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "AMC",
+   "en": "AMC Entertainment",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "AMCUSDT",
+     "fi": 8
     }
    ]
   },
@@ -263,100 +416,41 @@
      "ex": "hl",
      "dex": "xyz",
      "sym": "xyz:AMD"
-    }
-   ]
-  },
-  {
-   "t": "COIN",
-   "en": "Coinbase",
-   "mkt": "US",
-   "kind": "stock",
-   "theme": "crypto",
-   "added": "2026-08-01",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:COIN"
     },
     {
      "ex": "bn",
-     "sym": "COINUSDT"
+     "sym": "AMDUSDT",
+     "fi": 8
     }
    ]
   },
   {
-   "t": "MU",
-   "en": "Micron Technology",
+   "t": "AMDL",
+   "en": "GraniteShares 2x Long AMD",
    "mkt": "US",
-   "kind": "stock",
+   "kind": "etf",
    "theme": "semis",
-   "added": "2026-08-01",
+   "added": "2026-12-06",
    "venues": [
     {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:MU"
+     "ex": "bn",
+     "sym": "AMDLUSDT",
+     "fi": 8
     }
    ]
   },
   {
-   "t": "RGTI",
-   "en": "Rigetti Computing",
+   "t": "AMGN",
+   "en": "Amgen",
    "mkt": "US",
    "kind": "stock",
-   "theme": "quantum",
-   "added": "2026-12-03",
+   "theme": "health",
+   "added": "2026-12-06",
    "venues": [
     {
-     "ex": "hl",
-     "dex": "io",
-     "sym": "io:RGTI"
-    }
-   ]
-  },
-  {
-   "t": "QBTS",
-   "en": "D-Wave Quantum",
-   "mkt": "US",
-   "kind": "stock",
-   "theme": "quantum",
-   "added": "2026-11-10",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "io",
-     "sym": "io:QBTS"
-    }
-   ]
-  },
-  {
-   "t": "QUBT",
-   "en": "Quantum Computing Inc.",
-   "mkt": "US",
-   "kind": "stock",
-   "theme": "quantum",
-   "added": "2026-12-02",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "io",
-     "sym": "io:QUBT"
-    }
-   ]
-  },
-  {
-   "t": "META",
-   "en": "Meta Platforms",
-   "mkt": "US",
-   "kind": "stock",
-   "theme": "bigtech",
-   "added": "2026-08-01",
-   "venues": [
-    {
-     "ex": "hl",
-     "dex": "xyz",
-     "sym": "xyz:META"
+     "ex": "bn",
+     "sym": "AMGNUSDT",
+     "fi": 8
     }
    ]
   },
@@ -372,36 +466,1281 @@
      "ex": "hl",
      "dex": "xyz",
      "sym": "xyz:AMZN"
+    },
+    {
+     "ex": "bn",
+     "sym": "AMZNUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ANET",
+   "en": "Arista Networks",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ANETUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ANT",
+   "en": "Anthropic",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:ANT"
+    },
+    {
+     "ex": "bn",
+     "sym": "ANTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "APLD",
+   "en": "Applied Digital",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "APLDUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "APP",
+   "en": "AppLovin",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "APPUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ARM",
+   "en": "Arm Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:ARM"
+    },
+    {
+     "ex": "bn",
+     "sym": "ARMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ARTY",
+   "en": "iShares Future AI & Tech ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ARTYUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ASML",
+   "en": "ASML Holding",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:ASML"
+    },
+    {
+     "ex": "bn",
+     "sym": "ASMLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ASTS",
+   "en": "AST SpaceMobile",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "space",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ASTSUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "AVGO",
+   "en": "Broadcom",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:AVGO"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:AVGO"
+    },
+    {
+     "ex": "bn",
+     "sym": "AVGOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "AXTI",
+   "en": "AXT",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "AXTIUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BABA",
+   "en": "Alibaba Group Holding",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:BABA"
+    },
+    {
+     "ex": "bn",
+     "sym": "BABAUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BAC",
+   "en": "Bank of America",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "BACUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BB",
+   "en": "BlackBerry",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:BB"
+    }
+   ]
+  },
+  {
+   "t": "BBX",
+   "en": "BBX",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "BBXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BE",
+   "en": "Bloom Energy",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:BE"
+    },
+    {
+     "ex": "bn",
+     "sym": "BEUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BIRD",
+   "en": "Smartbird",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:BIRD"
+    }
+   ]
+  },
+  {
+   "t": "BITO",
+   "en": "ProShares Bitcoin Strategy ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "BITOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BMNR",
+   "en": "Bitmine Immersion Technologies",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:BMNR"
+    },
+    {
+     "ex": "bn",
+     "sym": "BMNRUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BNC",
+   "en": "BNB Standard",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "BNCUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BOT",
+   "en": "RoboStrategy",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:BOT"
+    },
+    {
+     "ex": "bn",
+     "sym": "BOTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BRKB",
+   "en": "Berkshire Hathaway Class B",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "BRKBUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BSP",
+   "en": "Bending Spoons S.p.A.",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "BSPUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BWET",
+   "en": "Amplify Commodity Trust",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "BWETUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "BX",
+   "en": "Blackstone",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:BX"
+    },
+    {
+     "ex": "bn",
+     "sym": "BXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CAT",
+   "en": "Caterpillar",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "CATUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CBRS",
+   "en": "Cerebras Systems",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:CBRS"
+    },
+    {
+     "ex": "bn",
+     "sym": "CBRSUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CCJ",
+   "en": "Cameco",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "CCJUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CEG",
+   "en": "Constellation Energy",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "CEGUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CIEN",
+   "en": "Ciena",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:CIEN"
+    },
+    {
+     "ex": "bn",
+     "sym": "CIENUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CIFR",
+   "en": "Cipher Digital",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:CIFR"
+    }
+   ]
+  },
+  {
+   "t": "COHR",
+   "en": "Coherent",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:COHR"
+    },
+    {
+     "ex": "bn",
+     "sym": "COHRUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "COIN",
+   "en": "Coinbase Global",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:COIN"
+    },
+    {
+     "ex": "bn",
+     "sym": "COINUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "COST",
+   "en": "Costco",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:COST"
+    },
+    {
+     "ex": "bn",
+     "sym": "COSTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CRCL",
+   "en": "Circle Internet Group",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:CRCL"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:CRCL"
+    },
+    {
+     "ex": "bn",
+     "sym": "CRCLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CRDO",
+   "en": "Credo Technology Group Holding",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:CRDO"
+    },
+    {
+     "ex": "bn",
+     "sym": "CRDOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CRM",
+   "en": "Salesforce",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "CRMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CRML",
+   "en": "Critical Metals",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "CRMLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CRWD",
+   "en": "CrowdStrike Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:CRWD"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:CRWD"
+    },
+    {
+     "ex": "bn",
+     "sym": "CRWDUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CRWV",
+   "en": "CoreWeave",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:CRWV"
+    },
+    {
+     "ex": "bn",
+     "sym": "CRWVUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CSCO",
+   "en": "Cisco Systems",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "CSCOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CVNA",
+   "en": "Carvana",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "CVNAUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "CVX",
+   "en": "Chevron",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:CVX"
+    }
+   ]
+  },
+  {
+   "t": "CYPH",
+   "en": "Cypherpunk Technologies",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "CYPHUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "DDOG",
+   "en": "Datadog",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "DDOGUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "DELL",
+   "en": "Dell Technologies",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:DELL"
+    },
+    {
+     "ex": "bn",
+     "sym": "DELLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "DIS",
+   "en": "Walt Disney",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "DISUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "DJT",
+   "en": "Trump Media & Technology Group",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "DJTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "DKNG",
+   "en": "DraftKings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:DKNG"
+    },
+    {
+     "ex": "bn",
+     "sym": "DKNGUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "DRAM",
+   "en": "DRAM",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:DRAM"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:DRAM"
+    },
+    {
+     "ex": "bn",
+     "sym": "DRAMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "DRV",
+   "en": "Direxion Daily Real Estate Bear 3X",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:DRV"
+    }
+   ]
+  },
+  {
+   "t": "EBAY",
+   "en": "eBay",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:EBAY"
+    },
+    {
+     "ex": "bn",
+     "sym": "EBAYUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "EIDO",
+   "en": "iShares MSCI Indonesia ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "EIDOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "EQT",
+   "en": "EQT",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "EQTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ETN",
+   "en": "Eaton",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ETNUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "EWJ",
+   "en": "iShares MSCI Japan ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:EWJ"
+    },
+    {
+     "ex": "bn",
+     "sym": "EWJUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "EWT",
+   "en": "iShares MSCI Taiwan ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:EWT"
+    },
+    {
+     "ex": "bn",
+     "sym": "EWTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "EWZ",
+   "en": "iShares MSCI Brazil ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:EWZ"
+    },
+    {
+     "ex": "bn",
+     "sym": "EWZUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "EWZS",
+   "en": "iShares MSCI Brazil Small-Cap ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "EWZSUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "FLEX",
+   "en": "Flex",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "FLEXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "FLNC",
+   "en": "Fluence Energy",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "FLNCUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "FRHC",
+   "en": "Freedom Holding",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "FRHCUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "FWDI",
+   "en": "Forward Industries",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "FWDIUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "GDX",
+   "en": "VanEck Gold Miners ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:GDX"
+    },
+    {
+     "ex": "bn",
+     "sym": "GDXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "GEV",
+   "en": "GE Vernova",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:GEV"
+    },
+    {
+     "ex": "bn",
+     "sym": "GEVUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "GLW",
+   "en": "Corning",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:GLW"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:GLW"
+    },
+    {
+     "ex": "bn",
+     "sym": "GLWUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "GME",
+   "en": "GameStop",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:GME"
+    },
+    {
+     "ex": "bn",
+     "sym": "GMEUSDT",
+     "fi": 8
     }
    ]
   },
   {
    "t": "GOOGL",
-   "en": "Alphabet Class A",
+   "en": "Alphabet",
    "mkt": "US",
    "kind": "stock",
    "theme": "bigtech",
    "added": "2026-08-01",
    "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:GOOGL"
+    },
     {
      "ex": "hl",
      "dex": "xyz",
      "sym": "xyz:GOOGL"
+    },
+    {
+     "ex": "bn",
+     "sym": "GOOGLUSDT",
+     "fi": 8
     }
    ]
   },
   {
-   "t": "MSFT",
-   "en": "Microsoft",
+   "t": "GPRO",
+   "en": "GoPro",
    "mkt": "US",
    "kind": "stock",
-   "theme": "bigtech",
-   "added": "2026-08-01",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:GPRO"
+    },
+    {
+     "ex": "bn",
+     "sym": "GPROUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "GS",
+   "en": "Goldman Sachs",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "GSUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "GTLB",
+   "en": "GitLab",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "GTLBUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "HD",
+   "en": "Home Depot",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "HDUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "HIMS",
+   "en": "Hims & Hers Health",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
    "venues": [
     {
      "ex": "hl",
      "dex": "xyz",
-     "sym": "xyz:MSFT"
+     "sym": "xyz:HIMS"
+    },
+    {
+     "ex": "bn",
+     "sym": "HIMSUSDT",
+     "fi": 8
     }
    ]
   },
@@ -420,7 +1759,2343 @@
     },
     {
      "ex": "bn",
-     "sym": "HOODUSDT"
+     "sym": "HOODUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "HPE",
+   "en": "Hewlett Packard Enterprise",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "HPEUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "HUT",
+   "en": "Hut 8",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "HUTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "IBIT",
+   "en": "iShares Bitcoin Trust ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "IBITUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "IBKR",
+   "en": "Interactive Brokers Group",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "IBKRUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "IBM",
+   "en": "IBM",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:IBM"
+    },
+    {
+     "ex": "bn",
+     "sym": "IBMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ICE",
+   "en": "Intercontinental Exchange",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:ICE"
+    }
+   ]
+  },
+  {
+   "t": "IGV",
+   "en": "iShares Expanded Tech-Software ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:IGV"
+    },
+    {
+     "ex": "bn",
+     "sym": "IGVUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "INTC",
+   "en": "Intel",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:INTC"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:INTC"
+    },
+    {
+     "ex": "bn",
+     "sym": "INTCUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "INTW",
+   "en": "INTW",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "INTWUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "IONQ",
+   "en": "IonQ",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "quantum",
+   "added": "2026-09-15",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:IONQ"
+    },
+    {
+     "ex": "bn",
+     "sym": "IONQUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "IREN",
+   "en": "IREN",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:IREN"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:IREN"
+    },
+    {
+     "ex": "bn",
+     "sym": "IRENUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "IWM",
+   "en": "iShares Russell 2000 ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "IWMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "JNJ",
+   "en": "Johnson & Johnson",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "JNJUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "JPM",
+   "en": "JPMorgan Chase",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "JPMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "KLAC",
+   "en": "KLA",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "KLACUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "KO",
+   "en": "Coca-Cola",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "KOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "KSTR",
+   "en": "KSTR",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:KSTR"
+    },
+    {
+     "ex": "bn",
+     "sym": "KSTRUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "LITE",
+   "en": "Lumentum Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:LITE"
+    },
+    {
+     "ex": "bn",
+     "sym": "LITEUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "LLY",
+   "en": "Eli Lilly",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:LLY"
+    },
+    {
+     "ex": "bn",
+     "sym": "LLYUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "LRCX",
+   "en": "Lam Research",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:LRCX"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:LRCX"
+    },
+    {
+     "ex": "bn",
+     "sym": "LRCXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "LYTE",
+   "en": "LYTE",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:LYTE"
+    },
+    {
+     "ex": "bn",
+     "sym": "LYTEUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MAGS",
+   "en": "Roundhill Magnificent Seven ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MAGS"
+    }
+   ]
+  },
+  {
+   "t": "MARA",
+   "en": "MARA Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "MARAUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MCD",
+   "en": "McDonald's",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "MCDUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MDB",
+   "en": "MongoDB",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "MDBUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MDT",
+   "en": "Medtronic",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "MDTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MELI",
+   "en": "MercadoLibre",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:MELI"
+    },
+    {
+     "ex": "bn",
+     "sym": "MELIUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "META",
+   "en": "Meta Platforms",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:META"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:META"
+    },
+    {
+     "ex": "bn",
+     "sym": "METAUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MP",
+   "en": "MP Materials",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "MPUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MRK",
+   "en": "Merck",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "MRKUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MRNA",
+   "en": "Moderna",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MRNA"
+    },
+    {
+     "ex": "bn",
+     "sym": "MRNAUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MRVL",
+   "en": "Marvell Technology",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MRVL"
+    },
+    {
+     "ex": "bn",
+     "sym": "MRVLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MSFT",
+   "en": "Microsoft",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MSFT"
+    },
+    {
+     "ex": "bn",
+     "sym": "MSFTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MSTR",
+   "en": "Strategy",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MSTR"
+    },
+    {
+     "ex": "bn",
+     "sym": "MSTRUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MSTU",
+   "en": "T-Rex 2X Long MSTR",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "MSTUUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MU",
+   "en": "Micron Technology",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:MU"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MU"
+    },
+    {
+     "ex": "bn",
+     "sym": "MUUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MUU",
+   "en": "Direxion Daily MU Bull 2X",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MUU"
+    },
+    {
+     "ex": "bn",
+     "sym": "MUUUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "MVLL",
+   "en": "MVLL",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "MVLLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NBIS",
+   "en": "Nebius Group",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:NBIS"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:NBIS"
+    },
+    {
+     "ex": "bn",
+     "sym": "NBISUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NDX",
+   "en": "Nasdaq-100",
+   "mkt": "US",
+   "kind": "index",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:XYZ100"
+    }
+   ]
+  },
+  {
+   "t": "NET",
+   "en": "Cloudflare",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:NET"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:NET"
+    },
+    {
+     "ex": "bn",
+     "sym": "NETUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NFLX",
+   "en": "Netflix",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:NFLX"
+    },
+    {
+     "ex": "bn",
+     "sym": "NFLXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NIO",
+   "en": "NIO",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ev",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "NIOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NKE",
+   "en": "NIKE",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "NKEUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NOK",
+   "en": "Nokia",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:NOK"
+    },
+    {
+     "ex": "bn",
+     "sym": "NOKUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NOW",
+   "en": "ServiceNow",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:NOW"
+    },
+    {
+     "ex": "bn",
+     "sym": "NOWUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NU",
+   "en": "Nu Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "NUUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NVDA",
+   "en": "NVIDIA",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:NVDA"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:NVDA"
+    },
+    {
+     "ex": "bn",
+     "sym": "NVDAUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NVDL",
+   "en": "GraniteShares 2x Long NVDA",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:NVDL"
+    },
+    {
+     "ex": "bn",
+     "sym": "NVDLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "NVO",
+   "en": "Novo Nordisk",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "NVOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "OKLO",
+   "en": "Oklo",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "OKLOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ONDS",
+   "en": "Ondas",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "space",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ONDSUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ORCL",
+   "en": "Oracle",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:ORCL"
+    },
+    {
+     "ex": "bn",
+     "sym": "ORCLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "OXY",
+   "en": "Occidental Petroleum",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "OXYUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "PANW",
+   "en": "Palo Alto Networks",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:PANW"
+    },
+    {
+     "ex": "bn",
+     "sym": "PANWUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "PATH",
+   "en": "UiPath",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "PATHUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "PAYP",
+   "en": "PayPay",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "PAYPUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "PDD",
+   "en": "PDD Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "PDDUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "PENG",
+   "en": "Penguin Solutions",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "PENGUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "PFE",
+   "en": "Pfizer",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "PFEUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "PLTR",
+   "en": "Palantir Technologies",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:PLTR"
+    },
+    {
+     "ex": "bn",
+     "sym": "PLTRUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "PYPL",
+   "en": "PayPal Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "PYPLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "QCOM",
+   "en": "Qualcomm",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:QCOM"
+    },
+    {
+     "ex": "bn",
+     "sym": "QCOMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "QNT",
+   "en": "Quantinuum",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "quantum",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:QNT"
+    }
+   ]
+  },
+  {
+   "t": "QNTX",
+   "en": "QNTX",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "quantum",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "QNTXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "QQQ",
+   "en": "Invesco QQQ Trust",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "QQQUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "RAM",
+   "en": "RAM",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "RAMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "RBLX",
+   "en": "Roblox",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:RBLX"
+    }
+   ]
+  },
+  {
+   "t": "RDDT",
+   "en": "Reddit",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:RDDT"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:RDDT"
+    },
+    {
+     "ex": "bn",
+     "sym": "RDDTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "RDW",
+   "en": "Redwire",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "space",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "RDWUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "RIVN",
+   "en": "Rivian",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ev",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:RIVN"
+    },
+    {
+     "ex": "bn",
+     "sym": "RIVNUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "RKLB",
+   "en": "Rocket Lab",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "space",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:RKLB"
+    },
+    {
+     "ex": "bn",
+     "sym": "RKLBUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "RUM",
+   "en": "RUM Group",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "RUMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SECZ",
+   "en": "Securitize",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SECZUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SHAZ",
+   "en": "SharonAI Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SHAZ"
+    },
+    {
+     "ex": "bn",
+     "sym": "SHAZUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SHOP",
+   "en": "Shopify",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SHOPUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SKDD",
+   "en": "SKDD",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SKDDUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SKUU",
+   "en": "SKUU",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SKUUUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SMCI",
+   "en": "Super Micro Computer",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:SMCI"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SMCI"
+    },
+    {
+     "ex": "bn",
+     "sym": "SMCIUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SMH",
+   "en": "VanEck Semiconductor ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:SMH"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SMH"
+    },
+    {
+     "ex": "bn",
+     "sym": "SMHUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SMR",
+   "en": "NuScale Power",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SMRUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SNDK",
+   "en": "Sandisk",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:SNDK"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SNDK"
+    },
+    {
+     "ex": "bn",
+     "sym": "SNDKUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SNOW",
+   "en": "Snowflake",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SNOW"
+    },
+    {
+     "ex": "bn",
+     "sym": "SNOWUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SNPS",
+   "en": "Synopsys",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SNPSUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SNXX",
+   "en": "SNXX",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SNXX"
+    },
+    {
+     "ex": "bn",
+     "sym": "SNXXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SOFI",
+   "en": "SoFi Technologies",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:SOFI"
+    },
+    {
+     "ex": "bn",
+     "sym": "SOFIUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SONY",
+   "en": "Sony Group",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SONYUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SOXL",
+   "en": "Direxion Daily Semiconductor Bull 3X",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:SOXL"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SOXL"
+    },
+    {
+     "ex": "bn",
+     "sym": "SOXLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SOXS",
+   "en": "Direxion Daily Semiconductor Bear 3X",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:SOXS"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SOXS"
+    },
+    {
+     "ex": "bn",
+     "sym": "SOXSUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SOXX",
+   "en": "iShares Semiconductor ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SOXXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SPCX",
+   "en": "SpaceX",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "space",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SPCX"
+    },
+    {
+     "ex": "bn",
+     "sym": "SPCXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SPX",
+   "en": "S&P 500",
+   "mkt": "US",
+   "kind": "index",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SP500"
+    }
+   ]
+  },
+  {
+   "t": "SPY",
+   "en": "SPDR S&P 500 ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SPYUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "SQQQ",
+   "en": "ProShares UltraPro Short QQQ",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "SQQQUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "STM",
+   "en": "STMicroelectronics",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "STMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "STRC",
+   "en": "Strategy Variable Rate Series A Preferred (STRC)",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:STRC"
+    },
+    {
+     "ex": "bn",
+     "sym": "STRCUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "STX",
+   "en": "Seagate Technology Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:STX"
+    }
+   ]
+  },
+  {
+   "t": "STXX",
+   "en": "STXX",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "STXXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TBT",
+   "en": "ProShares UltraShort 20+ Year Treasury",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "TBTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TEAM",
+   "en": "Atlassian",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "TEAMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TEM",
+   "en": "Tempus AI",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "TEMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TER",
+   "en": "Teradyne",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:TER"
+    },
+    {
+     "ex": "bn",
+     "sym": "TERUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TLT",
+   "en": "iShares 20+ Year Treasury Bond ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:TLT"
+    }
+   ]
+  },
+  {
+   "t": "TMF",
+   "en": "Direxion Daily 20+ Yr Treasury Bull 3X",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "TMFUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TQQQ",
+   "en": "ProShares UltraPro QQQ",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:TQQQ"
+    },
+    {
+     "ex": "bn",
+     "sym": "TQQQUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TSLA",
+   "en": "Tesla",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ev",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:TSLA"
+    },
+    {
+     "ex": "bn",
+     "sym": "TSLAUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TSLL",
+   "en": "Direxion Daily TSLA Bull 2X",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "ev",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "TSLLUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TSM",
+   "en": "Taiwan Semiconductor (TSMC)",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:TSM"
+    },
+    {
+     "ex": "bn",
+     "sym": "TSMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TTWO",
+   "en": "Take-Two Interactive",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:TTWO"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:TTWO"
+    },
+    {
+     "ex": "bn",
+     "sym": "TTWOUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TWST",
+   "en": "Twist Bioscience",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:TWST"
+    },
+    {
+     "ex": "bn",
+     "sym": "TWSTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TXN",
+   "en": "Texas Instruments",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "TXNUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "TZA",
+   "en": "Direxion Daily Small Cap Bear 3X",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "TZAUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "UBER",
+   "en": "Uber Technologies",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ev",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "UBERUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "UMC",
+   "en": "United Microelectronics",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:UMC"
+    }
+   ]
+  },
+  {
+   "t": "UNH",
+   "en": "UnitedHealth",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "UNHUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "URNM",
+   "en": "Sprott Uranium Miners ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:URNM"
+    },
+    {
+     "ex": "bn",
+     "sym": "URNMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "USAR",
+   "en": "USA Rare Earth",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:USAR"
+    },
+    {
+     "ex": "bn",
+     "sym": "USARUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "UVXY",
+   "en": "ProShares Ultra VIX Short-Term Futures ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "index",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "UVXYUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "V",
+   "en": "Visa",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "finance",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "VUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "VKTX",
+   "en": "Viking Therapeutics",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "VKTXUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "VRT",
+   "en": "Vertiv Holdings",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "VRTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "VST",
+   "en": "Vistra",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:VST"
+    },
+    {
+     "ex": "bn",
+     "sym": "VSTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "WDC",
+   "en": "Western Digital",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:WDC"
+    },
+    {
+     "ex": "bn",
+     "sym": "WDCUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "WEN",
+   "en": "Wendy's",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "WENUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "WMT",
+   "en": "Walmart",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "consumer",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "WMTUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "WULF",
+   "en": "TeraWulf",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:WULF"
+    }
+   ]
+  },
+  {
+   "t": "XBI",
+   "en": "SPDR S&P Biotech ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "health",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:XBI"
+    },
+    {
+     "ex": "bn",
+     "sym": "XBIUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "XLE",
+   "en": "Energy Select Sector SPDR",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:XLE"
+    },
+    {
+     "ex": "bn",
+     "sym": "XLEUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "XOM",
+   "en": "Exxon Mobil",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "energy",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "XOMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ZCSH",
+   "en": "Zcash ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "crypto",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ZCSHUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ZM",
+   "en": "Zoom Communications",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:ZM"
+    },
+    {
+     "ex": "bn",
+     "sym": "ZMUSDT",
+     "fi": 8
+    }
+   ]
+  },
+  {
+   "t": "ZS",
+   "en": "Zscaler",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ai",
+   "added": "2026-12-06",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ZSUSDT",
+     "fi": 8
     }
    ]
   }
