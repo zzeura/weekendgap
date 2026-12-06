@@ -42,7 +42,9 @@ async function rewrite(ctx: Parameters<PagesFunction<Env>>[0], url: URL): Promis
   let live: Live | null = null;
   try {
     const row = await ctx.env.DB.prepare('SELECT ts, json FROM live WHERE id = 1').first<{ ts: number; json: string }>();
-    if (row && Date.now() - row.ts < 5 * 60_000) live = JSON.parse(row.json) as Live;
+    // 확실히 신선할 때만(30초 이내) 숫자로 보낸다. 엣지 캐시 30초와 합쳐 화면에 보이는 값은 최대 60초 전 값.
+    // 그 밖(오래됐거나 Binance 헤드라인)은 스켈레톤 그대로 → 브라우저가 WebSocket 첫 값으로 채운다
+    if (row && Date.now() - row.ts < 30_000) live = JSON.parse(row.json) as Live;
   } catch { /* 정적 값 유지 */ }
   if (!live || !Object.keys(live).length) return res;
 
@@ -54,7 +56,9 @@ async function rewrite(ctx: Parameters<PagesFunction<Env>>[0], url: URL): Promis
     const p = cur(); if (p === null) return;
     const x = texts(p, kind, rate, lang);
     el.setInnerContent(plain ? x.u : `<span class="c-usd">${pre}${pre ? x.k : x.u}</span><span class="c-krw">${pre}${pre ? x.u : x.k}</span>`, { html: true });
+    unSk(el);
   };
+  const unSk = (el: Element) => { const c = el.getAttribute('class'); if (c) el.setAttribute('class', c.replace(/\s*\bsk\b/g, '')); };
   const rewritten = new HTMLRewriter()
     .on('#stock', { element(el) { t = el.getAttribute('data-t') ?? ''; base = Number(el.getAttribute('data-base')) || 0; rate = Number(el.getAttribute('data-rate')) || 0; kind = el.getAttribute('data-kind') ?? 'stock'; } })
     .on('.home', { element(el) { rate = Number(el.getAttribute('data-rate')) || 0; } })
@@ -67,7 +71,7 @@ async function rewrite(ctx: Parameters<PagesFunction<Env>>[0], url: URL): Promis
       const d = p - base; const x = texts(Math.abs(d), kind, rate, lang);
       if (kind !== 'index') x.u = usdLike(Math.abs(d), base);
       el.setInnerContent(`<span class="c-usd">${sign(d)}${x.u}</span><span class="c-krw">${sign(d)}${x.k}</span>`, { html: true });
-      el.setAttribute('class', `bvc ${dir(p / base - 1)}`);
+      el.setAttribute('class', `bvc num ${dir(p / base - 1)}`);
     } })
     // 목록 행: <li data-lp="T|row" data-base data-kind> 안의 .px·.chg
     .on('li.row', { element(el) {
@@ -90,7 +94,7 @@ async function rewrite(ctx: Parameters<PagesFunction<Env>>[0], url: URL): Promis
     .transform(res);
 
   const out = new Response(rewritten.body, rewritten);
-  out.headers.set('cache-control', 'public, max-age=0, s-maxage=60');
+  out.headers.set('cache-control', 'public, max-age=0, s-maxage=30');
   ctx.waitUntil(cache.put(key, out.clone()));
   return out;
 }

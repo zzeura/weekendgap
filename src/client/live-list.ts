@@ -55,8 +55,10 @@ export function startLiveList(detailTickers: () => string[]) {
     const h = pick(s);
     if (!h) return;
     const isLive = s.live.has(h.sym);
-    // 플래시: 실시간 값이고, 이전 값이 있고, 바뀌었고, 첫 반영이 아닐 때만
-    const flashOk = isLive && s.rep !== null && h.px !== s.rep && !firstPending.has(t);
+    // 실시간 값이 오기 전에는 아무것도 쓰지 않는다(스켈레톤 유지, 오래된 값 표시 금지)
+    if (!isLive) return;
+    // 플래시: 이전 값이 있고, 바뀌었고, 첫 반영·중간값→마크 전환이 아닐 때만
+    const flashOk = s.rep !== null && h.px !== s.rep && !firstPending.has(t) && !noFlash.delete(t);
     const prevRep = s.rep;
     s.rep = h.px;
     const c = s.base ? change(h.px, s.base) : null;
@@ -64,10 +66,9 @@ export function startLiveList(detailTickers: () => string[]) {
     const [u, k] = priceTexts(s, h.px);
     // 정렬용 데이터도 최신으로(사용자가 정렬을 바꿀 때 반영)
     const w = WL[t];
-    if (w) { w[2] = u; w[3] = k; w[4] = c; w[5] = pctArrow(c); w[6] = dir(c); w[8] = sp2(h.sp); w[9] = h.sp != null && h.sp > THIN_SPREAD ? 1 : 0; w[13] = isLive ? 0 : w[13]; }
+    if (w) { w[2] = u; w[3] = k; w[4] = c; w[5] = pctArrow(c); w[6] = dir(c); w[8] = sp2(h.sp); w[9] = h.sp != null && h.sp > THIN_SPREAD ? 1 : 0; }
     document.querySelectorAll(`[data-t="${t}"]`).forEach((row) => {
       if (row.tagName === 'BUTTON') return;
-      if (isLive) row.classList.remove('pending');
       if (row.classList.contains('chg')) { row.textContent = pctArrow(c); row.className = `chg num ${dir(c)}`; return; } // 칩
       const px = row.querySelector('.px');
       if (px) {
@@ -75,14 +76,17 @@ export function startLiveList(detailTickers: () => string[]) {
         // 값이 실제로 바뀐 경우에만 바뀐 자릿수만 플래시
         const upd = h.px > (prevRep ?? h.px);
         if (cu) { setDigits(cu, u, flashOk, upd); setDigits(ck, k, flashOk, upd); } else setDigits(px, u, flashOk, upd);
+        px.classList.remove('sk');
       }
       const ch = row.querySelector('.chg');
       if (ch) { ch.textContent = pctArrow(c); ch.className = `${ch.className.includes('num') ? 'chg num' : 'chg'} ${dir(c)}`; }
       const sp = row.querySelector('.spd');
-      if (sp && h.sp != null) { sp.textContent = sp2(h.sp); sp.classList.toggle('w', h.sp > THIN_SPREAD); }
+      if (sp && h.sp != null) { sp.textContent = sp2(h.sp); sp.classList.remove('sk'); sp.classList.toggle('w', h.sp > THIN_SPREAD); }
     });
-    if (isLive) firstPending.delete(t);
+    firstPending.delete(t);
   }
+  const noFlash = new Set<string>();
+  const markGot = new Set<string>();
   // 첫 실시간 반영은 플래시하지 않는다
   const firstPending = new Set(st.keys());
 
@@ -96,7 +100,7 @@ export function startLiveList(detailTickers: () => string[]) {
     for (const [t, s] of st) {
       const stale = !s.last || now - s.last > STALE_MS;
       document.querySelectorAll(`.row[data-t="${t}"], .tr[data-t="${t}"]`).forEach((row) => {
-        row.classList.toggle('stale', stale && !row.classList.contains('pending'));
+        row.classList.toggle('stale', stale);
         const ag = row.querySelector('.ag');
         if (ag) ag.textContent = s.last ? ageText(now - s.last) : '—';
       });
@@ -104,11 +108,15 @@ export function startLiveList(detailTickers: () => string[]) {
   }
   setInterval(clock, 1000);
 
-  function onPatch(sym: string, p: Partial<Vs>) {
+  function onPatch(sym: string, p: Partial<Vs> & { mid?: boolean }) {
     const t = bySym.get(sym);
     if (!t) return;
     const s = st.get(t)!;
     const v = s.v.get(sym)!;
+    // Binance 관심종목: bookTicker 중간값은 markPrice가 오기 전까지만, 마크로 바뀌는 순간은 플래시 없음
+    if (p.mid) { if (markGot.has(sym)) delete p.px; }
+    else if (p.px !== undefined) { if (!markGot.has(sym) && s.live.has(sym)) noFlash.add(t); markGot.add(sym); }
+    delete p.mid;
     Object.assign(v, p);
     if (p.px !== undefined && p.px > 0) {
       s.live.add(sym);
@@ -117,10 +125,10 @@ export function startLiveList(detailTickers: () => string[]) {
     paint(t);
   }
 
-  // 가격은 WebSocket으로만 받는다(REST 0회). 그 전까지는 서버가 넣어 준 값을 흐리게 보여 준다
-
-  // ── 실시간 연결: 전 종목은 중간가(allMids)·마크(markPrice), 관심종목은 스프레드까지
-  startFeed({
+  // ── 실시간 연결(REST 0회). 관심종목은 상세(마크·호가) 고정 구독, 목록 행은 화면에 보이는 것만 약 1초 주기로 구독
+  //    (HL activeAssetCtx, Binance markPrice@1s). 화면 밖으로 나간 행은 구독을 해제하고 갱신하지 않는다.
+  //    그 전까지는 스켈레톤(서버가 60초 이내 최신가를 넣어 준 HL 행만 숫자)
+  const feed = startFeed({
     venues,
     detail: new Set(detailTickers().flatMap((t) => [...(st.get(t)?.v.keys() ?? [])])),
     onPatch: (sym, p) => onPatch(sym, p as Partial<Vs>),
@@ -128,6 +136,24 @@ export function startLiveList(detailTickers: () => string[]) {
       binanceDown = true;
       for (const t of st.keys()) paint(t);
     },
+    dynamic: true,
+  });
+  const seen = new Map<Element, string>();
+  const visible = new Map<string, number>(); // 티커 → 보이는 요소 수
+  let raf = 0;
+  const io = new IntersectionObserver((es) => {
+    for (const e of es) {
+      const t = seen.get(e.target)!;
+      const n = (visible.get(t) ?? 0) + (e.isIntersecting ? 1 : -1);
+      if (n > 0) visible.set(t, n); else visible.delete(t);
+    }
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => feed.setVisible(new Set([...visible.keys()].flatMap((t) => [...(st.get(t)?.v.keys() ?? [])]))));
+  }, { rootMargin: '100px 0px' });
+  document.querySelectorAll<HTMLElement>('.list.card > .row[data-t], .chips .chg[data-t]').forEach((el) => {
+    if (!st.has(el.dataset.t!)) return;
+    seen.set(el, el.dataset.t!);
+    io.observe(el);
   });
 
   // 기준가·환율 최신화(D1)

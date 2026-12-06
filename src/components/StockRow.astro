@@ -1,7 +1,7 @@
 ---
 import type { StockVM } from '../lib/data';
 import { snapshot, listing } from '../lib/data';
-import { usd, krw, pts, pctArrow, dir } from '../lib/format';
+import { usd, krw, pts, pctArrow, mask } from '../lib/format';
 import { t } from '../lib/i18n';
 import type { Lang } from '../lib/format';
 import Icon from './Icon.astro';
@@ -10,7 +10,7 @@ const { s, lang, eager = false } = Astro.props;
 const d = t(lang);
 const rate = snapshot.fx.rate;
 ---
-<li class:list={['row', `m-${listing(s)}`, { pending: s.headVenue?.ex === 'bn' }]} data-t={s.t} data-lp={s.headVenue?.ex === 'hl' ? `${s.t}|row` : undefined} data-base={s.base ?? undefined} data-kind={s.kind}>
+<li class:list={['row', `m-${listing(s)}`]} data-t={s.t} data-lp={s.headVenue?.ex === 'hl' ? `${s.t}|row` : undefined} data-base={s.base ?? undefined} data-kind={s.kind}>
   <a class="row-a" href={`/${lang}/stock/${s.t}`}>
     <Icon t={s.t} size={20} eager={eager} />
     <span class="row-n">
@@ -19,11 +19,12 @@ const rate = snapshot.fx.rate;
     </span>
     <span class="row-p">
       {s.rep !== null && (s.kind === 'index'
-        ? <span class="px num">{pts(s.rep)}</span>
-        : <span class="px num"><span class="c-usd">{usd(s.rep)}</span><span class="c-krw">{krw(s.rep * rate, lang)}</span></span>
+        ? <span class="px num sk">{mask(pts(s.rep))}</span>
+        : <span class="px num sk"><span class="c-usd">{mask(usd(s.rep))}</span><span class="c-krw">{mask(krw(s.rep * rate, lang))}</span></span>
       )}
     </span>
-    <span class={`chg num ${dir(s.chg)}`}>{pctArrow(s.chg)}</span>
+    {/* 첫 실시간 값 전에는 스켈레톤(숫자 모양만, 오래된 값 없음). 기준가가 없으면 회색 "—" */}
+    <span class:list={['chg num flat', { sk: s.base !== null }]}>{s.base !== null ? mask(pctArrow(s.chg)) : '—'}</span>
   </a>
   <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={`${d.watchAdd}: ${s.ko}`}></button>
 </li>

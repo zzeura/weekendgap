@@ -380,3 +380,8 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .sp.wait .sp-wait,.sp.off .sp-wait{display:flex}
 .sp.off .sp-c{height:36px}
 .sp.off .sp-tip{display:none}
+/* 스켈레톤: 첫 실시간 값 전의 가격·등락·변화액 자리(숫자 모양의 자리 글자는 투명, 같은 폭·높이 → CLS 0) */
+.sk,.stale .sk,.stale.sk,.skr [data-f],.stale .skr [data-f]{color:transparent!important;border-radius:6px;background:linear-gradient(90deg,var(--sf2) 30%,color-mix(in srgb,var(--sf2) 50%,var(--bd)) 50%,var(--sf2) 70%);background-size:300% 100%;animation:skm 1.6s ease-in-out infinite}
+.sk *,.skr [data-f] *{color:transparent!important}
+@keyframes skm{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.sk,.skr [data-f]{animation:none}}

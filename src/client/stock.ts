@@ -52,6 +52,8 @@ let binanceDown = false;
 let lastTick = 0; // 아직 실시간 값 없음
 let lastRep: number | null = null;
 let filled = false; // 첫 반영 여부(첫 반영은 플래시 없음)
+let noFlash = false; // 다음 반영 1회 플래시 생략(중간값 → 마크 전환)
+const markGot = new Set<string>(); // 마크가를 받은 거래소(Binance는 그 전엔 bookTicker 중간값)
 
 // 미국 상장 종목: 가격 탭 또는 "$ | 원" 세그먼트로 USD ↔ KRW 전환(선택은 저장되어 사이트 전체에 적용). KRX 상장 종목은 원화만
 function setCur(c: 'usd' | 'krw') {
@@ -169,27 +171,30 @@ function render() {
   const rep = v.px;
   const isLive = live.has(v.sym);
   const pxEl = el('px');
-  if (isLive) document.querySelectorAll('.pending').forEach((x) => x.classList.remove('pending'));
-  // 값이 실제로 바뀐 경우에만, 바뀐 자릿수만 플래시(첫 반영은 플래시 없음)
-  const flash = filled && lastRep !== null && rep !== lastRep;
-  const up = lastRep !== null && rep > lastRep;
-  if (isLive) filled = true;
-  lastRep = rep;
-  if (pxEl) {
-    const [u, k] = pxEl.querySelectorAll('.c-usd, .c-krw');
-    setDigits(u, usd(rep), flash, up);
-    setDigits(k, krw(rep * rate, lang), flash, up);
-  }
-  if (base) {
-    const c = change(rep, base);
-    liveChg.set(q.t, c ?? 0);
-    const ce = el('chg')!;
-    ce.textContent = pctArrow(c);
-    ce.className = `pchg ${dir(c)}`;
-    const d = rep - base;
+  // 가격·등락%·변화액은 실시간 값으로만 쓴다(그 전에는 스켈레톤). 첫 반영과 중간값→마크 전환은 플래시 없음
+  if (isLive) {
+    const flash = filled && !noFlash && lastRep !== null && rep !== lastRep;
+    const up = lastRep !== null && rep > lastRep;
+    noFlash = false;
+    if (!filled) (window as any).__wgFirstPx = performance.now(); // 첫 가격 표시 시각(측정용)
+    filled = true;
+    lastRep = rep;
+    if (pxEl) {
+      const [u, k] = pxEl.querySelectorAll('.c-usd, .c-krw');
+      setDigits(u, usd(rep), flash, up);
+      setDigits(k, krw(rep * rate, lang), flash, up);
+      pxEl.classList.remove('sk');
+    }
+    const c = base ? change(rep, base) : null;
+    if (c !== null) liveChg.set(q.t, c);
+    const ce = el('chg');
+    if (ce) { ce.textContent = pctArrow(c); ce.className = `pchg ${dir(c)}`; }
     const ca = el('chga');
-    setPair(ca, sign(d) + (isIdx ? pts(Math.abs(d)) : usdLike(Math.abs(d), base)), sign(d) + krw(Math.abs(d) * rate, lang));
-    if (ca) ca.className = `bvc ${dir(c)}`;
+    if (ca && base) {
+      const d = rep - base;
+      setPair(ca, sign(d) + (isIdx ? pts(Math.abs(d)) : usdLike(Math.abs(d), base)), sign(d) + krw(Math.abs(d) * rate, lang));
+      ca.className = `bvc num ${dir(c)}`;
+    }
   }
   venueText = `${venueShort(v, lang)}${provisional ? (ko ? '(임시)' : ' (temp)') : ''}`;
   writeCaption();
@@ -197,12 +202,15 @@ function render() {
   if (divb) divb.hidden = !divergentFromHead([...venues.values()].filter((x) => x.sym !== v.sym && !(binanceDown && x.ex === 'bn')), rep);
   // 거래소 표·카드
   for (const x of venues.values()) {
+    // 그 거래소의 실시간 값이 오기 전에는 행을 스켈레톤으로 둔다(오래된 값을 쓰지 않음)
+    if (!live.has(x.sym)) continue;
     root.querySelectorAll(`[data-sym="${CSS.escape(x.sym)}"]`).forEach((row) => {
-      const fl = filled && live.has(x.sym);
+      const fl = !row.classList.contains('skr');
+      row.classList.remove('skr');
       // KRX 상장: 원화(같은 환율) + 원래 USD 가격을 작게
       cell(row, 'px', x.px > 0 ? (isKRX ? krw(x.px * rate, lang) : usd(x.px)) : '—', fl);
       if (isKRX) cell(row, 'pxu', x.px > 0 ? usd(x.px) : '', false);
-      cell(row, 'vh', x.sym === v.sym ? (ko ? '메인' : 'main') : pct(vsHead(x.px, rep), 2), fl);
+      cell(row, 'vh', x.sym === v.sym ? (ko ? '메인' : 'main') : isLive ? pct(vsHead(x.px, rep), 2) : '—', fl);
       cell(row, 'ox', x.ox ? (isKRX ? krw(x.ox * rate, lang) : usd(x.ox)) : '—', fl);
       cell(row, 'sp', sp2(x.sp), fl);
       row.querySelector('[data-f=sp]')?.classList.toggle('w', x.sp != null && x.sp > THIN_SPREAD);
@@ -242,9 +250,13 @@ addEventListener('online', tickClock);
 setInterval(tickSession, 30_000);
 tickSession();
 
-function patch(sym: string, p: Partial<V>) {
+function patch(sym: string, p: Partial<V> & { mid?: boolean }) {
   const v = venues.get(sym);
   if (!v) return;
+  // Binance: bookTicker 중간값은 markPrice가 오기 전까지만 쓰고, 마크로 바뀌는 순간은 플래시하지 않는다
+  if (p.mid) { if (markGot.has(sym)) delete p.px; }
+  else if (p.px !== undefined) { if (!markGot.has(sym) && live.has(sym)) noFlash = true; markGot.add(sym); }
+  delete p.mid;
   Object.assign(v, p);
   if (p.px !== undefined && p.px > 0) {
     live.add(sym);

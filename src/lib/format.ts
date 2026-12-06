@@ -82,3 +82,6 @@ export function until(ms: number, lang: Lang): string {
   if (h) return `${h}h ${mi}m`;
   return `${mi}m`;
 }
+
+/** 스켈레톤 자리 글자: 숫자를 0으로 바꿔 같은 모양·폭만 남긴다(오래된 값을 화면·DOM에 남기지 않음). 실제 값이 오면 교체 */
+export const mask = (s: string) => s.replace(/\d/g, '0').replace(/[▲▼]/g, '▲');
