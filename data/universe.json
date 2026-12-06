@@ -1445,9 +1445,9 @@
   },
   {
    "t": "DRAM",
-   "en": "DRAM",
+   "en": "Roundhill Memory ETF",
    "mkt": "US",
-   "kind": "stock",
+   "kind": "etf",
    "theme": "semis",
    "added": "2026-12-06",
    "venues": [
@@ -2106,7 +2106,7 @@
   },
   {
    "t": "INTW",
-   "en": "INTW",
+   "en": "GraniteShares 2x Long INTC Daily ETF",
    "mkt": "US",
    "kind": "etf",
    "theme": "etc",
@@ -2257,7 +2257,7 @@
   },
   {
    "t": "KSTR",
-   "en": "KSTR",
+   "en": "KraneShares SSE STAR Market 50 Index ETF",
    "mkt": "US",
    "kind": "etf",
    "theme": "etc",
@@ -2350,9 +2350,9 @@
   },
   {
    "t": "LYTE",
-   "en": "LYTE",
+   "en": "Roundhill Photonics & Optics ETF",
    "mkt": "US",
-   "kind": "stock",
+   "kind": "etf",
    "theme": "etc",
    "added": "2026-12-06",
    "venues": [
@@ -2694,7 +2694,7 @@
   },
   {
    "t": "MVLL",
-   "en": "MVLL",
+   "en": "GraniteShares 2x Long MRVL Daily ETF",
    "mkt": "US",
    "kind": "etf",
    "theme": "etc",
@@ -3240,7 +3240,7 @@
   },
   {
    "t": "RAM",
-   "en": "RAM",
+   "en": "Roundhill T-REX 2X Long DRAM Daily Target ETF",
    "mkt": "US",
    "kind": "etf",
    "theme": "etc",
@@ -3435,9 +3435,9 @@
   },
   {
    "t": "SKDD",
-   "en": "SKDD",
+   "en": "GraniteShares 2x Short SK Hynix Daily ETF",
    "mkt": "US",
-   "kind": "stock",
+   "kind": "etf",
    "theme": "etc",
    "added": "2026-12-06",
    "venues": [
@@ -3452,9 +3452,9 @@
   },
   {
    "t": "SKUU",
-   "en": "SKUU",
+   "en": "GraniteShares 2x Long SK Hynix Daily ETF",
    "mkt": "US",
-   "kind": "stock",
+   "kind": "etf",
    "theme": "etc",
    "added": "2026-12-06",
    "venues": [
@@ -3606,7 +3606,7 @@
   },
   {
    "t": "SNXX",
-   "en": "SNXX",
+   "en": "Tradr 2X Long SNDK Daily ETF",
    "mkt": "US",
    "kind": "etf",
    "theme": "etc",
@@ -3867,7 +3867,7 @@
   },
   {
    "t": "STXX",
-   "en": "STXX",
+   "en": "Tradr 2X Long STX Daily ETF",
    "mkt": "US",
    "kind": "etf",
    "theme": "etc",
