@@ -6,9 +6,9 @@ compatibility_date = "2026-11-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "weekendgap"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "d72a8afa-1fa4-4028-a572-ea81ea9748c6"
 migrations_dir = "workers/cron/migrations"
 
 [[kv_namespaces]]
 binding = "KV"
-id = "REPLACE_WITH_KV_ID"
+id = "abd7a6106ac24227898fe2f1a2d5c2e2"

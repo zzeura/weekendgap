@@ -67,12 +67,10 @@ npm run refresh    # universe + 전체 검색 목록 + 스냅샷 재생성(네�
 ## 배포 순서 (Cloudflare)
 
 1. **로그인**: `npx wrangler login`
-2. **D1·KV 만들기**
-   ```bash
-   npx wrangler d1 create weekendgap            # 출력된 database_id
-   npx wrangler kv namespace create weekendgap  # 출력된 id
-   ```
-   두 값을 `wrangler.toml`(Pages)과 `workers/cron/wrangler.toml`(Worker)의 `REPLACE_WITH_D1_ID`, `REPLACE_WITH_KV_ID`에 넣습니다.
+2. **D1·KV 만들기** (2026-12-06 생성 완료, 두 wrangler.toml에 반영됨)
+   - D1 `weekendgap` (APAC): `d72a8afa-1fa4-4028-a572-ea81ea9748c6`
+   - KV `weekendgap`: `abd7a6106ac24227898fe2f1a2d5c2e2`
+   - 새 계정에 다시 만들 때: `npx wrangler d1 create weekendgap`, `npx wrangler kv namespace create weekendgap` 후 출력된 ID로 두 파일의 `database_id`·`id`를 바꿉니다. 바인딩 이름은 코드가 쓰는 `DB`·`KV`를 유지합니다.
 3. **D1 마이그레이션**: `npm run db:migrate`
 4. **Pages 프로젝트** (Git 연동 권장: 대시보드 → Workers & Pages → Create → Pages → GitHub `zzeura/weekendgap`)
    - Build command: `npm run build:pages`
