@@ -3,6 +3,7 @@
 // Binance가 헤드라인인 종목은 서버가 Binance에 막혀(403/451) 값을 쓰지 않는다(브라우저가 로드 즉시 채움).
 // D1 조회가 실패하거나 값이 5분보다 오래되면 정적 HTML을 그대로 보낸다.
 import { usd, krw, pts, pctArrow, dir } from '../src/lib/format';
+import { BUILD_ID } from './_build';
 
 interface Env { DB: D1Database }
 type Live = Record<string, [number, number | null]>;
@@ -20,13 +21,13 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   const m = url.pathname.match(PAGE);
   if (!m) return ctx.next();
   const lang = m[1] as 'ko' | 'en';
-  const cache = (caches as unknown as { default: Cache }).default;
-  const key = new Request(url.toString(), { method: 'GET' });
-  const hit = await cache.match(key);
-  if (hit) return hit;
-
   const res = await ctx.next();
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;
+  // 캐시 키에 빌드 ID를 넣는다: 새로 배포되면 이전 HTML(이전 JS를 가리킴)이 캐시에서 나가지 않는다
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(`${url.origin}${url.pathname}?__v=${BUILD_ID}`, { method: 'GET' });
+  const hit = await cache.match(key);
+  if (hit) { await res.body?.cancel(); return hit; }
   let live: Live | null = null;
   try {
     const row = await ctx.env.DB.prepare('SELECT ts, json FROM live WHERE id = 1').first<{ ts: number; json: string }>();
