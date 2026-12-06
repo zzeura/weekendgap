@@ -88,3 +88,29 @@ describe('기준 문구(방문자 KST 기준)', () => {
     expect(basisWord('KR', Date.parse('2026-12-08T09:00:00Z'), 'ko')).toBe('오늘 종가'); // 화 18:00 KST
   });
 });
+
+import { nextOpenText, sessionWord, statusText } from '../src/lib/session';
+describe('상태 라벨: 시간대 단어와 다음 개장(KST)', () => {
+  it('토요일 낮: 미국 "주말", 다음 개장 "월 23:30"(EST), 일요일엔 "내일"', () => {
+    const t = Date.parse('2026-12-05T05:00:00Z'); // 토 14:00 KST
+    expect(sessionWord('US', t, 'ko')).toBe('주말');
+    expect(nextOpenText('US', t, 'ko')).toBe('월 23:30 개장');
+    expect(statusText('US', t, 'ko', 3)).toBe('주말 선물가 · 월 23:30 개장');
+    expect(statusText('US', t, 'ko', 12)).toBe('주말 선물가 · 월 23:30 개장 · 12초 전');
+    expect(statusText('US', t, 'ko', 125)).toBe('주말 선물가 · 월 23:30 개장 · 2분 전');
+    expect(nextOpenText('US', Date.parse('2026-12-06T05:00:00Z'), 'ko')).toBe('내일 23:30 개장');
+  });
+  it('한국: 일요일 → "내일 09:00 개장", 평일 저녁 NXT 애프터', () => {
+    expect(nextOpenText('KR', Date.parse('2026-12-06T05:00:00Z'), 'ko')).toBe('내일 09:00 개장');
+    expect(sessionWord('KR', Date.parse('2026-12-07T08:00:00Z'), 'ko')).toBe('NXT 애프터');
+  });
+  it('미국 장중이면 다음 개장 생략, 서머타임이면 22:30', () => {
+    expect(nextOpenText('US', Date.parse('2026-12-07T15:00:00Z'), 'ko')).toBe('');
+    expect(nextOpenText('US', Date.parse('2026-03-10T05:00:00Z'), 'ko')).toBe('오늘 22:30 개장'); // 화 14:00 KST, EDT
+  });
+  it('평일 휴장일(추수감사절)은 "휴장", 다음 개장은 금요일', () => {
+    const t = Date.parse('2026-11-26T15:00:00Z'); // 목 10:00 ET
+    expect(sessionWord('US', t, 'ko')).toBe('휴장');
+    expect(nextOpenText('US', t, 'ko')).toBe('오늘 23:30 개장'); // 이미 금 00:00 KST → 같은 날 23:30 KST
+  });
+});

@@ -1,7 +1,7 @@
 // 시간대 라벨: 지금 이 종목 가격이 어떤 시간대의 값인지.
 //  미국: pre(프리마켓 04:00~) / regular(정규장) / after(애프터마켓 ~20:00, 조기 폐장일은 폐장+4시간) / night(야간) / closed(주말·휴장)
 //  한국: regular(정규장) / nxt(NXT 애프터 ~20:00) / night(야간) / closed(주말·휴장)
-import { localParts, marketTz, sessionOn, isTradingDay, zonedToUtc, lastClose, type Market } from './market';
+import { localParts, marketTz, sessionOn, isTradingDay, zonedToUtc, lastClose, nextSession, type Market } from './market';
 
 export type SessionKind = 'pre' | 'regular' | 'after' | 'nxt' | 'night' | 'closed';
 
@@ -52,4 +52,49 @@ export function basisWord(mkt: Market, now: number, lang: 'ko' | 'en'): string {
   if (diff <= 0) return lang === 'ko' ? '오늘 종가' : "today's close";
   if (diff === 1) return lang === 'ko' ? '어제 종가' : "yesterday's close";
   return lang === 'ko' ? `${ko} 종가` : `${en} close`;
+}
+
+// ── 상태 라벨 "● {시간대} 선물가 · {다음 개장}" (방문자 KST 기준) ─────────────────────
+/** 시간대 단어. 휴장 중인데 주말이 끼지 않은 평일 휴장일은 '휴장' */
+export function sessionWord(mkt: Market, now: number, lang: 'ko' | 'en'): string {
+  const k = sessionKind(mkt, now);
+  const ko: Record<SessionKind, string> = { pre: '프리마켓', regular: '장중', after: '애프터', nxt: 'NXT 애프터', night: '야간', closed: '주말' };
+  const en: Record<SessionKind, string> = { pre: 'Pre-market', regular: 'Regular', after: 'After-hours', nxt: 'NXT after-hours', night: 'Overnight', closed: 'Weekend' };
+  if (k === 'closed' && !closureHasWeekend(mkt, now)) return lang === 'ko' ? '휴장' : 'Holiday';
+  return (lang === 'ko' ? ko : en)[k];
+}
+
+/** 지금 휴장 구간(직전 종가 ~ 다음 개장) 안에 토·일이 있는지 */
+function closureHasWeekend(mkt: Market, now: number): boolean {
+  const from = lastClose(mkt, now).close, to = nextSession(mkt, now).open;
+  for (let t = from; t <= to; t += 6 * 3_600_000) {
+    const wd = localParts(marketTz(mkt), t).wd;
+    if (wd === 0 || wd === 6) return true;
+  }
+  return false;
+}
+
+/** 다음 개장(장중이면 빈 문자열): "오늘 23:30 개장" / "내일 09:00 개장" / "월 23:30 개장" (KST) */
+export function nextOpenText(mkt: Market, now: number, lang: 'ko' | 'en'): string {
+  if (sessionKind(mkt, now) === 'regular') return '';
+  const open = nextSession(mkt, now).open;
+  const a = localParts('Asia/Seoul', now), b = localParts('Asia/Seoul', open);
+  const days = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86_400_000);
+  const hm = `${String(b.h).padStart(2, '0')}:${String(b.mi).padStart(2, '0')}`;
+  const wdKo = ['일', '월', '화', '수', '목', '금', '토'][b.wd], wdEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][b.wd];
+  if (lang === 'ko') return `${days === 0 ? '오늘' : days === 1 ? '내일' : wdKo} ${hm} 개장`;
+  return `opens ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : wdEn} ${hm}`;
+}
+
+/** 상태 라벨 본문(점 제외): "주말 선물가 · 월 23:30 개장" + 경과("· 12초 전") */
+export function statusText(mkt: Market, now: number, lang: 'ko' | 'en', ageSec: number | null): string {
+  const parts = [`${sessionWord(mkt, now, lang)} ${lang === 'ko' ? '선물가' : 'futures'}`];
+  const no = nextOpenText(mkt, now, lang);
+  if (no) parts.push(no);
+  if (ageSec !== null && ageSec > 5) {
+    parts.push(lang === 'ko'
+      ? ageSec <= 60 ? `${ageSec}초 전` : ageSec < 3600 ? `${Math.floor(ageSec / 60)}분 전` : `${Math.floor(ageSec / 3600)}시간 전`
+      : ageSec <= 60 ? `${ageSec}s ago` : ageSec < 3600 ? `${Math.floor(ageSec / 60)}m ago` : `${Math.floor(ageSec / 3600)}h ago`);
+  }
+  return parts.join(' · ');
 }
