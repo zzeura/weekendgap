@@ -146,7 +146,8 @@ async function main() {
     const ps = g.venues.map((v) => prices.get(v.sym) ?? 0).filter((x) => x > 0).sort((a, b) => a - b);
     if (ps.length < 2) continue;
     const med = ps[Math.floor(ps.length / 2)];
-    const keep = g.venues.filter((v) => Math.abs((prices.get(v.sym) ?? 0) / med - 1) <= 0.05);
+    // 가격을 모르는 거래소(예: Binance 접근 불가로 0)는 판단하지 않고 유지한다
+    const keep = g.venues.filter((v) => !(prices.get(v.sym)! > 0) || Math.abs(prices.get(v.sym)! / med - 1) <= 0.05);
     const dropped = g.venues.filter((v) => !keep.includes(v)).map((v) => v.sym);
     if (dropped.length) console.warn(`! ${g.t}: 가격 불일치로 제외 ${dropped.join(', ')}`);
     g.venues = keep;
