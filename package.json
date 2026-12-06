@@ -5,18 +5,31 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && node scripts/check-budget.mjs",
+    "build:pages": "node scripts/pages-build.mjs",
     "preview": "astro preview",
-    "test": "vitest run"
+    "universe": "node scripts/build-universe.ts",
+    "symbols": "node scripts/build-all-symbols.ts",
+    "snapshot": "node scripts/build-snapshot.ts",
+    "refresh": "node scripts/build-universe.ts; node scripts/build-all-symbols.ts && node scripts/build-snapshot.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p workers/cron && tsc --noEmit -p functions",
+    "cron:deploy": "wrangler deploy -c workers/cron/wrangler.toml",
+    "db:migrate": "wrangler d1 migrations apply weekendgap --remote -c workers/cron/wrangler.toml"
   },
-  "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "dependencies": {
     "astro": "^6.4.8"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@types/node": "^22.20.7",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "engines": {
+    "node": "22.23.2"
+  }
 }

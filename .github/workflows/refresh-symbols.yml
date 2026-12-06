@@ -1,0 +1,82 @@
+name: refresh-symbols
+
+on:
+  schedule:
+    - cron: '0 21 * * *' # 매일 21:00 UTC = 06:00 KST (미국 정규장 마감 직후)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: refresh-symbols
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DART_API_KEY: ${{ secrets.DART_API_KEY }}
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: build-universe
+        id: universe
+        run: |
+          set +e
+          node scripts/build-universe.ts 2>&1 | tee universe.log
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: build-all-symbols
+        id: symbols
+        run: |
+          set +e
+          node scripts/build-all-symbols.ts 2>&1 | tee symbols.log
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+      # 안전장치: 소스 호출 실패(1)·20% 넘게 감소(2)면 커밋하지 않고 이슈로 알린다
+      - name: Report failure
+        if: steps.universe.outputs.code == '1' || steps.universe.outputs.code == '2' || steps.symbols.outputs.code != '0'
+        run: |
+          {
+            echo "자동 종목 갱신을 중단했습니다(커밋 안 함)."
+            echo
+            echo "- build-universe 종료 코드: ${{ steps.universe.outputs.code }} (1=소스 실패, 2=20% 초과 감소, 3=Binance 접근 불가)"
+            echo "- build-all-symbols 종료 코드: ${{ steps.symbols.outputs.code }}"
+            echo "- 실행: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo; echo '```'; tail -n 30 universe.log; tail -n 30 symbols.log; echo '```'
+          } > body.md
+          gh issue create --title "refresh-symbols 실패 $(date -u +%F)" --body-file body.md
+          exit 1
+
+      # Binance는 미국 IP(GitHub Actions)를 차단할 수 있다 → 이전 Binance 목록을 유지한 부분 갱신. 열린 이슈가 없을 때만 1건 생성
+      - name: Note Binance unreachable
+        if: steps.universe.outputs.code == '3'
+        run: |
+          title="Binance API 접근 불가(GitHub Actions IP)"
+          if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')" ]; then
+            printf '%s\n\n%s\n' "GitHub Actions 러너에서 Binance fapi에 접근할 수 없어 Binance 종목은 이전 목록을 유지했습니다. HL·SEC 갱신은 정상 반영됩니다." \
+              "새 Binance 상장은 Cloudflare Worker(매시간 감지)나 로컬 \`npm run refresh\`로 반영하세요." > note.md
+            gh issue create --title "$title" --body-file note.md
+          fi
+
+      - name: Commit if changed
+        run: |
+          git add data/universe.json data/retired.json data/dexes.json data/all-symbols.json
+          if git diff --cached --quiet; then
+            echo "변경 없음"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: refresh symbols $(date -u +%F)"
+          git push

@@ -1,6 +1,22 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "compilerOptions": { "resolveJsonModule": true, "types": ["vitest/globals"] },
-  "include": [".astro/types.d.ts", "src", "scripts", "tests", "workers"],
-  "exclude": ["dist", "node_modules"]
+  "compilerOptions": {
+    "resolveJsonModule": true,
+    "types": [
+      "vitest/globals",
+      "node"
+    ]
+  },
+  "include": [
+    ".astro/types.d.ts",
+    "src",
+    "scripts",
+    "tests"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules",
+    "workers",
+    "functions"
+  ]
 }

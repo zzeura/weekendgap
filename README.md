@@ -1,0 +1,113 @@
+# WeekendGap
+
+미국 개별주와 한국 주요 종목의 **주말·야간 참고 시세**를 가장 빠르고 정직하게 보여 주는 사이트. (도메인 예정: weekendgap.com)
+
+- **속도**: 정적 HTML(Astro) + 바닐라 TS. 클라이언트 JS 30KB·CSS 15KB(gzip) 예산을 넘으면 빌드가 실패합니다. 웹폰트 없음, CLS 0.
+- **정확성**: 출처·시각·기준가 항상 표시, 거래소 교차 확인(괴리·호가·유동성 배지), 적중률 기록 공개.
+- **심플**: 로그인·커뮤니티·AI 기능 없음.
+
+## 구조
+
+```
+src/
+  config.ts            사이트 설정(EN_INDEXABLE, ADS_ENABLED, 임계값 등)
+  lib/                 순수 로직(브라우저·빌드·Worker 공용)
+    market.ts          정규장 시간·서머타임·휴장일 → 기준가 시각
+    price.ts           대표가(거래대금 가중 중앙값)·괴리·유동성·갭·펀딩·스프레드
+    search.ts          검색 매칭/정렬(티커 > 접두어 > 포함 > 초성, 별칭)
+    data.ts            universe + 스냅샷 → 페이지 뷰 모델
+  client/              브라우저 스크립트(아일랜드)
+    feed.ts            거래소 WebSocket 직접 연결(HL 1개 + Binance /market·/public)
+    stock.ts home.ts live-list.ts search-ui.ts spark.ts(canvas) …
+  components/ pages/   ko/en 페이지(/ko 1차, /en은 noindex)
+data/
+  universe.json        지원 종목(기초자산 티커 → 거래소 심볼)   ← build-universe
+  all-symbols.json     전체 검색 목록 [티커, 한글명, 영문명, 시장] ← build-all-symbols
+  snapshot.json        빌드 시점 시세(첫 페인트용)              ← build-snapshot
+  names.ko.json aliases.ko.json themes.json classify.json holidays.json retired.json dexes.json
+scripts/               위 생성기 + check-budget.mjs + pages-build.mjs
+functions/             Cloudflare Pages Functions: / 언어 리다이렉트, /api/base, /api/accuracy
+workers/cron/          cron Worker(5분마다): 종가·적중률 기록(D1), 환율 캐시(KV), 신규 종목 감지 → Deploy Hook
+tests/                 필수 단위 테스트(기준가 시각, 대표가/괴리, 검색 정렬)
+```
+
+## 데이터 출처 (모두 무료·키 없음, 2026-12 실제 응답으로 확인)
+
+| 용도 | 출처 | 비고 |
+|---|---|---|
+| 시세 | Hyperliquid HIP-3 `POST /info` (`perpDexs`, `metaAndAssetCtxs`, `candleSnapshot`, `l2Book`), WS `allMids{dex}`·`activeAssetCtx`·`bbo` | dex 10개 중 활성 주식은 xyz·io·para. `isDelisted` 코인은 제외 |
+| 시세 | Binance USDⓈ-M: `contractType=TRADIFI_PERPETUAL` + `underlyingType ∈ {EQUITY, KR_EQUITY}` | WS는 `/market/stream`(markPrice·ticker)과 `/public/stream`(bookTicker)로 나뉨. 레거시 `/stream`은 markPrice를 보내지 않음 |
+| 환율 | ECB 기준환율(Frankfurter) → 실패 시 Upbit KRW-USDT("USDT 기준(김프 포함)") | 주말엔 금요일 환율이 맞음 |
+| 미국 전체 종목 | SEC `company_tickers_exchange.json` (User-Agent 필수, `SEC_USER_AGENT`로 변경 가능) | Nasdaq/NYSE/CBOE/TXSE |
+| 한국 전체 종목 | KRX KIND 상장법인목록(현재 상장사) + DART `corpCode.xml`(영문명, `DART_API_KEY` 필요) | 아래 참고 |
+
+실시간 가격은 **방문자 브라우저 → 거래소 직접 연결**입니다(서버 중계 없음). Binance에 연결할 수 없으면 Binance 값만 조용히 빼고 Hyperliquid로 계산합니다.
+
+### 한국 전체 목록과 상장폐지
+- `DART_API_KEY`가 없으면 KIND 목록만으로 한글명·종목코드를 만들고 영문명은 비웁니다.
+- DART corpCode는 공시 대상 법인 목록이라 상장폐지 뒤에도 `stock_code`가 남을 수 있습니다. **키가 없어 이번 작업에서는 실데이터로 확인하지 못했습니다.** 그래서 어느 경우든 한국 종목은 항상 **KIND 현재 상장 목록과의 교집합**만 남깁니다. 키를 넣고 `npm run symbols`를 돌리면 "DART에만 남은 상폐 코드 N개 제외"가 로그에 찍히므로 그 수로 확인할 수 있습니다.
+
+### Binance와 미국 IP
+Binance fapi는 미국 IP를 막을 수 있습니다(GitHub Actions 러너, Cloudflare 서버 위치에 따라). 그래서:
+- `build-universe`는 Binance 실패 시 이전 Binance 목록을 유지하고 종료 코드 3(부분 성공)을 냅니다.
+- `build-snapshot`은 Binance 실패 시 이전 스냅샷 값을 유지합니다.
+- 기준가는 ① Worker D1 기록 → ② 빌드 시 1분 캔들 → ③ 방문자 브라우저가 1분 캔들 직접 조회 순으로 채웁니다.
+
+## 로컬 개발
+
+```bash
+nvm use            # .nvmrc = 22.23.2 (Astro 6은 >=22.12)
+npm ci
+npm run dev        # http://localhost:4321/ko
+npm test           # 필수 단위 테스트
+npm run build      # 빌드 + 성능 예산 검사(초과 시 실패)
+npm run refresh    # universe + 전체 검색 목록 + 스냅샷 재생성(네트워크 필요)
+```
+
+## 배포 순서 (Cloudflare)
+
+1. **로그인**: `npx wrangler login`
+2. **D1·KV 만들기**
+   ```bash
+   npx wrangler d1 create weekendgap            # 출력된 database_id
+   npx wrangler kv namespace create weekendgap  # 출력된 id
+   ```
+   두 값을 `wrangler.toml`(Pages)과 `workers/cron/wrangler.toml`(Worker)의 `REPLACE_WITH_D1_ID`, `REPLACE_WITH_KV_ID`에 넣습니다.
+3. **D1 마이그레이션**: `npm run db:migrate`
+4. **Pages 프로젝트** (Git 연동 권장: 대시보드 → Workers & Pages → Create → Pages → GitHub `zzeura/weekendgap`)
+   - Build command: `npm run build:pages`
+   - Build output: `dist`
+   - **환경 변수 `NODE_VERSION=22.23.2`** (로컬과 같은 Node로 고정. 다르면 빌드가 깨질 수 있음)
+   - Settings → Functions → Bindings: D1 `DB` = weekendgap, KV `KV` = weekendgap (wrangler.toml을 쓰면 자동)
+   - Git 연동 없이 올릴 때: `npm run build:pages && npx wrangler pages deploy dist --project-name weekendgap`
+5. **Deploy Hook**: Pages → Settings → Builds → Deploy hooks → 추가(브랜치 main) → URL 복사
+6. **cron Worker**
+   ```bash
+   # workers/cron/wrangler.toml의 SITE_ORIGIN을 실제 주소로(도메인 전에는 https://weekendgap.pages.dev)
+   npx wrangler secret put PAGES_DEPLOY_HOOK -c workers/cron/wrangler.toml   # 5번 URL
+   npm run cron:deploy
+   ```
+
+### GitHub Secrets (Settings → Secrets and variables → Actions)
+- `DART_API_KEY` (선택): 한국 전체 목록 영문명. https://opendart.fss.or.kr 에서 발급
+- `SEC_USER_AGENT` (선택): 예 `WeekendGap you@example.com`. 비우면 `WeekendGap admin@weekendgap.com`
+
+`.github/workflows/refresh-symbols.yml`이 매일 21:00 UTC(06:00 KST)에 목록을 갱신하고, 바뀌었을 때만 `chore: refresh symbols YYYY-MM-DD`로 커밋합니다 → Pages 자동 배포. 소스 실패나 20% 넘는 감소면 커밋하지 않고 이슈를 만듭니다. Workflow permissions는 기본 설정에서 "Read and write"여야 합니다.
+
+### 도메인 연결 (weekendgap.com 구매 후)
+1. Cloudflare에 도메인 추가(네임서버 변경) → Pages 프로젝트 → Custom domains → `weekendgap.com`(+ `www` 리다이렉트)
+2. `src/config.ts`의 `SITE`는 이미 `https://weekendgap.com`입니다(canonical·sitemap·hreflang 기준)
+3. `workers/cron/wrangler.toml`의 `SITE_ORIGIN`을 `https://weekendgap.com`으로 두고 `npm run cron:deploy`
+4. Google Search Console에 `https://weekendgap.com/sitemap.xml` 제출
+
+## 운영 스위치 (`src/config.ts`)
+- `EN_INDEXABLE`: `true`로 바꾸면 /en의 noindex가 풀리고 sitemap에 들어갑니다.
+- `ADS_ENABLED` + `ADSENSE_CLIENT`: AdSense 승인 후. 슬롯은 홈 1개, 종목 1개(고정 높이 → CLS 0). 종목 FAQ 아래 두 번째 자리는 `ADS_STOCK_SLOT2`. `public/ads.txt`에 pub-ID 한 줄 추가.
+- `CF_ANALYTICS_TOKEN`: Cloudflare Web Analytics(외부 스크립트는 이것만 허용).
+
+## 휴장일
+`data/holidays.json`에 2026~2027년 NYSE·KRX 휴장일, 조기 폐장, 지연 개장(새해 첫 거래일·수능일)을 직접 적었습니다. 매년 12월에 거래소 공지로 다음 해를 추가하세요(2027 수능일은 예정일).
+
+## 상장폐지(거래 중단) 처리
+- 선물이 사라진 지원 종목은 `data/retired.json`에 날짜가 기록되고, 페이지는 "현재 주말 거래 중단(YYYY-MM-DD부터)" 배너와 과거 적중률만 보여 줍니다. 30일 뒤 sitemap에서 빠지고 noindex가 됩니다.
+- SEC/KIND 목록에서 사라진 종목은 다음 갱신 때 전체 검색 목록에서 빠집니다.
