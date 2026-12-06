@@ -1,0 +1,95 @@
+---
+import Base from '../../layouts/Base.astro';
+import dexes from '../../../data/dexes.json';
+import { liveStocks } from '../../lib/data';
+import { DIVERGENCE_THRESHOLD, LIQ_LOW_USD, LIQ_MID_USD, STALE_MS, THIN_SPREAD } from '../../config';
+import type { Lang } from '../../lib/format';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const ko = lang === 'ko';
+const usedDex = [...new Set(liveStocks.flatMap((s) => s.venues.filter((v) => v.ex === 'hl').map((v) => v.dex!)))];
+const dexList = usedDex.map((d) => `${d}(${(dexes as Record<string, string>)[d] ?? d})`).join(', ');
+const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.filter((s) => s.mkt === 'KR').length;
+---
+<Base lang={lang} title={ko ? '방법론: 주말 시세는 어떻게 계산하나 | WeekendGap' : 'Methodology | WeekendGap'} path="/methodology"
+  description={ko ? 'WeekendGap 주말·야간 참고가의 출처, 계산식, 기준가, 환율, 적중률 기록 방법과 한계.' : 'Sources, formulas, base price, FX and limitations of WeekendGap reference prices.'}>
+  <article class="doc">
+  {ko ? (
+    <Fragment>
+      <h1>방법론</h1>
+      <p>WeekendGap의 가격은 <b>해외 무기한선물 기반 참고가</b>입니다. 공식 거래소 시세가 아니며, 아래 방식으로 계산하고 출처·시각·기준가를 항상 함께 표시합니다.</p>
+
+      <h2 id="sources">출처</h2>
+      <ul>
+        <li><b>Hyperliquid HIP-3</b>: 주식 무기한선물을 운영하는 dex 중 현재 사용하는 곳은 {dexList}입니다. 상장폐지(isDelisted) 코인은 가격이 멈춰 있으므로 쓰지 않습니다.</li>
+        <li><b>Binance USDⓈ-M</b>: exchangeInfo에서 <code>contractType = TRADIFI_PERPETUAL</code>이고 <code>underlyingType</code>이 <code>EQUITY</code>(미국 상장) 또는 <code>KR_EQUITY</code>(한국 상장)인 USDT 계약만 씁니다. 원자재·FX·비상장(PREMARKET)·홍콩/대만/중국 주식은 제외합니다.</li>
+        <li>지원 종목은 미국 {nUS}개, 한국 {nKR}개입니다. HL 코인은 Binance가 주식으로 분류했거나 SEC 상장사·펀드 목록에 있을 때만 주식/ETF로 봅니다. 원유(CL)·금(GOLD)처럼 SEC 티커와 우연히 겹치는 원자재·FX·금리 종목은 수동으로 제외합니다.</li>
+      </ul>
+
+      <h2 id="realtime">실시간 갱신</h2>
+      <p>가격은 서버를 거치지 않고 <b>방문자 브라우저가 거래소에 직접</b> 받습니다(레이트리밋이 IP 단위이고, Binance는 미국 IP를 차단하기 때문). 페이지마다 Hyperliquid WebSocket 1개와 Binance WebSocket 2개(<code>/market</code>: 마크·인덱스·펀딩, <code>/public</code>: 최우선 호가)를 씁니다. Binance에 연결할 수 없으면 Binance 값은 조용히 빼고 Hyperliquid만으로 계산합니다.</p>
+      <ul>
+        <li>종목 페이지·관심종목 표: 마크가·오라클가·펀딩·호가를 약 1초 간격으로 받습니다.</li>
+        <li>홈 목록: Hyperliquid는 dex별 중간가(allMids, 약 12초 간격), Binance는 마크가(1초)로 갱신합니다.</li>
+        <li>{STALE_MS / 1000}초 넘게 새 가격이 없으면 회색으로 바꾸고 "n분 전 가격"으로 표시합니다.</li>
+      </ul>
+
+      <h2 id="formula">대표가와 등락률</h2>
+      <ul>
+        <li><b>대표가</b> = 거래소별 마크가를 24시간 거래대금으로 가중한 <b>중앙값</b>. 거래소별 가격도 함께 보여 줍니다.</li>
+        <li>거래소 간 (최고가 − 최저가) / 대표가가 {(DIVERGENCE_THRESHOLD * 100).toFixed(1)}%를 넘으면 "거래소 간 가격 차이 큼" 배지를 답니다.</li>
+        <li><b>등락률</b> = 대표가 ÷ 기준가 − 1. 화면에는 "금요일 종가 대비"처럼 기준을 항상 문구로 적습니다.</li>
+        <li>지수(나스닥100·S&amp;P 500·코스피200)는 통화가 아니므로 환산하지 않고 포인트로 표시합니다.</li>
+      </ul>
+
+      <h2 id="base">기준가</h2>
+      <p>기준가는 <b>마지막 정규장 종가</b>입니다(미국 16:00 ET, 한국 15:30 KST). 서머타임과 양국 휴장일·조기 폐장·지연 개장(2026~2027년, 직접 작성)을 반영해 시점을 계산합니다. 값은 다음 순서로 정합니다.</p>
+      <ol>
+        <li>Worker가 폐장 직후 기록한 Hyperliquid 오라클가(없으면 Binance 인덱스가)</li>
+        <li>기록이 없으면 폐장 직전 1분 캔들 종가</li>
+        <li>그래도 없으면 방문자 브라우저가 거래소에서 같은 1분 캔들을 직접 조회</li>
+      </ol>
+
+      <h2 id="metrics">지표: 갭 신호·펀딩·스프레드</h2>
+      <ul>
+        <li><b>갭 신호</b> = 마크가 ÷ 오라클가 − 1 (Hyperliquid는 오라클가, Binance는 인덱스가). 선물이 기초자산 기준값보다 얼마나 앞서 움직였는지 보여 줍니다.</li>
+        <li><b>펀딩(연환산)</b>: Hyperliquid는 1시간 펀딩 × 8,760, Binance는 펀딩 × (24 ÷ 정산 주기) × 365. 정산 주기는 종목마다 다릅니다(예: 4시간·8시간).</li>
+        <li><b>스프레드</b> = (최우선 매도 − 최우선 매수) ÷ 중간가. {(THIN_SPREAD * 100).toFixed(1)}%를 넘으면 "호가 얇음" 배지를 답니다.</li>
+        <li>여러 거래소 값은 24시간 거래대금으로 가중 평균합니다.</li>
+      </ul>
+
+      <h2 id="liquidity">유동성 배지</h2>
+      <p>24시간 거래대금 합계가 ${(LIQ_LOW_USD / 1e3).toFixed(0)}K 미만이면 "거래 적음·참고 신뢰도 낮음", ${(LIQ_MID_USD / 1e6).toFixed(0)}M 미만이면 "보통"을 표시합니다.</p>
+
+      <h2 id="fx">원화 환산</h2>
+      <p>ECB 기준환율(Frankfurter, 은행 간 기준)을 10분마다 확인해 씁니다. <b>주말에는 외환시장도 닫혀 있으므로 금요일 환율이 맞는 값</b>입니다. 조회에 실패하면 Upbit KRW-USDT로 대체하고 "USDT 기준(김프 포함)"이라고 표시합니다. 한국 종목도 거래소 가격은 달러 기준이며 이를 환산합니다.</p>
+
+      <h2 id="accuracy">적중률 기록</h2>
+      <p>휴장 후 첫 거래일마다 개장 5분 전 대표가를 "주말 예상가"로, 개장 5분 후 오라클가를 "실제 시초가"로 기록합니다(미국 09:30 ET, 한국 09:00 KST). 오차 = 예상가 ÷ 시초가 − 1, 방향 적중 = 기준가 대비 방향이 같은지. 기록은 <a href={`/${lang}/accuracy`}>적중률</a>에 공개합니다.</p>
+
+      <h2 id="limits">한계</h2>
+      <ul>
+        <li><b>주말 가격은 오라클과 펀딩비로만 현물과 묶여 있습니다.</b> 현물 시장이 닫힌 동안 선물 가격은 참여자 수요에 따라 움직이며, 월요일 시초가와 크게 다를 수 있습니다.</li>
+        <li>거래가 적은 종목은 소수 주문만으로 가격이 크게 움직일 수 있습니다. 유동성·호가 배지를 함께 보세요.</li>
+        <li>거래소 장애, 오라클 지연, 상장폐지 등으로 값이 멈추거나 빠질 수 있습니다.</li>
+        <li>투자 판단의 근거로 쓰지 마세요. 이 사이트는 투자 권유가 아닙니다.</li>
+      </ul>
+    </Fragment>
+  ) : (
+    <Fragment>
+      <h1>Methodology</h1>
+      <p>Prices are <b>reference prices derived from offshore perpetual futures</b>, not official quotes.</p>
+      <h2 id="sources">Sources</h2>
+      <p>Hyperliquid HIP-3 dexes ({dexList}) and Binance USDⓈ-M contracts with <code>contractType = TRADIFI_PERPETUAL</code> and <code>underlyingType</code> EQUITY or KR_EQUITY. {nUS} US and {nKR} Korean tickers.</p>
+      <h2 id="formula">Formula</h2>
+      <p>Representative price = 24h-volume-weighted median of marks. Change = representative / base − 1, where base is the last regular-session close (DST and holidays applied). Indices are shown in points.</p>
+      <h2 id="metrics">Metrics</h2>
+      <p>Gap = mark / oracle − 1. Funding annualized (HL hourly × 8,760; Binance × 24/interval × 365). Spread = (ask − bid) / mid; above {(THIN_SPREAD * 100).toFixed(1)}% shows "Thin book".</p>
+      <h2 id="realtime">Realtime</h2>
+      <p>Your browser connects directly to the exchanges; no server relay. If Binance is unreachable, its prices are dropped silently.</p>
+      <h2 id="limits">Limitations</h2>
+      <p>On weekends perpetuals are tied to the underlying only through the oracle and funding. Not investment advice.</p>
+    </Fragment>
+  )}
+  </article>
+</Base>

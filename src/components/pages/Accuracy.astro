@@ -1,0 +1,31 @@
+---
+import Base from '../../layouts/Base.astro';
+import { liveStocks, stocks } from '../../lib/data';
+import { nextSession, isFirstDayAfterBreak, localParts, marketTz } from '../../lib/market';
+import { weekday, type Lang } from '../../lib/format';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const ko = lang === 'ko';
+const names = Object.fromEntries(stocks.map((s) => [s.t, ko ? s.ko : s.en]));
+let first = nextSession('US', Date.now());
+for (let i = 0; i < 10 && !isFirstDayAfterBreak('US', first); i++) first = nextSession('US', first.close);
+const fp = localParts(marketTz('US'), first.open);
+const firstLabel = ko ? `${fp.m}월 ${fp.d}일(${weekday(fp.wd, lang)[0]})` : `${weekday(fp.wd, lang)} ${fp.m}/${fp.d}`;
+---
+<Base lang={lang} title={ko ? '주말 시세 적중률 기록: 월요일 시초가와 얼마나 맞았나 | WeekendGap' : 'Accuracy record | WeekendGap'} path="/accuracy"
+  description={ko ? '휴장 후 첫 거래일마다 기록한 주말 예상가와 실제 시초가의 오차, 평균 절대오차, 방향 적중률을 종목별·주차별로 공개합니다.' : 'Weekend estimate vs actual open, per ticker and week.'}>
+  <article class="doc" style="max-width:none">
+    <h1>{ko ? '적중률 기록' : 'Accuracy record'}</h1>
+    <p>{ko
+      ? '휴장 후 첫 거래일마다 개장 5분 전 대표가(주말 예상가)와 개장 5분 후 오라클가(실제 시초가)를 기록합니다. 오차 = 예상가 ÷ 시초가 − 1, 방향 적중 = 직전 종가 대비 방향이 같았는지.'
+      : 'On each first trading day after a break we record the representative price 5 minutes before the open and the oracle price 5 minutes after.'}
+      <a href={`/${lang}/methodology#accuracy`}>{ko ? '방법론' : 'Methodology'}</a></p>
+    <div id="acc-root" class="acc-root" data-empty={ko ? `기록 수집 중(첫 집계: ${firstLabel})` : `Collecting records (first tally: ${firstLabel})`}>
+      <p class="acc-empty">{ko ? `기록 수집 중(첫 집계: ${firstLabel})` : `Collecting records (first tally: ${firstLabel})`}</p>
+    </div>
+  </article>
+  <script type="application/json" id="acc-names" set:html={JSON.stringify(names)} />
+  <script>
+    import '../../client/accuracy';
+  </script>
+</Base>

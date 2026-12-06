@@ -1,0 +1,2 @@
+# AdSense 승인 후 아래 형식으로 한 줄을 추가한다(pub-ID는 AdSense 계정 > 사이트에서 확인)
+# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0

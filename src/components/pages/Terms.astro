@@ -1,0 +1,31 @@
+---
+import Base from '../../layouts/Base.astro';
+import type { Lang } from '../../lib/format';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const ko = lang === 'ko';
+---
+<Base lang={lang} title={ko ? '이용약관 | WeekendGap' : 'Terms | WeekendGap'} path="/terms">
+  <article class="doc">
+  {ko ? (
+    <Fragment>
+      <h1>이용약관</h1>
+      <h2>1. 서비스 성격</h2>
+      <p>WeekendGap은 해외 무기한선물 가격으로 계산한 참고 정보를 제공합니다. 공식 거래소 시세가 아니며, 투자 권유나 자문이 아닙니다.</p>
+      <h2>2. 정확성</h2>
+      <p>출처·계산식·기준가를 공개하고 정확하게 표시하려고 노력하지만, 거래소 장애·지연·오류 등으로 값이 틀리거나 늦을 수 있으며 이를 보장하지 않습니다.</p>
+      <h2>3. 책임의 제한</h2>
+      <p>이 사이트의 정보를 이용해 내린 투자 결정과 그 결과에 대한 책임은 이용자에게 있습니다.</p>
+      <h2>4. 상표</h2>
+      <p>종목명·거래소명·지수명은 각 권리자의 상표이며, 이 사이트는 해당 회사·거래소와 관련이 없습니다.</p>
+      <h2>5. 변경</h2>
+      <p>약관을 바꾸면 이 페이지에 게시합니다.</p>
+    </Fragment>
+  ) : (
+    <Fragment>
+      <h1>Terms</h1>
+      <p>Reference information only, not official quotes and not investment advice. No guarantee of accuracy or timeliness. You are responsible for your own decisions. Names and marks belong to their owners; we are not affiliated with any issuer or exchange.</p>
+    </Fragment>
+  )}
+  </article>
+</Base>
