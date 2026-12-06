@@ -1,6 +1,6 @@
 // 모든 페이지 공통: 테마 토글, 등락 색 규칙, 관심종목 별, 검색창
-import { set, syncStars, toggleWatch } from './prefs';
-import { initSearch } from './search-ui';
+import { get, set, syncStars, toggleWatch } from './prefs';
+import { initSearch, supportedIndex } from './search-ui';
 
 const root = document.documentElement;
 
@@ -32,3 +32,25 @@ document.addEventListener('click', (e) => {
 syncUd();
 syncStars();
 initSearch();
+
+// "선물 상장 시 알림": 저장해 둔 종목이 이제 지원 목록에 있으면 하단 고정 배너(레이아웃 이동 없음)
+const pending = get<{ t: string }[]>('wg:notify', []);
+if (pending.length) {
+  supportedIndex.then((idx) => {
+    // 미국은 티커, 한국은 종목코드(005930 → SMSN)로 맞춘다
+    const to = new Map<string, string>();
+    for (const x of idx) { to.set(x.t, x.t); if (x.c) to.set(x.c, x.t); }
+    const hit = pending.filter((x) => to.has(x.t));
+    if (!hit.length) return;
+    const have = to;
+    const ko = root.lang !== 'en';
+    const t = to.get(hit[0].t)!;
+    const bar = document.createElement('div');
+    bar.className = 'toast';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = `<a href="/${ko ? 'ko' : 'en'}/stock/${t}">${ko ? `🔔 ${t} 주말 시세가 생겼어요 →` : `🔔 ${t} now has a weekend price →`}</a><button type="button" aria-label="${ko ? '닫기' : 'Close'}">✕</button>`;
+    bar.querySelector('button')!.addEventListener('click', () => bar.remove());
+    document.body.appendChild(bar);
+    set('wg:notify', pending.filter((x) => !have.has(x.t))); // 한 번 알린 종목은 목록에서 뺀다
+  });
+}

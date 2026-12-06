@@ -2,19 +2,32 @@
 import Base from '../layouts/Base.astro';
 import StockRow from './StockRow.astro';
 import AdSlot from './AdSlot.astro';
-import { stocks, krStocks, usStocks, newStocks } from '../lib/data';
-import { pct, dir } from '../lib/format';
+import { liveStocks, krStocks, usStocks, newStocks, snapshot } from '../lib/data';
+import { usd, krw, pts, pct, dir } from '../lib/format';
 import { t } from '../lib/i18n';
 import type { Lang } from '../lib/format';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const d = t(lang);
-const title = lang === 'ko'
+const ko = lang === 'ko';
+const title = ko
   ? '주말 미국주식·한국주식 시세, 야간 가격 실시간 | WeekendGap'
   : 'Weekend & overnight stock prices, live | WeekendGap';
-// 관심종목 영역에는 지원 종목 전체를 숨긴 채 넣어 두고, <head> 인라인 스타일로 고른 종목만 보인다.
-// 첫 페인트 전에 결정되므로 레이아웃 이동이 없다.
-const live = stocks.filter((s) => !s.retired);
+const rate = snapshot.fx.rate;
+const sp2 = (r: number | null) => (r === null ? '—' : `${(r * 100).toFixed(r < 0.001 ? 3 : 2)}%`);
+// 관심종목 렌더링용 데이터: 티커 → [이름, 시장, USD표시, KRW표시, 등락, 등락표시, 방향, 거래대금, 스프레드표시, 호가얇음]
+const wld = Object.fromEntries(liveStocks.map((s) => {
+  const idx = s.kind === 'index';
+  return [s.t, [
+    ko ? s.ko : s.en, s.mkt,
+    s.rep === null ? '—' : idx ? pts(s.rep) : usd(s.rep),
+    s.rep === null ? '—' : idx ? pts(s.rep) : krw(s.rep * rate, lang),
+    s.chg, pct(s.chg), dir(s.chg), Math.round(s.vol), sp2(s.spread), s.thin ? 1 : 0,
+  ]];
+}));
+// 실시간 갱신용: 티커 → [종류, 기준가, 기준시각, [[거래소, 심볼, dex, 펀딩주기, 마크, 거래대금, 스프레드]...]]
+const hv = Object.fromEntries(liveStocks.map((s) => [s.t, [s.kind, s.base, s.baseTs,
+  s.quotes.map((q) => [q.ex, q.sym, q.dex ?? '', q.fi ?? 0, q.px > 0 ? q.px : 0, Math.round(q.vol), q.sp])]]));
 ---
 <Base lang={lang} title={title} path="/">
   <div class="home">
@@ -25,34 +38,66 @@ const live = stocks.filter((s) => !s.retired);
       </div>
     </section>
 
+    <section class="sec full" aria-labelledby="h-wl">
+      <div class="wl-h">
+        <h2 class="sec-h" id="h-wl">{d.watch}</h2>
+        <div class="wl-c">
+          <select id="wl-sort" aria-label={ko ? '정렬' : 'Sort'}>
+            <option value="custom">{ko ? '사용자 지정' : 'Custom'}</option>
+            <option value="chg">{ko ? '등락%' : 'Change %'}</option>
+            <option value="vol">{ko ? '거래대금' : 'Volume'}</option>
+          </select>
+          <div class="tg" role="group" aria-label={ko ? '보기' : 'View'}>
+            <button type="button" data-wlv="table" aria-pressed="true">{ko ? '표' : 'Table'}</button>
+            <button type="button" data-wlv="card" aria-pressed="false">{ko ? '카드' : 'Cards'}</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div id="wlt" class="wlt num" role="table" aria-labelledby="h-wl">
+          <div class="tr th" role="row"><span class="n" role="columnheader">{ko ? '종목' : 'Name'}</span><span role="columnheader">{d.price}</span><span role="columnheader">{ko ? '기준가 대비' : 'vs close'}</span><span role="columnheader">{ko ? '스프레드' : 'Spread'}</span><span role="columnheader">{ko ? '갱신' : 'Age'}</span><span></span></div>
+          <div id="wltb" role="rowgroup"></div>
+        </div>
+        <ul class="list" id="wl"></ul>
+        <p class="wl-empty">{d.watchEmpty}</p>
+      </div>
+      <script type="application/json" id="wld" set:html={JSON.stringify(wld)} />
+      {/* 첫 페인트 전에 관심종목 행을 만든다(동기 실행 → 레이아웃 이동 없음). home.ts가 같은 함수로 다시 그린다 */}
+      <script is:inline define:vars={{ L: lang, ADD: d.watchAdd, DRAG: ko ? '끌어서 순서 바꾸기' : 'Drag to reorder' }}>
+(function(){var D=JSON.parse(document.getElementById('wld').textContent);window.__wgWL=D;
+function e(s){return String(s).replace(/[&<>"]/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
+function R(){var w=[],m='custom';try{w=JSON.parse(localStorage.getItem('wg:watch')||'[]');m=localStorage.getItem('wg:wls')||'custom'}catch(x){}
+w=w.filter(function(t){return D[t]});
+if(m==='chg')w.sort(function(a,b){return(D[b][4]==null?-9:D[b][4])-(D[a][4]==null?-9:D[a][4])});
+if(m==='vol')w.sort(function(a,b){return D[b][7]-D[a][7]});
+var tb='',cd='';w.forEach(function(t){var x=D[t],h='/'+L+'/stock/'+t,p='<span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span>';
+tb+='<div class="tr m-'+x[1]+'" role="row" data-t="'+t+'"><span class="n">'+(m==='custom'?'<span class="h" title="'+DRAG+'">⠿</span>':'')+'<a href="'+h+'">'+e(x[0])+'</a><small>'+t+'</small></span><span class="px">'+p+'</span><span class="chg '+x[6]+'">'+x[5]+'</span><span class="spd'+(x[9]?' w':'')+'">'+x[8]+'</span><span class="ag">—</span><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></div>';
+cd+='<li class="row m-'+x[1]+'" data-t="'+t+'"><a class="row-a" href="'+h+'"><span class="row-n"><b>'+e(x[0])+'</b><small>'+t+'</small></span><span class="row-p"><span class="px num">'+p+'</span></span><span class="chg num '+x[6]+'">'+x[5]+'</span></a><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></li>'});
+document.getElementById('wltb').innerHTML=tb;document.getElementById('wl').innerHTML=cd;
+var s=document.getElementById('wl-sort');if(s)s.value=m;
+document.querySelectorAll('button[data-wlv]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.wlv===(document.documentElement.dataset.wlv||'table')))})}
+window.__wgRenderWL=R;R()})();
+      </script>
+    </section>
+
     {newStocks.length > 0 && (
       <section class="sec full" aria-labelledby="h-new">
         <h2 class="sec-h" id="h-new">{d.newChips}</h2>
         <div class="chips">
           {newStocks.map((s) => (
             <a class="chip" href={`/${lang}/stock/${s.t}`}>
-              <span class="chip-new">{d.newBadge.toUpperCase()}</span>{lang === 'ko' ? s.ko : s.en}
-              <span class={`chg num ${dir(s.chg)}`}>{pct(s.chg)}</span>
+              <span class="chip-new">{d.newBadge.toUpperCase()}</span>{ko ? s.ko : s.en}
+              <span class={`chg num ${dir(s.chg)}`} data-t={s.t}>{pct(s.chg)}</span>
             </a>
           ))}
         </div>
       </section>
     )}
 
-    <section class="sec full" aria-labelledby="h-wl">
-      <h2 class="sec-h" id="h-wl">{d.watch}</h2>
-      <div class="card">
-        <ul class="list" id="wl">
-          {live.map((s) => <StockRow s={s} lang={lang} />)}
-        </ul>
-        <p class="wl-empty">{d.watchEmpty}</p>
-      </div>
-    </section>
-
     <section class="sec" aria-labelledby="h-kr">
       <h2 class="sec-h" id="h-kr">{d.krSection}</h2>
       <ul class="list card">
-        {krStocks.filter((s) => !s.retired).map((s) => <StockRow s={s} lang={lang} />)}
+        {krStocks.map((s) => <StockRow s={s} lang={lang} />)}
       </ul>
       <div class="sec"><AdSlot lang={lang} slot="home-1" /></div>
     </section>
@@ -60,10 +105,11 @@ const live = stocks.filter((s) => !s.retired);
     <section class="sec" aria-labelledby="h-us">
       <h2 class="sec-h" id="h-us">{d.usSection}</h2>
       <ul class="list card">
-        {usStocks.filter((s) => !s.retired).map((s) => <StockRow s={s} lang={lang} />)}
+        {usStocks.map((s) => <StockRow s={s} lang={lang} />)}
       </ul>
     </section>
   </div>
+  <script type="application/json" id="hv" set:html={JSON.stringify({ ts: snapshot.ts, fx: snapshot.fx.rate, q: hv })} />
   <script>
     import '../client/home';
   </script>

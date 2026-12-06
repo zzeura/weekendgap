@@ -39,8 +39,9 @@ export function divergence(items: VenuePx[], rep: number): number {
   return (Math.max(...ps) - Math.min(...ps)) / rep;
 }
 
+/** 경계값(정확히 0.7%)은 배지 없음. 부동소수점 오차(100.7/100 → 0.00700000000000003)를 허용오차로 흡수한다 */
 export const isDivergent = (items: VenuePx[], rep: number) =>
-  divergence(items, rep) > DIVERGENCE_THRESHOLD;
+  divergence(items, rep) > DIVERGENCE_THRESHOLD + 1e-12;
 
 export type Liquidity = 'low' | 'mid' | null;
 
@@ -54,3 +55,37 @@ export function liquidity(totalVolUsd: number): Liquidity {
 /** 등락률 = 대표가/기준가 - 1 */
 export const change = (rep: number, base: number): number | null =>
   rep > 0 && base > 0 ? rep / base - 1 : null;
+
+/** 거래소 한 곳의 시세. ox=오라클(HL)·인덱스(Binance), f=연환산 펀딩, sp=매수-매도 스프레드 비율 */
+export interface VenueState { px: number; vol: number; ox?: number | null; f?: number | null; sp?: number | null }
+
+export interface Aggregate {
+  rep: number | null; vol: number;
+  gap: number | null; // 마크/오라클 - 1 (거래대금 가중 평균)
+  funding: number | null; // 연환산 펀딩(거래대금 가중 평균)
+  spread: number | null; // 스프레드(거래대금 가중 평균)
+  diverge: boolean; thin: boolean;
+}
+
+function wavg(xs: { v: number; w: number }[]): number | null {
+  const ok = xs.filter((x) => Number.isFinite(x.v));
+  if (!ok.length) return null;
+  const tw = ok.reduce((a, b) => a + b.w, 0);
+  return tw > 0 ? ok.reduce((a, b) => a + b.v * b.w, 0) / tw : ok.reduce((a, b) => a + b.v, 0) / ok.length;
+}
+
+/** 여러 거래소 시세 → 대표가와 보조 지표 */
+export function aggregate(venues: VenueState[], thinSpread: number): Aggregate {
+  const live = venues.filter((v) => v.px > 0);
+  const rep = weightedMedian(live);
+  const vol = live.reduce((a, b) => a + (b.vol > 0 ? b.vol : 0), 0);
+  const w = (v: VenueState) => (v.vol > 0 ? v.vol : 0);
+  const gap = wavg(live.filter((v) => v.ox && v.ox > 0).map((v) => ({ v: v.px / v.ox! - 1, w: w(v) })));
+  const funding = wavg(live.filter((v) => v.f != null).map((v) => ({ v: v.f!, w: w(v) })));
+  const spread = wavg(live.filter((v) => v.sp != null && v.sp >= 0).map((v) => ({ v: v.sp!, w: w(v) })));
+  return {
+    rep, vol, gap, funding, spread,
+    diverge: rep !== null && isDivergent(live, rep),
+    thin: spread !== null && spread > thinSpread,
+  };
+}

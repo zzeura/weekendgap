@@ -6,14 +6,20 @@ import { liveChg, lang as getLang } from './state';
 
 const MAX_RECENT = 5;
 let supported: Prepared[] = [];
+/** 지원 종목 인덱스(즉시 로드). 알림 배너도 이 결과를 쓴다 */
+export const supportedIndex: Promise<SearchItem[]> = fetch('/search-index.json')
+  .then((r) => (r.ok ? (r.json() as Promise<SearchItem[]>) : []))
+  .catch(() => [] as SearchItem[]);
 let all: Prepared[] | null = null;
 let allLoading: Promise<void> | null = null;
 
-const load = (url: string) =>
-  fetch(url).then((r) => (r.ok ? (r.json() as Promise<SearchItem[]>) : [])).catch(() => [] as SearchItem[]);
 
 function loadAll() {
-  allLoading ??= load('/all-symbols.json').then((xs) => { all = xs.map(prepare); });
+  // 전체 목록은 [티커, 한글명, 영문명, 시장] 배열 형식(용량 절약)
+  allLoading ??= fetch('/all-symbols.json')
+    .then((r) => (r.ok ? (r.json() as Promise<[string, string, string, 'US' | 'KR'][]>) : []))
+    .catch(() => [] as [string, string, string, 'US' | 'KR'][])
+    .then((rows) => { all = rows.map(([t, ko, en, m]) => prepare({ t, ko: ko || undefined, en: en || undefined, m })); });
   return allLoading;
 }
 
@@ -29,7 +35,7 @@ export function initSearch() {
     ? { un: '주말 시세 없음', none: '주말 시세가 있는 종목이 아니에요', allLink: '지원 종목 전체 보기', recent: '최근 검색', low: '거래 적음' }
     : { un: 'No weekend price', none: 'No weekend price for this ticker', allLink: 'All supported tickers', recent: 'Recent', low: 'Thin trading' };
 
-  load('/search-index.json').then((xs) => {
+  supportedIndex.then((xs) => {
     supported = xs.map(prepare);
     if (document.activeElement === input && input.value) render();
   });

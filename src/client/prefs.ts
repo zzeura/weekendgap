@@ -19,7 +19,7 @@ export function getRaw(k: string): string | null {
 const TK = /^[A-Z0-9.]{1,12}$/;
 export const watchlist = (): string[] => get<string[]>('wg:watch', []).filter((x) => TK.test(x));
 
-/** <head> 인라인 스크립트와 같은 규칙으로 관심종목 표시 스타일을 다시 만든다 */
+/** <head> 인라인 스크립트와 같은 규칙으로 관심종목 별 표시 스타일을 다시 만든다 */
 function applyWatchStyle(list: string[]) {
   let st = document.getElementById('wls') as HTMLStyleElement | null;
   if (!st) {
@@ -27,10 +27,10 @@ function applyWatchStyle(list: string[]) {
     st.id = 'wls';
     document.head.appendChild(st);
   }
-  if (!list.length) { st.textContent = ''; return; }
-  const rows = list.map((x) => `#wl .row[data-t="${x}"]`).join(',');
   const stars = list.map((x) => `.star[data-t="${x}"]`);
-  st.textContent = `${rows}{display:flex}.wl-empty{display:none}${stars.join(',')}{color:var(--star)}${stars.map((x) => `${x}::before`).join(',')}{content:"★"}`;
+  st.textContent = list.length ? `${stars.join(',')}{color:var(--star)}${stars.map((x) => `${x}::before`).join(',')}{content:"★"}` : '';
+  if (list.length) document.documentElement.dataset.wl = '1';
+  else delete document.documentElement.dataset.wl;
 }
 
 export function syncStars() {
@@ -48,5 +48,11 @@ export function toggleWatch(t: string): boolean {
   set('wg:watch', list);
   applyWatchStyle(list);
   syncStars();
+  document.dispatchEvent(new CustomEvent('wg:watch'));
   return i < 0;
+}
+
+export function setWatchlist(list: string[]) {
+  set('wg:watch', list);
+  applyWatchStyle(list);
 }
