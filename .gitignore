@@ -7,3 +7,4 @@ dist
 screenshots/*.tmp
 .DS_Store
 screenshots/
+.cache
