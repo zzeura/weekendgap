@@ -1,6 +1,6 @@
 // POST /api/base/submit { symbol, closeTime, price }
 // Binance 방식(bm='bn') 종목의 기준가를 방문자 브라우저가 계산해 보낸다(Binance는 서버에서 막혀 서버가 직접 못 구한다).
-//  - symbol은 사이트 티커, closeTime은 현재 기준 직전 정규장 마감 시각(UTC ms)과 같아야 한다(아니면 409)
+//  - symbol은 사이트 티커, closeTime은 현재 기준 직전 정규장 마감 시각(UTC ms, 휴장일 반영)과 같아야 한다(아니면 409)
 //  - IP당 분당 20건까지(429). IP는 해시로만 저장
 //  - 서로 다른 IP 2건 이상이 0.01% 이내로 일치하면 그 값(일치한 값들의 중앙값)을 closes에 저장(이미 있으면 덮어쓰지 않음)
 //    → /api/base 응답(KV 'base')에도 바로 반영

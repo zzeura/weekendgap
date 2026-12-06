@@ -24,7 +24,7 @@ data/
   universe.json        지원 종목(기초자산 티커 → 거래소 심볼)   ← build-universe
   all-symbols.json     전체 검색 목록 [티커, 한글명, 영문명, 시장] ← build-all-symbols
   snapshot.json        빌드 시점 시세(첫 페인트용)              ← build-snapshot
-  names.ko.json aliases.ko.json themes.json classify.json holidays.json retired.json dexes.json
+  names.ko.json aliases.ko.json themes.json classify.json retired.json dexes.json
 scripts/               위 생성기 + check-budget.mjs + pages-build.mjs
 functions/             Cloudflare Pages Functions: / 언어 리다이렉트, /api/base, /api/accuracy
 workers/cron/          cron Worker(5분마다): 종가·적중률 기록(D1), 환율 캐시(KV), 신규 종목 감지 → Deploy Hook
@@ -145,7 +145,7 @@ npm run refresh    # universe + 전체 검색 목록 + 스냅샷 재생성(네�
 - `CF_ANALYTICS_TOKEN`: Cloudflare Web Analytics(외부 스크립트는 이것만 허용).
 
 ## 휴장일
-`data/holidays.json`에 2026~2027년 NYSE·KRX 휴장일, 조기 폐장, 지연 개장(새해 첫 거래일·수능일)을 직접 적었습니다. 매년 12월에 거래소 공지로 다음 해를 추가하세요(2027 수능일은 예정일).
+`src/lib/holidays.ts`에 2026~2027년 NYSE·KRX 휴장일, 조기 폐장, 지연 개장(새해 첫 거래일·수능일)을 직접 적었습니다. 매년 12월에 거래소 공지로 다음 해를 추가하세요(2027 수능일은 예정일).
 
 ## 상장폐지(거래 중단) 처리
 - 선물이 사라진 지원 종목은 `data/retired.json`에 날짜가 기록되고, 페이지는 "현재 주말 거래 중단(YYYY-MM-DD부터)" 배너와 과거 적중률만 보여 줍니다. 30일 뒤 sitemap에서 빠지고 noindex가 됩니다.

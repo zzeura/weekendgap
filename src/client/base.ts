@@ -56,6 +56,8 @@ export function estimateBase(t: string, mkt: Market, bm: BaseMethod, venues: Bas
 export function submitBase(t: string, closeTs: number, px: number) {
   const k = `wg:bs:${t}`;
   if (get<number>(k, 0) === closeTs) return;
-  set(k, closeTs);
-  fetch('/api/base/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: t, closeTime: closeTs, price: px }), keepalive: true }).catch(() => {});
+  fetch('/api/base/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: t, closeTime: closeTs, price: px }), keepalive: true })
+    // 서버가 아직 이 마감을 모르면(409) 다음 방문에 다시 보낸다
+    .then((r) => { if (r.status !== 409) set(k, closeTs); })
+    .catch(() => {});
 }
