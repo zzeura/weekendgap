@@ -1,0 +1,45 @@
+// GET /api/accuracy        → 최근 12주 전체 기록 + 종목별 요약
+// GET /api/accuracy?t=IONQ → 해당 종목 요약(최근 8회) + 기록
+//  오차 = 주말 예상가 / 실제 시초가 − 1, 방향 적중 = sign(예상가 − 기준가) === sign(시초가 − 기준가)
+interface Env { DB: D1Database }
+interface Row { t: string; mkt: string; date: string; base: number | null; est: number; open: number }
+
+function summarize(rows: Row[]) {
+  const ok = rows.filter((r) => r.est > 0 && r.open > 0);
+  if (!ok.length) return { n: 0, mae: 0, hit: 0 };
+  const mae = ok.reduce((a, r) => a + Math.abs(r.est / r.open - 1), 0) / ok.length;
+  const dirRows = ok.filter((r) => r.base && r.base > 0);
+  const hit = dirRows.filter((r) => Math.sign(r.est - r.base!) === Math.sign(r.open - r.base!)).length;
+  return { n: ok.length, mae, hit, nDir: dirRows.length };
+}
+
+export const onRequestGet: PagesFunction<Env> = async (ctx) => {
+  try {
+    return await handle(ctx);
+  } catch (e) {
+    // 테이블 미생성 등: 화면은 '기록 수집 중'으로 남도록 빈 결과
+    console.error(e);
+    return new Response(JSON.stringify({ summary: { n: 0, mae: 0, hit: 0 }, overall: { n: 0, mae: 0, hit: 0 }, tickers: {}, rows: [] }), {
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  }
+};
+
+const handle: PagesFunction<Env> = async ({ env, request }) => {
+  const t = new URL(request.url).searchParams.get('t');
+  const headers = { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' };
+  if (t) {
+    if (!/^[A-Z0-9.]{1,12}$/.test(t)) return new Response('{"error":"bad ticker"}', { status: 400, headers });
+    const { results } = await env.DB.prepare(
+      'SELECT t, mkt, date, base, est, open FROM predictions WHERE t = ? AND est IS NOT NULL AND open IS NOT NULL ORDER BY date DESC LIMIT 8',
+    ).bind(t).all<Row>();
+    return new Response(JSON.stringify({ summary: summarize(results), rows: results }), { headers });
+  }
+  const { results } = await env.DB.prepare(
+    "SELECT t, mkt, date, base, est, open FROM predictions WHERE est IS NOT NULL AND open IS NOT NULL AND date >= date('now', '-84 days') ORDER BY date DESC, t",
+  ).all<Row>();
+  const byT = new Map<string, Row[]>();
+  for (const r of results) byT.set(r.t, [...(byT.get(r.t) ?? []), r]);
+  const tickers = Object.fromEntries([...byT].map(([k, v]) => [k, summarize(v)]));
+  return new Response(JSON.stringify({ overall: summarize(results), tickers, rows: results }), { headers });
+};

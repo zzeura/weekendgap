@@ -1,0 +1,24 @@
+# 기록·캐시 전용 cron Worker. 사용자 요청을 받지 않는다(API는 같은 D1/KV를 읽는 Pages Functions가 제공).
+name = "weekendgap-cron"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[triggers]
+# 5분마다 깨어나 market.ts로 "지금 할 일"을 판단한다(서머타임·휴장일·지연 개장을 코드에서 처리하기 위해 고정 시각 cron을 쓰지 않는다)
+crons = ["*/5 * * * *"]
+
+[vars]
+# 사이트 주소(종목 목록 /venues.json 조회용). 도메인 연결 전에는 *.pages.dev 주소로 바꾼다
+SITE_ORIGIN = "https://weekendgap.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "weekendgap"
+database_id = "REPLACE_WITH_D1_ID" # wrangler d1 create weekendgap 출력값
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "REPLACE_WITH_KV_ID" # wrangler kv namespace create weekendgap 출력값
+
+# secret: PAGES_DEPLOY_HOOK  (wrangler secret put PAGES_DEPLOY_HOOK)

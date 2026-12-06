@@ -1,0 +1,234 @@
+// WeekendGap cron Worker (5분마다)
+//  1) 종가 스냅샷: 정규장 폐장 1~11분 뒤 각 종목 oraclePx → D1 closes
+//  2) 적중률: 휴장 후 첫 거래일 개장 5분 전 대표가(est), 개장 5분 후 oraclePx(open) → D1 predictions
+//  3) 환율: 10분마다 → KV 'fx'
+//  4) 신규 종목: 매시간 HL·Binance 주식 종목 집합을 KV의 이전 집합과 비교 → 새 종목이 있으면 Pages Deploy Hook(종목당 하루 1회)
+// 기록이 바뀌면 KV 'base'(Pages Function /api/base가 그대로 돌려주는 JSON)를 다시 만든다.
+// 거래 시간은 사이트와 같은 src/lib/market.ts로 판단한다(서머타임·휴장일·지연 개장 포함).
+import { isFirstDayAfterBreak, localParts, marketTz, sessionOn, type Market, type Session } from '../../../src/lib/market';
+import { weightedMedian } from '../../../src/lib/price';
+import bundledUniverse from '../../../data/universe.json';
+
+interface Env {
+  DB: D1Database;
+  KV: KVNamespace;
+  SITE_ORIGIN: string;
+  PAGES_DEPLOY_HOOK?: string;
+  DEV_RUN?: string; // 로컬 점검용: wrangler dev --var DEV_RUN:1 일 때만 /__run 허용
+}
+interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string }
+interface Stock { t: string; mkt: Market; venues: Venue[] }
+
+const MIN = 60_000;
+const HL = 'https://api.hyperliquid.xyz/info';
+
+async function hl<T>(body: object): Promise<T> {
+  const r = await fetch(HL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HL ${r.status}`);
+  return r.json() as Promise<T>;
+}
+
+/** 종목·거래소 목록: 사이트의 /venues.json(매 배포 최신) → 실패 시 Worker 번들에 든 universe */
+async function stocks(env: Env): Promise<Stock[]> {
+  const cached = await env.KV.get<Stock[]>('venues', 'json');
+  if (cached) return cached;
+  try {
+    const r = await fetch(`${env.SITE_ORIGIN}/venues.json`);
+    if (r.ok) {
+      const xs = (await r.json()) as Stock[];
+      await env.KV.put('venues', JSON.stringify(xs), { expirationTtl: 3600 });
+      return xs;
+    }
+  } catch { /* 번들 사용 */ }
+  return (bundledUniverse as unknown as { stocks: Stock[] }).stocks;
+}
+
+interface Ctx { mark: number; oracle: number; vol: number }
+/** HL: 필요한 dex의 마크·오라클·거래대금 */
+async function hlCtx(dexes: string[]): Promise<Map<string, Ctx>> {
+  const out = new Map<string, Ctx>();
+  for (const dex of dexes) {
+    const [meta, ctxs] = await hl<[{ universe: { name: string; isDelisted?: boolean }[] }, { markPx: string; oraclePx: string; dayNtlVlm: string }[]]>({ type: 'metaAndAssetCtxs', dex });
+    meta.universe.forEach((a: { name: string; isDelisted?: boolean }, i: number) => {
+      if (!a.isDelisted && ctxs[i]) out.set(a.name, { mark: Number(ctxs[i].markPx), oracle: Number(ctxs[i].oraclePx), vol: Number(ctxs[i].dayNtlVlm) });
+    });
+  }
+  return out;
+}
+
+/** Binance: Worker 실행 위치가 미국이면 451로 막힐 수 있다 → 빈 맵 */
+async function bnCtx(): Promise<Map<string, Ctx>> {
+  const out = new Map<string, Ctx>();
+  try {
+    const [p, t] = await Promise.all([
+      fetch('https://fapi.binance.com/fapi/v1/premiumIndex').then((r) => (r.ok ? r.json() : [])),
+      fetch('https://fapi.binance.com/fapi/v1/ticker/24hr').then((r) => (r.ok ? r.json() : [])),
+    ]) as [{ symbol: string; markPrice: string; indexPrice: string }[], { symbol: string; quoteVolume: string }[]];
+    const vol = new Map(t.map((x) => [x.symbol, Number(x.quoteVolume)]));
+    for (const x of p) out.set(x.symbol, { mark: Number(x.markPrice), oracle: Number(x.indexPrice), vol: vol.get(x.symbol) ?? 0 });
+  } catch { /* 무시 */ }
+  return out;
+}
+
+async function contexts(list: Stock[]) {
+  const dexes = [...new Set(list.flatMap((s) => s.venues.filter((v) => v.ex === 'hl').map((v) => v.dex!)))];
+  const needBn = list.some((s) => s.venues.some((v) => v.ex === 'bn'));
+  const [h, b] = await Promise.all([hlCtx(dexes), needBn ? bnCtx() : Promise.resolve(new Map<string, Ctx>())]);
+  return (v: Venue) => (v.ex === 'hl' ? h.get(v.sym) : b.get(v.sym));
+}
+
+/** "공식에 가장 가까운" 가격: 거래대금이 가장 큰 HL 코인의 oraclePx → 없으면 Binance indexPrice */
+function oracleOf(s: Stock, ctx: (v: Venue) => Ctx | undefined): { px: number; src: string } | null {
+  const hlv = s.venues.filter((v) => v.ex === 'hl').map((v) => ({ v, c: ctx(v) })).filter((x) => x.c && x.c.oracle > 0)
+    .sort((a, b) => b.c!.vol - a.c!.vol)[0];
+  if (hlv) return { px: hlv.c!.oracle, src: `hl:oracle:${hlv.v.sym}` };
+  const bnv = s.venues.filter((v) => v.ex === 'bn').map((v) => ({ v, c: ctx(v) })).find((x) => x.c && x.c.oracle > 0);
+  return bnv ? { px: bnv.c!.oracle, src: `bn:index:${bnv.v.sym}` } : null;
+}
+
+const todaySession = (mkt: Market, now: number): Session | null => {
+  const l = localParts(marketTz(mkt), now);
+  return sessionOn(mkt, l.y, l.m, l.d);
+};
+
+async function recordCloses(env: Env, mkt: Market, s: Session, list: Stock[]) {
+  const ctx = await contexts(list);
+  const stmt = env.DB.prepare('INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src) VALUES (?, ?, ?, ?, ?, ?)');
+  const batch = list.flatMap((x) => {
+    const o = oracleOf(x, ctx);
+    return o ? [stmt.bind(x.t, mkt, s.date, s.close, o.px, o.src)] : [];
+  });
+  if (batch.length) await env.DB.batch(batch);
+  return batch.length;
+}
+
+async function recordEstimates(env: Env, mkt: Market, s: Session, list: Stock[]) {
+  const ctx = await contexts(list);
+  // 직전 정규장 종가 = 개장 전 가장 최근 closes
+  const bases = await env.DB.prepare('SELECT t, px FROM closes c WHERE mkt = ? AND ts = (SELECT MAX(ts) FROM closes WHERE t = c.t AND ts < ?)')
+    .bind(mkt, s.open).all<{ t: string; px: number }>();
+  const base = new Map(bases.results.map((r) => [r.t, r.px]));
+  const now = Date.now();
+  const stmt = env.DB.prepare('INSERT OR IGNORE INTO predictions (t, mkt, date, base, est, est_ts) VALUES (?, ?, ?, ?, ?, ?)');
+  const batch = list.flatMap((x) => {
+    const marks = x.venues.map((v) => ctx(v)).filter((c): c is Ctx => !!c).map((c) => ({ px: c.mark, vol: c.vol }));
+    const rep = weightedMedian(marks);
+    return rep ? [stmt.bind(x.t, mkt, s.date, base.get(x.t) ?? null, rep, now)] : [];
+  });
+  if (batch.length) await env.DB.batch(batch);
+}
+
+async function recordOpens(env: Env, mkt: Market, s: Session, list: Stock[]) {
+  const ctx = await contexts(list);
+  const now = Date.now();
+  const stmt = env.DB.prepare('UPDATE predictions SET open = ?, open_ts = ? WHERE t = ? AND date = ? AND open IS NULL');
+  const batch = list.flatMap((x) => {
+    const o = oracleOf(x, ctx);
+    return o ? [stmt.bind(o.px, now, x.t, s.date)] : [];
+  });
+  if (batch.length) await env.DB.batch(batch);
+}
+
+/** 환율: ECB 기준(Frankfurter) → 실패 시 Upbit KRW-USDT(김프 포함, 라벨 구분) */
+async function refreshFx(env: Env) {
+  let fx: { rate: number; src: 'interbank' | 'usdt'; date: string } | null = null;
+  try {
+    const r = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=KRW');
+    const j = (await r.json()) as { date: string; rates: { KRW: number } };
+    if (j.rates?.KRW > 0) fx = { rate: j.rates.KRW, src: 'interbank', date: j.date };
+  } catch { /* 대체 */ }
+  if (!fx) {
+    const r = await fetch('https://api.upbit.com/v1/ticker?markets=KRW-USDT');
+    const j = (await r.json()) as { trade_price: number; trade_timestamp: number }[];
+    fx = { rate: j[0].trade_price, src: 'usdt', date: new Date(j[0].trade_timestamp).toISOString().slice(0, 10) };
+  }
+  await env.KV.put('fx', JSON.stringify(fx));
+}
+
+/** /api/base 응답을 미리 만들어 KV에 둔다: 종목별 가장 최근 종가 + 환율 */
+async function rebuildBase(env: Env) {
+  const rows = await env.DB.prepare('SELECT t, px, ts FROM closes c WHERE ts = (SELECT MAX(ts) FROM closes WHERE t = c.t)').all<{ t: string; px: number; ts: number }>();
+  const fx = await env.KV.get('fx', 'json');
+  const base = Object.fromEntries(rows.results.map((r) => [r.t, { px: r.px, ts: r.ts }]));
+  await env.KV.put('base', JSON.stringify({ fx, base, updated: Date.now() }));
+}
+
+/** 신규 상장 감지: HL(전 dex, 상장폐지 제외) + Binance 주식 계약 집합을 이전과 비교 */
+async function checkListings(env: Env) {
+  const now = new Set<string>();
+  const dexes = ((await hl<({ name: string } | null)[]>({ type: 'perpDexs' })).filter(Boolean) as { name: string }[]).map((d) => d.name);
+  for (const dex of dexes) {
+    const [meta] = await hl<[{ universe: { name: string; isDelisted?: boolean }[] }]>({ type: 'metaAndAssetCtxs', dex });
+    meta.universe.filter((a) => !a.isDelisted).forEach((a) => now.add(a.name));
+  }
+  let bnOk = false;
+  try {
+    const r = await fetch('https://fapi.binance.com/fapi/v1/exchangeInfo');
+    if (r.ok) {
+      const ex = (await r.json()) as { symbols: { symbol: string; status: string; contractType: string; underlyingType: string }[] };
+      ex.symbols.filter((s) => s.contractType === 'TRADIFI_PERPETUAL' && (s.underlyingType === 'EQUITY' || s.underlyingType === 'KR_EQUITY') && s.status === 'TRADING')
+        .forEach((s) => now.add(`bn:${s.symbol}`));
+      bnOk = true;
+    }
+  } catch { /* Binance 차단 시 HL만 비교 */ }
+  const prev = new Set<string>((await env.KV.get<string[]>('listings', 'json')) ?? []);
+  // Binance를 못 본 실행에서는 이전 Binance 항목을 유지해 "사라짐 → 재등장" 오탐을 막는다
+  if (!bnOk) prev.forEach((x) => x.startsWith('bn:') && now.add(x));
+  const added = prev.size ? [...now].filter((x) => !prev.has(x)) : []; // 첫 실행은 기준선만 저장
+  await env.KV.put('listings', JSON.stringify([...now]));
+  if (!added.length || !env.PAGES_DEPLOY_HOOK) return added;
+  const fresh: string[] = [];
+  for (const a of added) {
+    if (await env.KV.get(`hook:${a}`)) continue; // 같은 종목은 하루 1회까지
+    await env.KV.put(`hook:${a}`, '1', { expirationTtl: 86_400 });
+    fresh.push(a);
+  }
+  if (fresh.length) await fetch(env.PAGES_DEPLOY_HOOK, { method: 'POST' });
+  return fresh;
+}
+
+async function run(env: Env, now: number) {
+  const minute = new Date(now).getUTCMinutes();
+  const jobs: Promise<unknown>[] = [];
+  let dirty = false;
+  const all = await stocks(env);
+
+  for (const mkt of ['US', 'KR'] as Market[]) {
+    const s = todaySession(mkt, now);
+    if (!s) continue;
+    const list = all.filter((x) => x.mkt === mkt);
+    if (now >= s.close + MIN && now < s.close + 11 * MIN) {
+      jobs.push(recordCloses(env, mkt, s, list).then(() => { dirty = true; }));
+    }
+    if (isFirstDayAfterBreak(mkt, s)) {
+      const est = s.open - 5 * MIN, open = s.open + 5 * MIN;
+      if (Math.abs(now - est) < 2.5 * MIN) jobs.push(recordEstimates(env, mkt, s, list));
+      if (now >= open && now < open + 5 * MIN) jobs.push(recordOpens(env, mkt, s, list));
+    }
+  }
+  if (minute % 10 < 5) jobs.push(refreshFx(env).then(() => { dirty = true; }));
+  if (minute < 5) jobs.push(checkListings(env));
+
+  const res = await Promise.allSettled(jobs);
+  res.forEach((r) => r.status === 'rejected' && console.error(r.reason));
+  if (dirty) await rebuildBase(env);
+}
+
+export default {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(run(env, event.scheduledTime));
+  },
+  // 사용자 요청은 받지 않는다. 로컬 점검: GET /__run?at=2026-12-07T14:25:00Z (DEV_RUN=1일 때만)
+  async fetch(req: Request, env: Env) {
+    const url = new URL(req.url);
+    if (env.DEV_RUN !== '1' || url.pathname !== '/__run') return new Response('Not found', { status: 404 });
+    const at = Date.parse(url.searchParams.get('at') ?? '') || Date.now();
+    await run(env, at);
+    const [closes, preds, base] = await Promise.all([
+      env.DB.prepare('SELECT COUNT(*) n FROM closes').first<{ n: number }>(),
+      env.DB.prepare('SELECT COUNT(*) n, SUM(open IS NOT NULL) o FROM predictions').first<{ n: number; o: number }>(),
+      env.KV.get('base'),
+    ]);
+    return Response.json({ at: new Date(at).toISOString(), closes: closes?.n, predictions: preds, baseBytes: base?.length ?? 0 });
+  },
+};
