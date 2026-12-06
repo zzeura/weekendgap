@@ -1,0 +1,27 @@
+---
+import type { StockVM } from '../lib/data';
+import { snapshot } from '../lib/data';
+import { usd, krw, pts, pct, dir } from '../lib/format';
+import { t } from '../lib/i18n';
+import type { Lang } from '../lib/format';
+interface Props { s: StockVM; lang: Lang }
+const { s, lang } = Astro.props;
+const d = t(lang);
+const rate = snapshot.fx.rate;
+---
+<li class={`row m-${s.mkt}`} data-t={s.t}>
+  <a class="row-a" href={`/${lang}/stock/${s.t}`}>
+    <span class="row-n">
+      <b>{lang === 'ko' ? s.ko : s.en}</b>
+      <small>{s.t} · {d.kind[s.kind]}{s.liq === 'low' && <span class="lq" title={d.liqLow}> ⚠︎</span>}</small>
+    </span>
+    <span class="row-p">
+      {s.rep !== null && (s.kind === 'index'
+        ? <span class="px num">{pts(s.rep)}</span>
+        : <span class="px num"><span class="c-usd">{usd(s.rep)}</span><span class="c-krw">{krw(s.rep * rate, lang)}</span></span>
+      )}
+    </span>
+    <span class={`chg num ${dir(s.chg)}`}>{pct(s.chg)}</span>
+  </a>
+  <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={`${d.watchAdd}: ${s.ko}`}></button>
+</li>

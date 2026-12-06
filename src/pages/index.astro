@@ -1,0 +1,11 @@
+---
+// 루트: Accept-Language 리다이렉트는 functions/index.ts(Pages Function)가 처리한다.
+// 이 정적 파일은 함수가 없는 환경(로컬 미리보기 등)의 대체 경로다.
+---
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>WeekendGap</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://weekendgap.com/ko">
+<script is:inline>location.replace(/^en\b/i.test(navigator.language||'')?'/en':'/ko')</script>
+<meta http-equiv="refresh" content="1;url=/ko">
+</head><body><a href="/ko">WeekendGap</a></body></html>

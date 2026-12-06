@@ -1,0 +1,75 @@
+---
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { SITE, EN_INDEXABLE, CF_ANALYTICS_TOKEN } from '../config';
+import { t } from '../lib/i18n';
+import type { Lang } from '../lib/format';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  description?: string;
+  /** 언어 접두어를 뺀 경로. 예: '/stock/IONQ'. hreflang/canonical 생성용. null이면 hreflang 생략 */
+  path: string | null;
+  noindex?: boolean;
+  jsonLd?: object;
+}
+const { lang, title, description = t(lang).siteDesc, path, jsonLd } = Astro.props;
+const noindex = Astro.props.noindex || (lang === 'en' && !EN_INDEXABLE);
+const href = (l: Lang) => `${SITE}/${l}${path === '/' ? '' : path}`;
+const canonical = path !== null ? href(lang) : undefined;
+const ogImage = `${SITE}/og.png`;
+---
+<!doctype html>
+<html lang={lang} data-theme="dark" data-ud={lang === 'ko' ? 'kr' : 'us'} data-us="usd" data-kr="krw">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>{title}</title>
+<meta name="description" content={description} />
+{noindex && <meta name="robots" content="noindex,follow" />}
+{canonical && <link rel="canonical" href={canonical} />}
+{path !== null && (
+  <Fragment>
+    <link rel="alternate" hreflang="ko" href={href('ko')} />
+    <link rel="alternate" hreflang="en" href={href('en')} />
+    <link rel="alternate" hreflang="x-default" href={href('ko')} />
+  </Fragment>
+)}
+<meta name="theme-color" content="#0B0D10" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="WeekendGap" />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:image" content={ogImage} />
+{canonical && <meta property="og:url" content={canonical} />}
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://api.hyperliquid.xyz" crossorigin />
+{/* 첫 페인트 전에 테마·등락 색·통화·관심종목을 적용해 깜빡임과 레이아웃 이동을 없앤다 */}
+<script is:inline>
+(function(){var d=document.documentElement;try{var s=localStorage,th=s.getItem('wg:theme');
+if(th!=='light'&&th!=='dark')th=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.dataset.theme=th;
+var u=s.getItem('wg:ud');if(u==='kr'||u==='us')d.dataset.ud=u;
+if(s.getItem('wg:us')==='krw')d.dataset.us='krw';if(s.getItem('wg:kr')==='usd')d.dataset.kr='usd';
+var w=JSON.parse(s.getItem('wg:watch')||'[]').filter(function(x){return /^[A-Z0-9.]{1,12}$/.test(x)});
+if(w.length){var a=[],b=[];w.forEach(function(x){a.push('#wl .row[data-t="'+x+'"]');b.push('.star[data-t="'+x+'"]')});
+var st=document.createElement('style');st.id='wls';st.textContent=a.join(',')+'{display:flex}.wl-empty{display:none}'+b.join(',')+'{color:var(--star)}'+b.map(function(x){return x+'::before'}).join(',')+'{content:"★"}';
+document.head.appendChild(st);d.dataset.wl='1'}}catch(e){}
+d.querySelector('meta[name=theme-color]').content=d.dataset.theme==='light'?'#F5F6F8':'#0B0D10'})();
+</script>
+{jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+</head>
+<body>
+<Header lang={lang} />
+<main id="main"><slot /></main>
+<Footer lang={lang} path={path} />
+{CF_ANALYTICS_TOKEN && (
+  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_ANALYTICS_TOKEN })}></script>
+)}
+<script>
+  import '../client/common';
+</script>
+</body>
+</html>

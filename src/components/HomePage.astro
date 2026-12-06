@@ -1,0 +1,70 @@
+---
+import Base from '../layouts/Base.astro';
+import StockRow from './StockRow.astro';
+import AdSlot from './AdSlot.astro';
+import { stocks, krStocks, usStocks, newStocks } from '../lib/data';
+import { pct, dir } from '../lib/format';
+import { t } from '../lib/i18n';
+import type { Lang } from '../lib/format';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const d = t(lang);
+const title = lang === 'ko'
+  ? '주말 미국주식·한국주식 시세, 야간 가격 실시간 | WeekendGap'
+  : 'Weekend & overnight stock prices, live | WeekendGap';
+// 관심종목 영역에는 지원 종목 전체를 숨긴 채 넣어 두고, <head> 인라인 스타일로 고른 종목만 보인다.
+// 첫 페인트 전에 결정되므로 레이아웃 이동이 없다.
+const live = stocks.filter((s) => !s.retired);
+---
+<Base lang={lang} title={title} path="/">
+  <div class="home">
+    <section class="full" aria-label="market status">
+      <div class="mb">
+        <div class="mb-i card" id="mb-US"><span class="mb-d"></span><span class="mb-n">{d.us}</span><span class="mb-s">&nbsp;</span></div>
+        <div class="mb-i card" id="mb-KR"><span class="mb-d"></span><span class="mb-n">{d.kr}</span><span class="mb-s">&nbsp;</span></div>
+      </div>
+    </section>
+
+    {newStocks.length > 0 && (
+      <section class="sec full" aria-labelledby="h-new">
+        <h2 class="sec-h" id="h-new">{d.newChips}</h2>
+        <div class="chips">
+          {newStocks.map((s) => (
+            <a class="chip" href={`/${lang}/stock/${s.t}`}>
+              <span class="chip-new">{d.newBadge.toUpperCase()}</span>{lang === 'ko' ? s.ko : s.en}
+              <span class={`chg num ${dir(s.chg)}`}>{pct(s.chg)}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section class="sec full" aria-labelledby="h-wl">
+      <h2 class="sec-h" id="h-wl">{d.watch}</h2>
+      <div class="card">
+        <ul class="list" id="wl">
+          {live.map((s) => <StockRow s={s} lang={lang} />)}
+        </ul>
+        <p class="wl-empty">{d.watchEmpty}</p>
+      </div>
+    </section>
+
+    <section class="sec" aria-labelledby="h-kr">
+      <h2 class="sec-h" id="h-kr">{d.krSection}</h2>
+      <ul class="list card">
+        {krStocks.filter((s) => !s.retired).map((s) => <StockRow s={s} lang={lang} />)}
+      </ul>
+      <div class="sec"><AdSlot lang={lang} slot="home-1" /></div>
+    </section>
+
+    <section class="sec" aria-labelledby="h-us">
+      <h2 class="sec-h" id="h-us">{d.usSection}</h2>
+      <ul class="list card">
+        {usStocks.filter((s) => !s.retired).map((s) => <StockRow s={s} lang={lang} />)}
+      </ul>
+    </section>
+  </div>
+  <script>
+    import '../client/home';
+  </script>
+</Base>

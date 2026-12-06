@@ -1,0 +1,428 @@
+{
+ "_mock": true,
+ "generated": "2026-12-06T05:00:00.000Z",
+ "stocks": [
+  {
+   "t": "SMSN",
+   "en": "Samsung Electronics",
+   "mkt": "KR",
+   "kind": "stock",
+   "theme": "korea",
+   "added": "2026-10-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SMSN"
+    }
+   ]
+  },
+  {
+   "t": "SKHX",
+   "en": "SK hynix",
+   "mkt": "KR",
+   "kind": "stock",
+   "theme": "korea",
+   "added": "2026-10-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:SKHX"
+    }
+   ]
+  },
+  {
+   "t": "SKHY",
+   "en": "SK hynix ADS (Nasdaq)",
+   "mkt": "KR",
+   "kind": "stock",
+   "theme": "korea",
+   "added": "2026-11-20",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:SKHY"
+    }
+   ]
+  },
+  {
+   "t": "HYUNDAI",
+   "en": "Hyundai Motor",
+   "mkt": "KR",
+   "kind": "stock",
+   "theme": "korea",
+   "added": "2026-10-15",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:HYUNDAI"
+    }
+   ]
+  },
+  {
+   "t": "KR200",
+   "en": "KOSPI 200",
+   "mkt": "KR",
+   "kind": "index",
+   "theme": "korea",
+   "added": "2026-09-10",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:KR200"
+    }
+   ]
+  },
+  {
+   "t": "EWY",
+   "en": "iShares MSCI South Korea ETF",
+   "mkt": "KR",
+   "kind": "etf",
+   "theme": "korea",
+   "added": "2026-09-10",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:EWY"
+    },
+    {
+     "ex": "bn",
+     "sym": "EWYUSDT"
+    }
+   ]
+  },
+  {
+   "t": "KORU",
+   "en": "Direxion Daily South Korea Bull 3X",
+   "mkt": "KR",
+   "kind": "etf",
+   "theme": "korea",
+   "added": "2026-11-02",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "para",
+     "sym": "para:KORU"
+    }
+   ]
+  },
+  {
+   "t": "NVDA",
+   "en": "NVIDIA",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:NVDA"
+    },
+    {
+     "ex": "bn",
+     "sym": "NVDAUSDT"
+    }
+   ]
+  },
+  {
+   "t": "TSLA",
+   "en": "Tesla",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "ev",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:TSLA"
+    },
+    {
+     "ex": "bn",
+     "sym": "TSLAUSDT"
+    }
+   ]
+  },
+  {
+   "t": "US500",
+   "en": "S&P 500",
+   "mkt": "US",
+   "kind": "index",
+   "theme": "index",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:US500"
+    }
+   ]
+  },
+  {
+   "t": "US100",
+   "en": "Nasdaq-100",
+   "mkt": "US",
+   "kind": "index",
+   "theme": "index",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:US100"
+    }
+   ]
+  },
+  {
+   "t": "PLTR",
+   "en": "Palantir",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "software",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:PLTR"
+    },
+    {
+     "ex": "bn",
+     "sym": "PLTRUSDT"
+    }
+   ]
+  },
+  {
+   "t": "MSTR",
+   "en": "Strategy",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MSTR"
+    },
+    {
+     "ex": "bn",
+     "sym": "MSTRUSDT"
+    }
+   ]
+  },
+  {
+   "t": "IONQ",
+   "en": "IonQ",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "quantum",
+   "added": "2026-09-15",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:IONQ"
+    },
+    {
+     "ex": "bn",
+     "sym": "IONQUSDT"
+    }
+   ]
+  },
+  {
+   "t": "AAPL",
+   "en": "Apple",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:AAPL"
+    }
+   ]
+  },
+  {
+   "t": "AMD",
+   "en": "Advanced Micro Devices",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:AMD"
+    }
+   ]
+  },
+  {
+   "t": "COIN",
+   "en": "Coinbase",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:COIN"
+    },
+    {
+     "ex": "bn",
+     "sym": "COINUSDT"
+    }
+   ]
+  },
+  {
+   "t": "MU",
+   "en": "Micron Technology",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "semis",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MU"
+    }
+   ]
+  },
+  {
+   "t": "RGTI",
+   "en": "Rigetti Computing",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "quantum",
+   "added": "2026-12-03",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:RGTI"
+    }
+   ]
+  },
+  {
+   "t": "QBTS",
+   "en": "D-Wave Quantum",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "quantum",
+   "added": "2026-11-10",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:QBTS"
+    }
+   ]
+  },
+  {
+   "t": "QUBT",
+   "en": "Quantum Computing Inc.",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "quantum",
+   "added": "2026-12-02",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:QUBT"
+    }
+   ]
+  },
+  {
+   "t": "META",
+   "en": "Meta Platforms",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:META"
+    }
+   ]
+  },
+  {
+   "t": "AMZN",
+   "en": "Amazon",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:AMZN"
+    }
+   ]
+  },
+  {
+   "t": "GOOGL",
+   "en": "Alphabet Class A",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:GOOGL"
+    }
+   ]
+  },
+  {
+   "t": "MSFT",
+   "en": "Microsoft",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "bigtech",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:MSFT"
+    }
+   ]
+  },
+  {
+   "t": "HOOD",
+   "en": "Robinhood Markets",
+   "mkt": "US",
+   "kind": "stock",
+   "theme": "crypto",
+   "added": "2026-08-01",
+   "venues": [
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:HOOD"
+    },
+    {
+     "ex": "bn",
+     "sym": "HOODUSDT"
+    }
+   ]
+  }
+ ]
+}

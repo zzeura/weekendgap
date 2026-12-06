@@ -1,0 +1,9 @@
+---
+import StockPage from '../../../components/StockPage.astro';
+import { stocks, type StockVM } from '../../../lib/data';
+export function getStaticPaths() {
+  return stocks.map((s) => ({ params: { ticker: s.t }, props: { s } }));
+}
+const { s } = Astro.props as { s: StockVM };
+---
+<StockPage s={s} lang="ko" />

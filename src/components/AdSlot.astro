@@ -1,0 +1,19 @@
+---
+// 고정 높이 광고 슬롯. AdSense 승인 전(ADS_ENABLED=false)에는 아예 렌더링하지 않는다:
+// 자리를 비워 두는 것도, 나중에 끼워 넣는 것도 하지 않으므로 CLS는 0이다.
+// 승인 후에는 높이를 CSS로 고정한 채 렌더링하므로 광고가 늦게 들어와도 밀림이 없다.
+// PUBLIC_AD_PREVIEW=1 이면 레이아웃 검토용 점선 자리를 보여 준다.
+import { ADS_ENABLED, ADSENSE_CLIENT } from '../config';
+import { t } from '../lib/i18n';
+import type { Lang } from '../lib/format';
+interface Props { lang: Lang; slot: string; class?: string }
+const { lang, slot } = Astro.props;
+const preview = import.meta.env.PUBLIC_AD_PREVIEW === '1';
+---
+{ADS_ENABLED && ADSENSE_CLIENT ? (
+  <aside class:list={['ad', Astro.props.class]} aria-label={t(lang).ad}>
+    <ins class="adsbygoogle" style="display:block;width:100%;height:100%" data-ad-client={ADSENSE_CLIENT} data-ad-slot={slot}></ins>
+  </aside>
+) : preview ? (
+  <aside class:list={['ad', Astro.props.class]} aria-hidden="true">{t(lang).ad} · slot {slot} (AdSense 승인 전 숨김)</aside>
+) : null}

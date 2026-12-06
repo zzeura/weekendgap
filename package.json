@@ -1,0 +1,22 @@
+{
+  "name": "weekendgap",
+  "version": "1.0.0",
+  "description": "미국 개별주·한국 주요 종목의 주말·야간 참고 시세",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && node scripts/check-budget.mjs",
+    "preview": "astro preview",
+    "test": "vitest run"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "astro": "^6.4.8"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}

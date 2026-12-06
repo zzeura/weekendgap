@@ -1,0 +1,28 @@
+---
+import { t } from '../lib/i18n';
+import type { Lang } from '../lib/format';
+interface Props { lang: Lang; path: string | null }
+const { lang, path } = Astro.props;
+const d = t(lang);
+const other: Lang = lang === 'ko' ? 'en' : 'ko';
+const otherHref = `/${other}${path && path !== '/' ? path : ''}`;
+---
+<footer class="ft">
+  <p class="ft-d">{d.disclaimer}</p>
+  <p>{d.sources}: <a href="https://hyperliquid.xyz" rel="noopener nofollow" target="_blank">Hyperliquid</a> (HIP-3), <a href="https://www.binance.com/en/futures" rel="noopener nofollow" target="_blank">Binance USDⓈ-M</a></p>
+  <nav aria-label="footer">
+    <a href={`/${lang}/methodology`}>{d.methodology}</a>
+    <a href={`/${lang}/accuracy`}>{d.accuracy}</a>
+    <a href={`/${lang}/privacy`}>{d.privacy}</a>
+    <a href={`/${lang}/terms`}>{d.terms}</a>
+    <a href={otherHref} hreflang={other}>{other === 'en' ? 'English' : '한국어'}</a>
+  </nav>
+  <div class="ft-s">
+    <span id="ud-l">{d.colorRule}</span>
+    <div class="tg" role="group" aria-labelledby="ud-l">
+      <button type="button" data-ud="kr" aria-pressed={lang === 'ko' ? 'true' : 'false'}>{d.colorKr}</button>
+      <button type="button" data-ud="us" aria-pressed={lang === 'en' ? 'true' : 'false'}>{d.colorUs}</button>
+    </div>
+  </div>
+  <p style="margin-top:16px">© WeekendGap</p>
+</footer>
