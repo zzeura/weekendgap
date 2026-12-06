@@ -1,36 +1,84 @@
-// 스파크라인 데이터: 기준가 시점부터 지금까지 한 거래소의 캔들 종가. 브라우저가 거래소 REST를 직접 호출한다.
-//  - Binance: markPriceKlines(마크가 캔들, Binance는 서버에서 막혀 브라우저에서만). bnFetch가 418/429 차단을 처리한다
-//  - Hyperliquid: candleSnapshot
-// 실패(HTTP 오류·빈 응답·네트워크)는 예외로 던진다 → 호출하는 쪽이 재시도·대체 거래소·오류 표시를 정한다.
+// 차트(부가 정보) 캔들: 헤드라인 거래소 한 곳의 캔들 종가(거래소를 섞지 않음). 종목당 1회 요청.
+//  - Binance: markPriceKlines, limit ≤ 99(weight 1). 기간이 길면 봉 간격을 늘려 99개 안에 맞춘다
+//  - Hyperliquid: candleSnapshot(기준가 시점부터 지금까지 필요한 구간만)
+//  - localStorage 15분 캐시. 같은 탭의 동시 요청은 하나로 합치고, 다른 탭이 요청 중이면 BroadcastChannel로 결과를 받는다
+//  - 이후 움직임은 같은 거래소 WebSocket 틱으로 이어 그린다(spark.push)
+// 실패(차단·HTTP 오류·빈 응답·네트워크)는 예외로 던진다.
 import type { SparkData } from './spark';
-import { bnFetch } from '../lib/bnrest';
+import { exFetch } from '../lib/exrest';
 
-const STEPS: [string, number][] = [['5m', 5], ['15m', 15], ['30m', 30], ['1h', 60], ['2h', 120], ['4h', 240]];
-const MAX_POINTS = 300;
+const STEPS: [string, number][] = [['5m', 5], ['15m', 15], ['30m', 30], ['1h', 60], ['2h', 120], ['4h', 240], ['8h', 480]];
+const TTL = 15 * 60_000;
+const LOCK_MS = 6000;
+export type Candles = SparkData & { src: string };
 
-export async function loadCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number, base: number | null): Promise<SparkData & { src: string }> {
+const ls = (): Storage | null => { try { return localStorage; } catch { return null; } };
+const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('wg-candles') : null;
+const waiting = new Map<string, (d: Candles) => void>();
+bc?.addEventListener('message', (e) => {
+  const { key, data } = (e.data ?? {}) as { key?: string; data?: Candles };
+  if (key && data) waiting.get(key)?.(data);
+});
+const inflight = new Map<string, Promise<Candles>>();
+
+export function getCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number, base: number | null): Promise<Candles> {
+  const key = `wg:c:${v.sym}:${baseTs}`;
+  try {
+    const c = JSON.parse(ls()?.getItem(key) ?? 'null') as { at: number; data: Candles } | null;
+    if (c && Date.now() - c.at < TTL) return Promise.resolve(c.data);
+  } catch { /* 캐시 무시 */ }
+  let p = inflight.get(key);
+  if (p) return p;
+  p = (async () => {
+    // 다른 탭이 방금 같은 요청을 시작했으면 그 결과를 기다린다(최대 6초)
+    const lock = Number(ls()?.getItem(`${key}:lock`) ?? 0);
+    if (bc && Date.now() - lock < LOCK_MS) {
+      const d = await new Promise<Candles | null>((res) => {
+        const t = setTimeout(() => { waiting.delete(key); res(null); }, LOCK_MS);
+        waiting.set(key, (x) => { clearTimeout(t); waiting.delete(key); res(x); });
+      });
+      if (d) return d;
+    }
+    ls()?.setItem(`${key}:lock`, String(Date.now()));
+    try {
+      const d = await fetchCandles(v, baseTs, base);
+      try {
+        // 오래된 캔들 캐시 정리 후 저장
+        const s = ls();
+        if (s) for (let i = s.length - 1; i >= 0; i--) { const k = s.key(i); if (k?.startsWith('wg:c:') && k !== key && !k.endsWith(':lock')) s.removeItem(k); }
+        s?.setItem(key, JSON.stringify({ at: Date.now(), data: d }));
+      } catch { /* 저장 공간 부족 등은 무시 */ }
+      bc?.postMessage({ key, data: d });
+      return d;
+    } finally {
+      ls()?.removeItem(`${key}:lock`);
+    }
+  })().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+async function fetchCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number, base: number | null): Promise<Candles> {
   const now = Date.now();
   const span = (now - baseTs) / 60_000;
-  // Binance는 15분봉을 우선, 기간이 길면 점 수 상한에 맞춰 늘린다
+  // Binance: 99개 이하(weight 1), 15분봉부터. HL: 300개 이하, 5분봉부터
+  const max = v.ex === 'bn' ? 98 : 300;
   const steps = v.ex === 'bn' ? STEPS.slice(1) : STEPS;
-  const [iv, min] = steps.find(([, m]) => span / m <= MAX_POINTS) ?? steps[steps.length - 1];
+  const [iv, min] = steps.find(([, m]) => span / m <= max) ?? steps[steps.length - 1];
   const step = min * 60_000;
   const t0 = Math.floor(baseTs / step) * step;
   const n = Math.floor((now - t0) / step) + 1;
   let raw: [number, number][];
   let src: string;
   if (v.ex === 'hl') {
-    const r = await fetch('https://api.hyperliquid.xyz/info', {
+    const r = await exFetch('hl', 'https://api.hyperliquid.xyz/info', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ type: 'candleSnapshot', req: { coin: v.sym, interval: iv, startTime: t0, endTime: now } }),
     });
-    if (!r.ok) throw new Error(`hl ${r.status}`);
     raw = ((await r.json()) as { t: number; c: string }[]).map((c) => [c.t, Number(c.c)]);
     src = `Hyperliquid ${v.sym} ${iv}`;
   } else {
-    // limit은 필요한 점 수만(가중치: 100~499개 2, 1000개 초과 10)
-    const r = await bnFetch(`https://fapi.binance.com/fapi/v1/markPriceKlines?symbol=${v.sym}&interval=${iv}&startTime=${t0}&endTime=${now}&limit=${Math.min(1500, n + 2)}`);
-    if (!r.ok) throw new Error(`bn ${r.status}`);
+    const r = await exFetch('bn', `https://fapi.binance.com/fapi/v1/markPriceKlines?symbol=${v.sym}&interval=${iv}&startTime=${t0}&endTime=${now}&limit=${Math.min(99, n + 1)}`);
     raw = ((await r.json()) as [number, string, string, string, string][]).map((k) => [k[0], Number(k[4])]);
     src = `Binance ${v.sym} mark ${iv}`;
   }

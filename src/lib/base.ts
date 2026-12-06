@@ -3,7 +3,7 @@
 //   bn:     Binance indexPriceKlines(Binance가 서버를 막아 브라우저에서만)
 // 공식 종가(EOD 공급자)가 있으면 그것이 항상 우선한다.
 import { BASE_OFFSET_MIN } from '../config.ts';
-import { bnFetch } from './bnrest.ts';
+import { exFetch } from './exrest.ts';
 import type { Market } from './market';
 
 export type BaseMethod = 'hl' | 'bn' | 'hlx';
@@ -26,8 +26,8 @@ export async function fetchBaseApprox(mkt: Market, m: BaseMethod, venues: BaseVe
   if (!v) return null;
   const at = baseAt(mkt, m, closeTs);
   if (v.ex === 'bn') {
-    const r = await bnFetch(`https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=${v.sym}&interval=1m&startTime=${at - 60_000}&endTime=${at - 1}&limit=2`);
-    if (!r.ok) return null;
+    // weight 1(limit 2). 차단 중이면 ExBlocked → 호출자가 추정을 건너뛴다
+    const r = await exFetch('bn', `https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=${v.sym}&interval=1m&startTime=${at - 60_000}&endTime=${at - 1}&limit=2`);
     const k = (await r.json()) as [number, string, string, string, string][];
     return k.length ? { px: Number(k[k.length - 1][4]), src: `bn:index:${v.sym}` } : null;
   }

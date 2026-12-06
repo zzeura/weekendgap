@@ -11,11 +11,11 @@ import { API_BASE, THIN_SPREAD } from '../config';
 import { sourceLabel } from '../lib/eod';
 import type { BaseMethod } from '../lib/base';
 import { sparkline, type Band } from './spark';
-import { loadCandles } from './candles';
+import { getCandles } from './candles';
 import { startFeed } from './feed';
 import { fetchBase, estimateBase } from './base';
 import { setDigits } from './flash';
-import { BnBlocked, bnFetch } from '../lib/bnrest';
+import { blockedUntil } from '../lib/exrest';
 import { set } from './prefs';
 import { liveChg, lang as getLang } from './state';
 
@@ -106,57 +106,43 @@ const spark = sparkline({
   band,
   bandText: ko ? { after: '애프터', night: '주말/야간', pre: '프리' } : { after: 'After', night: 'Weekend/Night', pre: 'Pre' },
 });
-// ── 차트 로드: 헤드라인 거래소 캔들 → 실패 시 최대 3회 재시도(0.5·1·2초, Binance 차단 418/429는 재시도하지 않음)
-//    → 그래도 안 되면 다른 거래소 캔들(캡션에 "차트 ○○") → 모두 실패하면 "차트를 불러오지 못했어요 · 다시 시도"(빈 상자 금지).
-//    늦게 도착한 이전 요청 결과는 버린다(token). 탭으로 돌아왔을 때 차트가 비어 있으면 다시 로드
-let sparkVenue = '';
-let sparkOk = false;
-let sparkToken = 0;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function candlesWithRetry(v: V) {
-  for (let a = 0; ; a++) {
-    try { return await loadCandles(v, q.baseTs!, base); } catch (e) {
-      if (e instanceof BnBlocked || a >= 3) throw e;
-      await sleep(500 * 2 ** a);
-    }
-  }
+// ── 차트(부가 정보, 실시간 가격이 최우선): 헤드라인 거래소 캔들만 그린다(거래소 섞지 않음).
+//    요청은 첫 실시간 가격 표시 뒤(또는 4초 뒤 유휴 시간)에 1회. 캐시가 있으면 요청 없이 그리고, 이후는 같은 거래소 WS 틱으로 이어 그린다.
+//    실패하면 "차트 준비 중"(카드 높이는 그대로 → CLS 0). 탭 복귀 시 차트가 없으면 1회만 다시 시도.
+//    페이지를 열 때 이미 거래소 REST가 차단 중(또는 오프라인)이면 HTML의 인라인 스크립트가 차트 자리를 처음부터 줄여 둔다.
+const chartV = q.head ? venues.get(q.head) ?? null : null;
+let sparkStarted = false, sparkRetried = false;
+const spw = el('spw');
+function sparkFail() {
+  spw?.classList.add('wait');
+  ivText = '';
+  writeCaption();
 }
-function showSparkErr(on: boolean) {
-  const e = el('sperr');
-  if (e) e.hidden = !on;
-}
-function loadSpark(v: V | null, force = false) {
-  if (!v || !q.baseTs || (!force && v.sym === sparkVenue)) return;
-  sparkVenue = v.sym;
-  const my = ++sparkToken;
-  showSparkErr(false);
-  const order = [v, ...[...venues.values()].filter((x) => x.sym !== v.sym && !(binanceDown && x.ex === 'bn')).sort((a, b) => b.vol - a.vol)];
-  (async () => {
-    for (const x of order) {
-      try {
-        const c = await candlesWithRetry(x);
-        if (my !== sparkToken) return;
-        spark.set(c);
-        sparkOk = true;
-        const m = c.step / 60_000;
-        const iv = m < 60 ? (ko ? `${m}분` : `${m}m`) : (ko ? `${m / 60}시간` : `${m / 60}h`);
-        ivText = x.sym === v.sym ? iv : `${ko ? '차트' : 'chart'} ${venueShort(x, lang)} ${iv}`;
-        writeCaption();
-        return;
-      } catch {
-        if (my !== sparkToken) return;
-      }
-    }
-    sparkOk = false;
-    ivText = '';
+function loadSpark() {
+  if (!chartV || !q.baseTs) return sparkFail();
+  getCandles(chartV, q.baseTs, base).then((c) => {
+    spark.set(c);
+    if (lastHeadPx !== null) spark.push(Date.now(), lastHeadPx);
+    spw?.classList.remove('wait');
+    const m = c.step / 60_000;
+    ivText = m < 60 ? (ko ? `${m}분` : `${m}m`) : (ko ? `${m / 60}시간` : `${m / 60}h`);
     writeCaption();
-    showSparkErr(true);
-  })();
+  }).catch(sparkFail);
 }
-el('spretry')?.addEventListener('click', () => loadSpark(pick().v, true));
+function startSpark() {
+  if (sparkStarted) return;
+  sparkStarted = true;
+  if (spw?.classList.contains('off')) return; // 차단 중으로 시작: 요청하지 않는다
+  loadSpark();
+}
+// 첫 틱이 늦으면 4초 뒤 유휴 시간에
+setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(startSpark, { timeout: 2000 }) : startSpark()), 4000);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !sparkOk && sparkVenue) loadSpark(pick().v, true);
+  if (document.visibilityState !== 'visible' || !sparkStarted || spark.has() || sparkRetried || spw?.classList.contains('off')) return;
+  sparkRetried = true;
+  if (!(chartV && blockedUntil(chartV.ex) > Date.now())) loadSpark();
 });
+let lastHeadPx: number | null = null;
 
 function setPair(node: Element | null, a: string, b: string) {
   if (!node) return;
@@ -226,7 +212,6 @@ function render() {
       row.classList.toggle('head', x.sym === v.sym);
     });
   }
-  loadSpark(v);
 }
 
 // ── 상태 라벨 "● 주말 선물가 · 월 23:30 개장 · 12초 전": 한 텍스트 노드로 써서 문구가 바뀌어도 밀리지 않는다
@@ -240,9 +225,11 @@ function writeCaption() {
 /** 점: 틱 5초 이내 초록, 넘으면 회색 + "· 12초 전"(60초 넘으면 "· n분 전") */
 function tickClock() {
   const age = lastTick ? Math.floor((Date.now() - lastTick) / 1000) : null;
-  stEl?.classList.toggle('stale', age === null || age > 5);
+  const offline = !navigator.onLine;
+  stEl?.classList.toggle('stale', offline || age === null || age > 5);
   const x = el('stx');
-  const t = statusText(q.lst, Date.now(), lang, age);
+  // 오프라인: 점 회색 + "연결 끊김"(온라인이 되면 피드가 즉시 다시 연결한다)
+  const t = offline ? (ko ? '연결 끊김' : 'Disconnected') : statusText(q.lst, Date.now(), lang, age);
   if (x && x.textContent !== t) x.textContent = t;
 }
 function tickSession() {
@@ -250,6 +237,8 @@ function tickSession() {
   if (bt) bt.textContent = basisWord(q.lst, Date.now(), lang, isKRX);
 }
 setInterval(tickClock, 1000);
+addEventListener('offline', tickClock);
+addEventListener('online', tickClock);
 setInterval(tickSession, 30_000);
 tickSession();
 
@@ -263,20 +252,15 @@ function patch(sym: string, p: Partial<V>) {
   }
   render();
   tickClock();
-  if (p.px !== undefined && lastRep !== null && pick().v?.sym === sym) spark.push(Date.now(), lastRep);
+  if (p.px !== undefined && p.px > 0 && sym === q.head) {
+    lastHeadPx = p.px;
+    spark.push(Date.now(), p.px);
+    // 첫 실시간 가격이 화면에 반영된 다음 프레임 이후에 차트를 요청한다
+    if (!sparkStarted) requestAnimationFrame(() => setTimeout(startSpark, 0));
+  }
 }
 
-// 헤드라인이 Binance면 WS를 기다리지 않고 REST 1회로 바로 채운다(첫 반영은 플래시 없음)
-const headV = q.head ? venues.get(q.head) : undefined;
-if (headV?.ex === 'bn') {
-  bnFetch(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${headV.sym}`)
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((d: { markPrice: string; indexPrice: string; lastFundingRate: string }) => {
-      if (!live.has(headV.sym)) patch(headV.sym, { px: Number(d.markPrice), ox: Number(d.indexPrice), f: Number(d.lastFundingRate) * (24 / (headV.fi || 8)) * 365 });
-    })
-    .catch(() => {});
-}
-
+// 가격은 WebSocket으로만 받는다(REST 0회). 첫 메시지 전까지는 서버가 넣어 준 값(Binance 헤드라인은 흐리게)을 보여 준다
 startFeed({
   venues: q.venues,
   detail: new Set(q.venues.map((v) => v.sym)),

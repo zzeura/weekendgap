@@ -130,14 +130,16 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
           </Fragment>
         )}
         <hr class="pc-hr" />
-        <div class="sp">
+        <div class="sp" id="spw">
           <div class="sp-box">
             <canvas class="sp-c" id="spark" role="img" aria-label={d.chartHint}></canvas>
             <div class="sp-tip num" id="sptip" hidden></div>
-            <div class="sp-err" id="sperr" hidden>{ko ? '차트를 불러오지 못했어요' : "Couldn't load the chart"} · <button type="button" id="spretry">{ko ? '다시 시도' : 'Retry'}</button></div>
+            <p class="sp-wait">{ko ? '차트 준비 중' : 'Chart not ready'}</p>
           </div>
           <p class="sp-cap" id="spsrc">{headName}</p>
         </div>
+        {/* 헤드라인 거래소 REST가 이미 차단 중(새로고침 전 기록)이거나 오프라인이면 첫 페인트 전에 차트 자리를 줄인다(CLS 0) */}
+        <script is:inline>(function(){try{var h=document.getElementById('stock').dataset.head||'',x=h.indexOf(':')>0?'hl':'bn';if(!navigator.onLine||+localStorage.getItem('wg:ban:'+x)>Date.now())document.getElementById('spw').classList.add('off')}catch(e){}})()</script>
       </section>
     </div>
 

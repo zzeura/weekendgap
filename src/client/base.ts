@@ -3,6 +3,7 @@ import { API_BASE } from '../config';
 import { fetchBaseApprox, type BaseMethod, type BaseVenue } from '../lib/base';
 import type { Market } from '../lib/market';
 import { get, set } from './prefs';
+import { exFetch } from '../lib/exrest';
 
 export interface BaseResp {
   fx: { rate: number; src: 'interbank' | 'usdt'; date: string } | null;
@@ -23,15 +24,27 @@ export async function fetchBase(): Promise<BaseResp | null> {
  * 브라우저 기준가 추정: Binance 인덱스 방식(bm='bn')은 서버가 Binance에 막혀 여기서만 계산할 수 있다.
  * 같은 종가 시점 값은 바뀌지 않으므로 localStorage에 캐시한다.
  */
-export async function estimateBase(t: string, mkt: Market, bm: BaseMethod, venues: BaseVenue[], closeTs: number): Promise<{ px: number; src: string } | null> {
-  const key = `wg:b:${t}`;
-  const c = get<{ ts: number; px: number; src: string } | null>(key, null);
-  if (c && c.ts === closeTs) return c;
-  try {
-    const r = await fetchBaseApprox(mkt, bm, venues, closeTs);
-    if (r) set(key, { ts: closeTs, ...r });
-    return r;
-  } catch {
-    return null;
+/** 이 브라우저가 이미 계산해 둔 기준가(요청 없음). 홈·목록은 이것만 쓴다 */
+export function cachedBase(t: string, closeTs: number): { px: number; src: string } | null {
+  const c = get<{ ts: number; px: number; src: string } | null>(`wg:b:${t}`, null);
+  return c && c.ts === closeTs ? c : null;
+}
+
+const hlPost = async (body: object) => (await exFetch('hl', 'https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+const inflight = new Map<string, Promise<{ px: number; src: string } | null>>();
+
+/** 종목 페이지 전용: 기준가 1회 추정(Binance weight 1, 차단 중이면 건너뜀). 같은 탭의 중복 요청은 공유 */
+export function estimateBase(t: string, mkt: Market, bm: BaseMethod, venues: BaseVenue[], closeTs: number): Promise<{ px: number; src: string } | null> {
+  const c = cachedBase(t, closeTs);
+  if (c) return Promise.resolve(c);
+  const k = `${t}:${closeTs}`;
+  let p = inflight.get(k);
+  if (!p) {
+    p = fetchBaseApprox(mkt, bm, venues, closeTs, hlPost)
+      .then((r) => { if (r) set(`wg:b:${t}`, { ts: closeTs, ...r }); return r; })
+      .catch(() => null)
+      .finally(() => inflight.delete(k));
+    inflight.set(k, p);
   }
+  return p;
 }

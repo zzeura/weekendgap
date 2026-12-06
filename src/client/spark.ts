@@ -142,10 +142,14 @@ export function sparkline(o: SparkOpts) {
   return {
     set(d: SparkData) { data = { ...d, px: d.px.slice() }; draw(); },
     redraw: () => draw(),
+    has: () => data.px.length > 1,
     /** 최신 가격 반영: 마지막 구간이 지났으면 점을 추가하고, 아니면 마지막 점을 갱신 */
     push(t: number, p: number) {
       if (!data.px.length) return;
       const idx = Math.floor((t - data.t0) / data.step);
+      // 캐시된 캔들 이후 비어 있는 구간은 마지막 값으로 채워 시간축을 유지한다(점이 너무 많아지지 않게 상한 1000)
+      const last = data.px[data.px.length - 1];
+      while (data.px.length - 1 < idx - 1 && data.px.length < 1000) data.px.push(last);
       if (idx > data.px.length - 1) data.px.push(p);
       else data.px[data.px.length - 1] = p;
       if (tip.hidden) draw();

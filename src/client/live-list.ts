@@ -1,16 +1,15 @@
 // 목록형 화면(홈·미지원 종목 페이지) 공용 실시간 갱신. 종목 페이지와 같은 헤드라인 단일 거래소 기준.
 // 페이지의 <script id="hv"> JSON을 읽어 거래소 WS로 같은 data-t 요소들을 갱신한다.
-// - Binance가 헤드라인인 행은 흐리게 시작하고, 로드 즉시 premiumIndex(전 종목 1회 호출)로 채운다(첫 반영은 플래시 없음).
+// - Binance가 헤드라인인 행은 흐리게 시작하고, WebSocket 첫 메시지(markPrice@1s)로 채운다(첫 반영은 플래시 없음). 거래소 REST는 부르지 않는다.
 import { usd, krw, pts, pctArrow, dir } from '../lib/format';
 import { setDigits } from './flash';
-import { bnFetch } from '../lib/bnrest';
 import { change, headline, type HeadVenue } from '../lib/price';
 import { STALE_MS, THIN_SPREAD } from '../config';
 import type { Market } from '../lib/market';
 import type { BaseMethod } from '../lib/base';
 import { startFeed, type FeedVenue } from './feed';
 import { liveChg, lang as getLang } from './state';
-import { fetchBase, estimateBase } from './base';
+import { fetchBase, cachedBase } from './base';
 
 const lang = getLang();
 
@@ -117,17 +116,7 @@ export function startLiveList(detailTickers: () => string[]) {
     paint(t);
   }
 
-  // Binance 헤드라인 종목은 WS를 기다리지 않고 premiumIndex 1회(전 종목)로 바로 채운다
-  const bnSyms = new Set(venues.filter((v) => v.ex === 'bn').map((v) => v.sym));
-  const bnHeads = new Set([...st.values()].map((s) => s.head).filter((h): h is string => !!h && bnSyms.has(h)));
-  if (bnHeads.size) {
-    bnFetch('https://fapi.binance.com/fapi/v1/premiumIndex')
-      .then((r) => (r.ok ? r.json() : []))
-      .then((xs: { symbol: string; markPrice: string; indexPrice: string }[]) => {
-        for (const x of xs) if (bnHeads.has(x.symbol) && !st.get(bySym.get(x.symbol)!)?.live.has(x.symbol)) onPatch(x.symbol, { px: Number(x.markPrice), ox: Number(x.indexPrice) });
-      })
-      .catch(() => {});
-  }
+  // 가격은 WebSocket으로만 받는다(REST 0회). 그 전까지는 서버가 넣어 준 값을 흐리게 보여 준다
 
   // ── 실시간 연결: 전 종목은 중간가(allMids)·마크(markPrice), 관심종목은 스프레드까지
   startFeed({
@@ -140,7 +129,7 @@ export function startLiveList(detailTickers: () => string[]) {
     },
   });
 
-  // 기준가·환율 최신화(D1). 없으면 Binance 방식 종목은 브라우저가 직접 추정(동시 4개, localStorage 캐시)
+  // 기준가·환율 최신화(D1)
   fetchBase().then((b) => {
     if (b?.fx?.rate) rate = b.fx.rate;
     for (const [t, s] of st) {
@@ -149,17 +138,13 @@ export function startLiveList(detailTickers: () => string[]) {
       if (x && ts !== null && x.ts === ts) s.base = x.px;
       paint(t);
     }
-  }).then(async () => {
-    const missing = [...st].filter(([t, s]) => s.base === null && hv.q[t][2] !== null);
-    let i = 0;
-    await Promise.all(Array.from({ length: 4 }, async () => {
-      while (i < missing.length) {
-        const [t, s] = missing[i++];
-        const r = hv.q[t];
-        const e = await estimateBase(t, r[5], r[6], r[3].map(([ex, sym, dex, , , vol]) => ({ ex, sym, dex: dex || undefined, vol })), r[2]!);
-        if (e) { s.base = e.px; paint(t); }
-      }
-    }));
+    // 기준가가 없는 종목(Binance 방식)은 이 브라우저가 종목 페이지에서 계산해 둔 값만 쓴다(목록에서는 거래소 REST 0회)
+    for (const [t, s] of st) {
+      const ts = hv.q[t][2];
+      if (s.base !== null || ts === null) continue;
+      const c = cachedBase(t, ts);
+      if (c) { s.base = c.px; paint(t); }
+    }
   });
 
   return { clock };
