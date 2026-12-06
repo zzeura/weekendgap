@@ -408,3 +408,16 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 /* 이름 아래 "기준": 예전 모바일 규칙(이름 칸 small 숨김)보다 우선 */
 .wlt .tr>.n .nn small.wb{display:block;margin-left:0;font-size:11px}
 @media (min-width:640px){.wlt .tr{grid-template-columns:minmax(140px,220px) 120px minmax(96px,1fr) 84px 40px}}
+/* 마지막 수신 후 60초가 지난 행: 값은 그대로 흐리게(새 값이 오면 정상) */
+.aged .px,.aged .chg,.aged .dd-r .chg{opacity:.6}
+/* 관심종목 표 배치(2026-12): 머리줄 한 줄 높이, 데스크톱은 이름 → (빈 공간) → 스파크라인 → 가격(24px 간격) → 기준가 대비 → ☆ */
+.wlt .tr.th{height:40px}
+.wlt .tr.th>span{line-height:40px}
+.wl-h{align-items:center;margin-bottom:8px}
+.wl-h .sec-h{margin:0 4px;line-height:32px}
+.wl-c{align-items:center}
+@media (min-width:640px){
+  .wlt .tr{grid-template-columns:minmax(140px,1fr) 144px 96px 84px 40px;column-gap:0}
+  .wlt .tr .wsp{justify-self:start}
+  .wlt .tr>.px,.wlt .tr>.chg,.wlt .tr.th>span{padding-right:0}
+}
