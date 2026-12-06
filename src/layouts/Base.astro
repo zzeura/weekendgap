@@ -14,8 +14,10 @@ interface Props {
   path: string | null;
   noindex?: boolean;
   jsonLd?: object;
+  /** 종목 페이지: 메인 스크립트를 기다리지 않고 <head>에서 먼저 열 거래소 WebSocket(주소·구독). feed.ts가 넘겨받는다 */
+  earlyWs?: { url: string; subs?: object[] }[];
 }
-const { lang, title, description = t(lang).siteDesc, path, jsonLd } = Astro.props;
+const { lang, title, description = t(lang).siteDesc, path, jsonLd, earlyWs } = Astro.props;
 const noindex = Astro.props.noindex || (lang === 'en' && !EN_INDEXABLE);
 const href = (l: Lang) => `${SITE}/${l}${path === '/' ? '' : path}`;
 const canonical = path !== null ? href(lang) : undefined;
@@ -50,6 +52,12 @@ const ogImage = `${SITE}/og.png`;
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="preconnect" href="https://api.hyperliquid.xyz" crossorigin />
+<link rel="preconnect" href="https://fstream.binance.com" crossorigin />
+{earlyWs && earlyWs.length > 0 && (
+  <script is:inline define:vars={{ P: earlyWs }}>
+(function(){var M=window.__wgWS={};try{if(!navigator.onLine)return;P.forEach(function(x){var w=new WebSocket(x.url),b=[];w.onmessage=function(e){b.push(e.data)};w.onopen=function(){M[x.url].t0=performance.now();if(x.subs)x.subs.forEach(function(s){w.send(JSON.stringify(s))})};M[x.url]={ws:w,buf:b,subs:!!x.subs}})}catch(e){}})();
+  </script>
+)}
 {/* 첫 페인트 전에 테마·등락 색·통화·관심종목을 적용해 깜빡임과 레이아웃 이동을 없앤다 */}
 <script is:inline>
 (function(){var d=document.documentElement;try{var s=localStorage,th=s.getItem('wg:theme');
