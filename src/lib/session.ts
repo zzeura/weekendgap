@@ -41,7 +41,7 @@ export function sessionLabel(k: SessionKind, lang: 'ko' | 'en'): string {
  * 기준 문구: 기준 종가의 거래일(시장 현지)을 방문자 기준(KST) 오늘·어제와 비교한다.
  * 같으면 "오늘 종가", 하루 전이면 "어제 종가", 그보다 앞이면(휴장 사이) "금요일 종가"처럼 요일.
  */
-export function basisWord(mkt: Market, now: number, lang: 'ko' | 'en'): string {
+export function basisWord(mkt: Market, now: number, lang: 'ko' | 'en', futuresClose = false): string {
   const close = lastClose(mkt, now);
   const kst = localParts('Asia/Seoul', now);
   const [cy, cm, cd] = close.date.split('-').map(Number);
@@ -49,9 +49,11 @@ export function basisWord(mkt: Market, now: number, lang: 'ko' | 'en'): string {
   const wd = new Date(Date.UTC(cy, cm - 1, cd)).getUTCDay();
   const ko = ['일', '월', '화', '수', '목', '금', '토'][wd] + '요일';
   const en = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][wd];
-  if (diff <= 0) return lang === 'ko' ? '오늘 종가' : "today's close";
-  if (diff === 1) return lang === 'ko' ? '어제 종가' : "yesterday's close";
-  return lang === 'ko' ? `${ko} 종가` : `${en} close`;
+  // KRX 상장 종목은 기준가가 공식 종가가 아니라 선물 마감 가격이므로 "선물 마감"이라 부른다
+  const w = lang === 'ko' ? (futuresClose ? '선물 마감' : '종가') : (futuresClose ? 'futures close' : 'close');
+  if (diff <= 0) return lang === 'ko' ? `오늘 ${w}` : `today's ${w}`;
+  if (diff === 1) return lang === 'ko' ? `어제 ${w}` : `yesterday's ${w}`;
+  return lang === 'ko' ? `${ko} ${w}` : `${en} ${w}`;
 }
 
 // ── 상태 라벨 "● {시간대} 선물가 · {다음 개장}" (방문자 KST 기준) ─────────────────────

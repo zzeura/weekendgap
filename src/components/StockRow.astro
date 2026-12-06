@@ -1,6 +1,6 @@
 ---
 import type { StockVM } from '../lib/data';
-import { snapshot } from '../lib/data';
+import { snapshot, listing } from '../lib/data';
 import { usd, krw, pts, pctArrow, dir } from '../lib/format';
 import { t } from '../lib/i18n';
 import type { Lang } from '../lib/format';
@@ -10,12 +10,12 @@ const { s, lang, eager = false } = Astro.props;
 const d = t(lang);
 const rate = snapshot.fx.rate;
 ---
-<li class:list={['row', `m-${s.mkt}`, { pending: s.headVenue?.ex === 'bn' }]} data-t={s.t} data-lp={s.headVenue?.ex === 'hl' ? `${s.t}|row` : undefined} data-base={s.base ?? undefined} data-kind={s.kind}>
+<li class:list={['row', `m-${listing(s)}`, { pending: s.headVenue?.ex === 'bn' }]} data-t={s.t} data-lp={s.headVenue?.ex === 'hl' ? `${s.t}|row` : undefined} data-base={s.base ?? undefined} data-kind={s.kind}>
   <a class="row-a" href={`/${lang}/stock/${s.t}`}>
     <Icon t={s.t} size={20} eager={eager} />
     <span class="row-n">
       <b>{lang === 'ko' ? s.ko : s.en}</b>
-      <small>{s.t} · {d.kind[s.kind]}{s.liq === 'low' && <span class="lq" title={d.liqLow}> ⚠︎</span>}</small>
+      <small>{s.t} · {d.kind[s.kind]}{s.liq === 'low' && <span class="lqb">{lang === 'ko' ? '거래 적음' : 'Thin'}</span>}</small>
     </span>
     <span class="row-p">
       {s.rep !== null && (s.kind === 'index'

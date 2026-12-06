@@ -3,7 +3,7 @@
 // - 첫 반영은 플래시 없이, 그 뒤 틱부터 글자색 플래시(300ms).
 // - 헤드라인 연결이 끊기면 다음 순위 거래소로 임시 전환하고 "(임시)"를 붙인다.
 import { change, headline, vsHead, divergentFromHead, type HeadVenue } from '../lib/price';
-import { usd as usdF, krw as krwF, pts, pct, pctArrow, dir, compactUsd, weekday, type Lang } from '../lib/format';
+import { usd as usdF, usdLike, krw as krwF, pts, pct, pctArrow, dir, compactUsd, weekday, type Lang } from '../lib/format';
 import { localParts, marketTz, lastClose, type Market } from '../lib/market';
 import { sessionKind, basisWord, statusText } from '../lib/session';
 import { venueShort } from '../lib/venues';
@@ -42,7 +42,8 @@ const krw = (v: number, l: Lang) => (isIdx ? pts(v / rate) : krwF(v, l));
 const sp2 = (r: number | null | undefined) => (r == null ? '—' : `${(r * 100).toFixed(r < 0.001 ? 3 : 2)}%`);
 const pct1 = (r: number | null | undefined) => (r == null ? '—' : pct(r, 1));
 const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
-const isKrw = () => !isIdx && document.documentElement.dataset[q.mkt === 'US' ? 'us' : 'kr'] === 'krw';
+const isKrw = () => !isIdx && (q.lst === 'KR' || document.documentElement.dataset.us === 'krw');
+const isKRX = q.lst === 'KR'; // KRX 상장: 원화만, 기준가는 '선물 마감'
 
 const venues = new Map<string, V>(q.venues.map((v) => [v.sym, { ...v }]));
 const live = new Set<string>(); // 이번 방문에서 실시간 값을 받은 거래소
@@ -51,14 +52,23 @@ let lastTick = 0; // 아직 실시간 값 없음
 let lastRep: number | null = null;
 let filled = false; // 첫 반영 여부(첫 반영은 플래시 없음)
 
-// 미국 종목: 가격을 탭하면 USD ↔ KRW 전환(선택은 저장되어 사이트 전체에 적용). 한국 종목은 원화만
-el('px')?.addEventListener('click', () => {
-  if (q.mkt !== 'US' || isIdx) return;
-  const next = document.documentElement.dataset.us === 'krw' ? 'usd' : 'krw';
-  document.documentElement.dataset.us = next;
-  set('wg:us', next);
+// 미국 상장 종목: 가격 탭 또는 "$ | 원" 세그먼트로 USD ↔ KRW 전환(선택은 저장되어 사이트 전체에 적용). KRX 상장 종목은 원화만
+function setCur(c: 'usd' | 'krw') {
+  document.documentElement.dataset.us = c;
+  set('wg:us', c);
+  syncSeg();
   spark.redraw();
+}
+function syncSeg() {
+  const c = document.documentElement.dataset.us === 'krw' ? 'krw' : 'usd';
+  root.querySelectorAll<HTMLButtonElement>('button[data-curset]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.curset === c)));
+}
+el('px')?.addEventListener('click', () => { if (!isKRX && !isIdx) setCur(document.documentElement.dataset.us === 'krw' ? 'usd' : 'krw'); });
+root.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('button[data-curset]');
+  if (b) setCur(b.dataset.curset as 'usd' | 'krw');
 });
+syncSeg();
 
 // ── 헤드라인 선택: 지정 거래소가 살아 있으면 그것, 아니면 다음 순위(임시)
 function pick() {
@@ -84,7 +94,7 @@ const spark = sparkline({
   baseLabel: () => {
     if (!base || !q.baseTs) return '';
     const l = localParts(tz, q.baseTs);
-    return `${weekday(l.wd, lang).slice(0, ko ? 1 : 3)} ${ko ? '종가' : 'close'} ${fmtFor(base)}`;
+    return `${weekday(l.wd, lang).slice(0, ko ? 1 : 3)} ${ko ? (isKRX ? '선물 마감' : '종가') : (isKRX ? 'futures close' : 'close')} ${fmtFor(base)}`;
   },
   fmt: fmtFor,
   tipLabel: (t, p) => {
@@ -152,7 +162,7 @@ function render() {
     ce.className = `pchg ${dir(c)}`;
     const d = rep - base;
     const ca = el('chga');
-    setPair(ca, sign(d) + usd(Math.abs(d)), sign(d) + krw(Math.abs(d) * rate, lang));
+    setPair(ca, sign(d) + (isIdx ? pts(Math.abs(d)) : usdLike(Math.abs(d), base)), sign(d) + krw(Math.abs(d) * rate, lang));
     if (ca) ca.className = `bvc ${dir(c)}`;
   }
   // 지표 줄: 헤드라인 거래소 값 + 끝에 출처
@@ -203,7 +213,7 @@ function tickClock() {
 }
 function tickSession() {
   const bt = el('basis-t');
-  if (bt) bt.textContent = basisWord(q.lst, Date.now(), lang);
+  if (bt) bt.textContent = basisWord(q.lst, Date.now(), lang, isKRX);
 }
 setInterval(tickClock, 1000);
 setInterval(tickSession, 30_000);
@@ -263,11 +273,15 @@ function showBase(px: number, kind: 'official' | 'provisional', src: string | nu
   if (u) u.textContent = usd(px);
   if (k) k.textContent = krw(px * rate, lang);
   const k2 = el('basis-k2');
-  if (k2) k2.textContent = kind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'estimate');
+  if (k2) k2.textContent = kind === 'official' ? (ko ? '· 공식' : '· official') : (ko ? '· 추정' : '· est.');
   const s = el('bpop-t');
   if (s) {
     const err = q.baseErr;
-    s.textContent = kind === 'official'
+    const wd = q.baseTs ? weekday(localParts(tz, q.baseTs).wd, lang) : '';
+    s.textContent = isKRX && kind !== 'official' && err !== null
+      ? (ko ? `선물의 ${wd} 마감 가격입니다. 장 마감 동시호가가 반영되지 않아 KRX 공식 종가와 최대 ${err.toFixed(1)}% 다를 수 있어요(실측).`
+            : `The futures close on ${wd}. The closing auction is not reflected, so it can differ from the KRX official close by up to ${err.toFixed(1)}% (measured).`)
+      : kind === 'official'
       ? (ko ? `공식 정규장 종가 · 출처 ${sourceLabel(src, lang)}` : `official close · source ${sourceLabel(src, lang)}`)
       : err !== null
         ? (ko ? `선물 기준 추정으로 공식 종가와 ±${err.toFixed(2)}% 이내` : `Futures-based estimate, within ±${err.toFixed(2)}% of the official close`)

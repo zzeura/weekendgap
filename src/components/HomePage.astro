@@ -21,7 +21,7 @@ const sp2 = (r: number | null) => (r === null ? '—' : `${(r * 100).toFixed(r <
 const wld = Object.fromEntries(liveStocks.map((s) => {
   const idx = s.kind === 'index';
   return [s.t, [
-    ko ? s.ko : s.en, s.mkt,
+    ko ? s.ko : s.en, listing(s), // [1] 상장 시장: 표시 통화 기준(KRX 상장만 원화 고정)
     s.rep === null ? '—' : idx ? pts(s.rep) : usd(s.rep),
     s.rep === null ? '—' : idx ? pts(s.rep) : krw(s.rep * rate, lang),
     s.chg, pctArrow(s.chg), dir(s.chg), Math.round(s.vol), sp2(s.spread), s.thin ? 1 : 0,

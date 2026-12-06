@@ -12,6 +12,9 @@ function n(min: number, max: number): Intl.NumberFormat {
 /** USD 가격: 1 미만은 소수 4자리, 그 외 2자리 */
 export const usd = (px: number) => `$${n(px < 1 ? 4 : 2, px < 1 ? 4 : 2).format(px)}`;
 
+/** 변화액: 기준 가격과 같은 소수 자릿수로(1달러 미만 변화도 $0.64처럼 2자리) */
+export const usdLike = (v: number, ref: number) => `$${n(ref < 1 ? 4 : 2, ref < 1 ? 4 : 2).format(v)}`;
+
 /** 지수: 통화 없이 포인트 */
 export const pts = (v: number) => n(2, 2).format(v);
 
@@ -36,7 +39,9 @@ export function pctArrow(r: number | null, digits = 2): string {
   return `${r > 0 ? '▲' : '▼'}${s}%`;
 }
 
-export const dir = (r: number | null) => (r === null || r === 0 ? 'flat' : r > 0 ? 'up' : 'down');
+/** 등락 방향. 소수 둘째 자리로 반올림해 0이면 flat(회색, 화살표 없음) */
+export const dir = (r: number | null) =>
+  r === null || !Number.isFinite(r) || Math.abs(r * 100) < 0.005 ? 'flat' : r > 0 ? 'up' : 'down';
 
 /** 거래대금 축약: $1.2M, $850K, 12억 원 */
 export function compactUsd(v: number): string {

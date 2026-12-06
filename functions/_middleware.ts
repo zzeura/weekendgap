@@ -2,7 +2,7 @@
 // 정적 HTML의 가격 텍스트와 페이지 JSON을 바꿔 보낸다(HTMLRewriter). 엣지 캐시 60초.
 // Binance가 헤드라인인 종목은 서버가 Binance에 막혀(403/451) 값을 쓰지 않는다(브라우저가 로드 즉시 채움).
 // D1 조회가 실패하거나 값이 5분보다 오래되면 정적 HTML을 그대로 보낸다.
-import { usd, krw, pts, pctArrow, dir } from '../src/lib/format';
+import { usd, usdLike, krw, pts, pctArrow, dir } from '../src/lib/format';
 import { BUILD_ID } from './_build';
 
 interface Env { DB: D1Database }
@@ -54,6 +54,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     .on('[data-lp$="|chga"]', { element(el) {
       const p = cur(); if (p === null || !base) return;
       const d = p - base; const x = texts(Math.abs(d), kind, rate, lang);
+      if (kind !== 'index') x.u = usdLike(Math.abs(d), base);
       el.setInnerContent(`<span class="c-usd">${sign(d)}${x.u}</span><span class="c-krw">${sign(d)}${x.k}</span>`, { html: true });
       el.setAttribute('class', `bvc ${dir(p / base - 1)}`);
     } })

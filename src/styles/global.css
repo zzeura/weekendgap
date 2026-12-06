@@ -280,8 +280,8 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .doc ol,.doc ul{padding-left:20px}
 
 /* 종목 아이콘: 크기 고정(CLS 0). 로고는 흰색 원형 배경, 없으면 티커 첫 글자 대체 아이콘 */
-.ic{display:inline-grid;place-items:center;flex:none;border-radius:50%;background:#fff;overflow:hidden;box-shadow:0 0 0 1px var(--bd);color:#fff;font-weight:800;line-height:1}
-.ic img{width:78%;height:78%;object-fit:contain}
+.ic{display:inline-grid;place-items:center;flex:none;border-radius:22%;background:#fff;overflow:hidden;box-shadow:0 0 0 1px var(--bd);color:#fff;font-weight:800;line-height:1}
+.ic img{width:100%;height:100%;object-fit:cover;display:block}
 .ic20{width:20px;height:20px;font-size:11px}
 .ic40{width:40px;height:40px;font-size:18px}
 .icf{box-shadow:none}
@@ -361,3 +361,24 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .exc-2 [data-f=f]{min-width:5em}
 .bl .bvc{display:inline-block;min-width:6.5ch}
 
+
+/* 2026-12 가격 카드 정리 */
+.pc-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.pc-top .st{flex:1;min-width:0}
+.seg{display:inline-flex;flex:none;height:28px;border:1px solid var(--bd);border-radius:8px;overflow:hidden}
+.seg button{min-width:34px;padding:0 9px;font-size:12px;font-weight:650;color:var(--mu)}
+.seg button+button{border-left:1px solid var(--bd)}
+.seg button[aria-pressed=true]{background:var(--sf2);color:var(--tx)}
+.pp{gap:2px 12px}
+.bl{gap:2px 7px;justify-content:flex-start}
+.bl .bi{margin:-8px -10px -8px -12px}
+.lqb{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--bd);border-radius:5px;font-size:10.5px;font-weight:600;line-height:16px;color:var(--fa);vertical-align:1px}
+.th h1 .lqb{font-size:11px;line-height:18px;vertical-align:3px}
+/* 지표 줄(모바일): 세 칸 같은 너비, 라벨 위·숫자 아래, 칸 사이 얇은 세로선. 가로 스크롤 없음 */
+@media (max-width:899px){
+  .mx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;overflow:visible;white-space:normal;padding:4px 0}
+  .mt{flex-direction:column;align-items:flex-start;gap:2px;padding:2px 12px;border-left:1px solid var(--bd);min-width:0}
+  .mt:first-child{padding-left:4px;border-left:0}
+  .mt .lb{white-space:nowrap}
+  .mt b{font-size:15px;white-space:nowrap}
+}

@@ -4,7 +4,7 @@ import AdSlot from './AdSlot.astro';
 import Icon from './Icon.astro';
 import { related, clientQuote, snapshot, listing, type StockVM } from '../lib/data';
 import { stockFaq, faqJsonLd } from '../lib/faq';
-import { usd as usdF, krw as krwF, pts, pct, pctArrow, dir, compactUsd, weekday, type Lang } from '../lib/format';
+import { usd as usdF, usdLike, krw as krwF, pts, pct, pctArrow, dir, compactUsd, weekday, type Lang } from '../lib/format';
 import { localParts, marketTz, nextSession, isFirstDayAfterBreak } from '../lib/market';
 import { basisWord, statusText } from '../lib/session';
 import { TERMS, type TermKey } from '../lib/terms';
@@ -33,12 +33,18 @@ const desc = ko
 
 const lst = listing(s); // 기준가·거래 시간은 상장 시장 기준
 const tz = marketTz(lst);
+// KRX 상장 종목(원화만 표시, 기준가는 '선물 마감'). SKHY·EWY·KORU 같은 미국 상장 한국 관련 상품은 미국 규칙
+const isKR = lst === 'KR';
 const now = Date.now();
 const bp = s.baseTs ? localParts(tz, s.baseTs) : null;
 const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 const basisWhen = bp ? `${bp.m}/${bp.d} ${hhmm(bp.h, bp.mi)} ${lst === 'US' ? 'ET' : 'KST'}` : '';
 // 기준 문구: 공식 종가면 출처, 아니면 "선물 기준 추정, 공식 종가와 ±x.xx% 이내"(실험 실측 최대 오차)
-const basisNote = s.baseKind === 'official'
+const wdName = bp ? weekday(bp.wd, lang) : '';
+const basisNote = isKR && s.baseKind !== 'official' && s.baseErr !== null
+  ? (ko ? `선물의 ${wdName} 마감 가격입니다. 장 마감 동시호가가 반영되지 않아 KRX 공식 종가와 최대 ${s.baseErr.toFixed(1)}% 다를 수 있어요(실측).`
+        : `The futures close on ${wdName}. The closing auction is not reflected, so it can differ from the KRX official close by up to ${s.baseErr.toFixed(1)}% (measured).`)
+  : s.baseKind === 'official'
   ? (ko ? `공식 정규장 종가 · 출처 ${sourceLabel(s.baseSrc, lang)}` : `official close · source ${sourceLabel(s.baseSrc, lang)}`)
   : s.baseErr !== null
     ? (ko ? `선물 기준 추정으로 공식 종가와 ±${s.baseErr.toFixed(2)}% 이내` : `Futures-based estimate, within ±${s.baseErr.toFixed(2)}% of the official close`)
@@ -72,34 +78,40 @@ const headName = head ? venueShort(head, lang) : '';
 const TT = TERMS[lang];
 // ⓘ 버튼(용어 설명 팝오버는 공통 스크립트가 띄운다)
 const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" aria-label="${TT[k].label} 설명">ⓘ</button>`;
-const isKR = s.mkt === 'KR';
+
 ---
 <Base lang={lang} title={title} description={desc} path={`/stock/${s.t}`} noindex={s.retiredNoindex} jsonLd={faqJsonLd(faq)}>
   {s.retired && <p class="retired" role="status">{d.retiredBanner(s.retired)}</p>}
-  <div class={`sg m-${s.mkt}`} id="stock" data-t={s.t} data-lang={lang} data-base={s.base ?? ''} data-kind={s.kind} data-head={s.headSym ?? ''} data-rate={rate} data-mkt={s.mkt}>
+  <div class={`sg m-${lst}`} id="stock" data-t={s.t} data-lang={lang} data-base={s.base ?? ''} data-kind={s.kind} data-head={s.headSym ?? ''} data-rate={rate} data-mkt={s.mkt}>
     <div class="mc">
       <div class="th">
         <Icon t={s.t} size={40} eager />
-        <h1>{name}<span class="tk">{s.t}</span></h1>
+        <h1>{name}<span class="tk">{s.t}</span>{s.liq === 'low' && <span class="lqb">{ko ? '거래 적음' : 'Thin'}</span>}</h1>
         <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={d.watchAdd}></button>
       </div>
 
       <section class="pc card" aria-label={name}>
-        <p class="st" id="st"><span class="dot"></span><span id="stx">{statusText(lst, now, lang, null)}</span></p>
+        <div class="pc-top">
+          <p class="st" id="st"><span class="dot"></span><span id="stx">{statusText(lst, now, lang, null)}</span></p>
+          {!isKR && !isIdx && (
+            <div class="seg" role="group" aria-label={ko ? '표시 통화' : 'Currency'}>
+              <button type="button" data-curset="usd" aria-pressed="true">$</button><button type="button" data-curset="krw" aria-pressed="false">{ko ? '원' : '₩'}</button>
+            </div>
+          )}
+        </div>
         {s.rep !== null && (
           <Fragment>
             <div class="pp">
               {isKR || isIdx
                 ? <span class:list={['px', { pending }]} id="px" data-lp={`${s.t}|px`}><span class="c-usd">{usd(s.rep)}</span><span class="c-krw">{krw(s.rep * rate, lang)}</span></span>
-                : <button type="button" class:list={['px tap', { pending }]} id="px" data-lp={`${s.t}|px`} style={`min-width:${Math.max(usd(s.rep).length, krw(s.rep * rate, lang).length) - 0.5}ch`} aria-label={ko ? '달러·원화 전환' : 'Switch USD/KRW'}><span class="c-usd">{usd(s.rep)}</span><span class="c-krw">{krw(s.rep * rate, lang)}</span></button>}
-              {!isKR && !isIdx && <span class="swap" aria-hidden="true">⇄</span>}
+                : <button type="button" class:list={['px tap', { pending }]} id="px" data-lp={`${s.t}|px`} aria-label={ko ? '달러·원화 전환' : 'Switch USD/KRW'}><span class="c-usd">{usd(s.rep)}</span><span class="c-krw">{krw(s.rep * rate, lang)}</span></button>}
               <span class:list={['pchg', dir(s.chg), { pending }]} id="chg" data-lp={`${s.t}|chg`}>{pctArrow(s.chg)}</span>
             </div>
             <div class="bl" id="basis" title={`${basisWhen}${s.baseSrc ? ` · ${sourceLabel(s.baseSrc, lang)}` : ''}`}>
-              <span class="lb" id="basis-t">{basisWord(lst, now, lang)}</span>
+              <span class="lb" id="basis-t">{basisWord(lst, now, lang, isKR)}</span>
               <b class="bv num"><span class="c-usd" id="basis-u">{s.base !== null ? usd(s.base) : '—'}</span><span class="c-krw" id="basis-k">{s.base !== null ? krw(s.base * rate, lang) : '—'}</span></b>
-              {absChg !== null && <span class={`bvc num ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd">{sign(absChg)}{usd(Math.abs(absChg))}</span><span class="c-krw">{sign(absChg)}{krw(Math.abs(absChg) * rate, lang)}</span></span>}
-              <span class="lb" id="basis-k2">{s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'est.')}</span><button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button>
+              {absChg !== null && <span class={`bvc num ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd">{sign(absChg)}{isIdx ? pts(Math.abs(absChg)) : usdLike(Math.abs(absChg), s.base ?? 1)}</span><span class="c-krw">{sign(absChg)}{krw(Math.abs(absChg) * rate, lang)}</span></span>}
+              {!(isKR && s.baseKind !== 'official') && <span class="lb" id="basis-k2">· {s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'est.')}</span>}<button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button>
               <div class="bpop" id="bpop" role="dialog" hidden>
                 <p id="bpop-t">{basisNote}</p>
                 <p>{ko ? '공식 종가는 증권사 앱에서 확인하세요.' : 'Check the official close in your brokerage app.'}</p>
@@ -125,7 +137,6 @@ const isKR = s.mkt === 'KR';
         <div class="mt"><span class="lb">{TT.gap.label}<Fragment set:html={tip('gap')} /></span><b id="mx-gap" class={dir(s.gap)}>{pct(s.gap)}</b></div>
         <div class="mt"><span class="lb">{TT.funding.label}<Fragment set:html={tip('funding')} /></span><b><span id="mx-f">{pct1(s.funding)}</span><small>{ko ? '/년' : '/yr'}</small></b></div>
         <div class="mt"><span class="lb">{TT.spread.label}<Fragment set:html={tip('spread')} /></span><b id="mx-sp">{sp2(s.spread)}</b></div>
-        {s.liq === 'low' && <div class="mt mt-w"><span class="lb">{ko ? '거래 적음' : 'Thin trading'}</span><b>⚠︎</b></div>}
       </div>
 
       <details class="card exd" id="exd" open>
