@@ -37,11 +37,12 @@ const bp = s.baseTs ? localParts(tz, s.baseTs) : null;
 const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 const basisWhen = bp ? `${bp.m}/${bp.d} ${hhmm(bp.h, bp.mi)} ${lst === 'US' ? 'ET' : 'KST'}` : '';
 // 기준 문구: 공식 종가면 출처, 아니면 "선물 기준 추정, 공식 종가와 ±x.xx% 이내"(실험 실측 최대 오차)
+const krNote = s.mkt === 'KR' && !isIdx ? (ko ? ' (달러 기준 오차. 원화 환산 시 환율 차이가 더해질 수 있어요)' : ' (USD-based; KRW conversion may add an FX difference)') : '';
 const basisNote = s.baseKind === 'official'
   ? (ko ? `공식 정규장 종가 · 출처 ${sourceLabel(s.baseSrc, lang)}` : `official close · source ${sourceLabel(s.baseSrc, lang)}`)
   : s.baseErr !== null
-    ? (ko ? `선물 기준 추정, 공식 종가와 ±${s.baseErr.toFixed(2)}% 이내` : `futures-based estimate, within ±${s.baseErr.toFixed(2)}% of the official close`)
-    : (ko ? '선물 기준 추정(오차 미측정)' : 'futures-based estimate (error not measured)');
+    ? (ko ? `선물 기준 추정으로 공식 종가와 ±${s.baseErr.toFixed(2)}% 이내${krNote}` : `Futures-based estimate, within ±${s.baseErr.toFixed(2)}% of the official close${krNote}`)
+    : (ko ? '선물 기준 추정(오차 미측정)' : 'Futures-based estimate (error not measured)');
 const absChg = s.rep !== null && s.base !== null ? s.rep - s.base : null;
 const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
 const pct1 = (r: number | null) => (r === null ? '—' : pct(r, 1));
@@ -88,15 +89,19 @@ const headName = head ? (head.ex === 'bn' ? (ko ? '바이낸스' : 'Binance') : 
             {!isIdx && <p class:list={['pb-sub num', { pending }]} id="pxs" data-lp={`${s.t}|sub`}><span class="c-usd">≈ {krw(s.rep * rate, lang)}</span><span class="c-krw">≈ {usd(s.rep)}</span></p>}
           </Fragment>
         )}
-        <p class="pb-st" id="upd"><span class="dot"></span><span id="updt">{ko ? '갱신 중' : 'updating'}</span> · <span id="sess">{sessionLabel(sessionKind(lst, now), lang)}</span> · <span id="hlab">{headName}</span><span class="pb-thin" id="thin" data-on={s.thin ? '1' : '0'}> · {ko ? '호가 얇음' : 'thin book'}</span></p>
+        {/* 상태 줄: 점 + 한 덩어리 텍스트(문구가 바뀌어도 텍스트 노드가 통째로 교체되어 다른 요소가 밀리지 않는다) */}
+        <p class="pb-st" id="upd"><span class="dot"></span><span id="stx">{ko ? '갱신 중' : 'updating'} · {sessionLabel(sessionKind(lst, now), lang)} · {headName}</span><span class="pb-thin" id="thin" data-on={s.thin ? '1' : '0'}> · {ko ? '호가 얇음' : 'thin book'}</span></p>
         <hr class="pb-hr" />
         <div class="pb-b" id="basis" title={`${basisWhen}${s.baseSrc ? ` · ${sourceLabel(s.baseSrc, lang)}` : ''}`}>
-          <span id="basis-t">{basisWord(lst, now, lang)}</span> <span class="c-usd" id="basis-u">{s.base !== null ? usd(s.base) : '—'}</span><span class="c-krw" id="basis-k">{s.base !== null ? krw(s.base * rate, lang) : '—'}</span>
-          {absChg !== null && <Fragment> · <span class="num" id="chga" data-lp={`${s.t}|chga`}><span class="c-usd">{sign(absChg)}{usd(Math.abs(absChg))}</span><span class="c-krw">{sign(absChg)}{krw(Math.abs(absChg) * rate, lang)}</span></span></Fragment>}
-          · <span id="basis-k2">{s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'estimate')}</span>
-          <button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button>
+          <p class="pb-bl"><span id="basis-t">{basisWord(lst, now, lang)}</span> · <span id="basis-k2">{s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'estimate')}</span><button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button></p>
+          <p class="pb-bv num">
+            <span class="bvm" id="basis-m"><span class="c-usd" id="basis-u">{s.base !== null ? usd(s.base) : '—'}</span><span class="c-krw" id="basis-k">{s.base !== null ? krw(s.base * rate, lang) : '—'}</span></span>
+            {absChg !== null && <span class={`bvc ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd">{sign(absChg)}{usd(Math.abs(absChg))}</span><span class="c-krw">{sign(absChg)}{krw(Math.abs(absChg) * rate, lang)}</span></span>}
+            {s.mkt === 'KR' && !isIdx && s.base !== null && <span class="bvs" id="basis-s2"><span class="c-usd">{krw(s.base * rate, lang)}</span><span class="c-krw">{usd(s.base)}</span></span>}
+          </p>
           <div class="bpop" id="bpop" role="dialog" hidden>
             <p id="bpop-t">{basisNote}</p>
+            <p>{ko ? '공식 종가는 증권사 앱에서 확인하세요.' : 'Check the official close in your brokerage app.'}</p>
             {!isIdx && <p id="fx">{fxLabel}</p>}
             <a href={`/${lang}/methodology#base`}>{ko ? '기준가 방법론 →' : 'Methodology →'}</a>
           </div>

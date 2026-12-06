@@ -55,6 +55,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
       const p = cur(); if (p === null || !base) return;
       const d = p - base; const x = texts(Math.abs(d), kind, rate, lang);
       el.setInnerContent(`<span class="c-usd">${sign(d)}${x.u}</span><span class="c-krw">${sign(d)}${x.k}</span>`, { html: true });
+      el.setAttribute('class', `bvc ${dir(p / base - 1)}`);
     } })
     // 목록 행: <li data-lp="T|row" data-base data-kind> 안의 .px·.chg
     .on('li.row', { element(el) {

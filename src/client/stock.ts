@@ -142,7 +142,9 @@ function render() {
     ce.textContent = pctArrow(c);
     ce.className = `pchg ${dir(c)}`;
     const d = rep - base;
-    setPair(el('chga'), sign(d) + usd(Math.abs(d)), sign(d) + krw(Math.abs(d) * rate, lang));
+    const ca = el('chga');
+    setPair(ca, sign(d) + usd(Math.abs(d)), sign(d) + krw(Math.abs(d) * rate, lang));
+    if (ca) ca.className = `bvc ${dir(c)}`;
   }
   // 지표 줄: 헤드라인 거래소 값 + 끝에 출처
   const g = el('mx-gap');
@@ -157,8 +159,8 @@ function render() {
   const hn = v.ex === 'bn' ? (ko ? '바이낸스' : 'Binance') : `Hyperliquid ${v.dex}`;
   const ms = el('mx-s');
   if (ms) ms.textContent = provisional ? `${hn}${ko ? '(임시)' : ' (temp)'}` : hn;
-  const hl = el('hlab');
-  if (hl) hl.textContent = provisional ? `${hn}${ko ? '(임시)' : ' (temp)'}` : hn;
+  venueText = provisional ? `${hn}${ko ? '(임시)' : ' (temp)'}` : hn;
+  writeStatus();
   const divb = el('divb');
   if (divb) divb.hidden = !divergentFromHead([...venues.values()].filter((x) => x.sym !== v.sym && !(binanceDown && x.ex === 'bn')), rep);
   // 거래소 표·카드
@@ -177,21 +179,30 @@ function render() {
   loadSpark(v);
 }
 
-/** 상태: 틱 5초 이내 "● 실시간", 5초 초과 "12초 전", 60초 초과 회색 점 + "n분 전" (1초 타이머) */
+// ── 상태 줄: "● 실시간 · 주말·휴장 참고가 · 바이낸스"를 한 텍스트 노드로 쓴다(앞 문구 폭이 바뀌어도 뒤 문구가 '이동'하지 않음 → CLS 0)
+let stateText = ko ? '갱신 중' : 'updating';
+let sessText = sessionLabel(sessionKind(q.lst, Date.now()), lang);
+let venueText = '';
+function writeStatus() {
+  const x = el('stx');
+  const t = `${stateText} · ${sessText}${venueText ? ` · ${venueText}` : ''}`;
+  if (x && x.textContent !== t) x.textContent = t;
+}
+/** 틱 5초 이내 "실시간", 5초 초과 "12초 전", 60초 초과 회색 점 + "n분 전" (1초 타이머) */
 function tickClock() {
-  const txt = el('updt');
-  if (!txt) return;
-  if (!lastTick) { txt.textContent = ko ? '갱신 중' : 'updating'; return; }
-  const s = Math.floor((Date.now() - lastTick) / 1000);
-  pb.classList.toggle('stale', s * 1000 > STALE_MS);
-  txt.textContent = s <= 5 ? (ko ? '실시간' : 'live')
-    : s <= 60 ? (ko ? `${s}초 전` : `${s}s ago`)
-    : s < 3600 ? (ko ? `${Math.floor(s / 60)}분 전` : `${Math.floor(s / 60)}m ago`)
-    : (ko ? `${Math.floor(s / 3600)}시간 전` : `${Math.floor(s / 3600)}h ago`);
+  if (lastTick) {
+    const s = Math.floor((Date.now() - lastTick) / 1000);
+    pb.classList.toggle('stale', s * 1000 > STALE_MS);
+    stateText = s <= 5 ? (ko ? '실시간' : 'live')
+      : s <= 60 ? (ko ? `${s}초 전` : `${s}s ago`)
+      : s < 3600 ? (ko ? `${Math.floor(s / 60)}분 전` : `${Math.floor(s / 60)}m ago`)
+      : (ko ? `${Math.floor(s / 3600)}시간 전` : `${Math.floor(s / 3600)}h ago`);
+  }
+  writeStatus();
 }
 function tickSession() {
-  const s = el('sess');
-  if (s) s.textContent = sessionLabel(sessionKind(q.lst, Date.now()), lang);
+  sessText = sessionLabel(sessionKind(q.lst, Date.now()), lang);
+  writeStatus();
   const bt = el('basis-t');
   if (bt) bt.textContent = basisWord(q.lst, Date.now(), lang);
 }
@@ -247,11 +258,13 @@ document.addEventListener('click', (e) => { if (bpop && !bpop.hidden && !bpop.co
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setPop(false); });
 
 // ── 기준가: D1 공식/추정 → 없으면(Binance 방식) 브라우저가 직접 추정
+const krNote = q.mkt === 'KR' && !isIdx ? (ko ? ' (달러 기준 오차. 원화 환산 시 환율 차이가 더해질 수 있어요)' : ' (USD-based; KRW conversion may add an FX difference)') : '';
 function showBase(px: number, kind: 'official' | 'provisional', src: string | null) {
   base = px;
   const u = el('basis-u'), k = el('basis-k');
   if (u) u.textContent = usd(px);
   if (k) k.textContent = krw(px * rate, lang);
+  setPair(el('basis-s2'), krw(px * rate, lang), usd(px)); // 한국 종목 보조 통화(회색)
   const k2 = el('basis-k2');
   if (k2) k2.textContent = kind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'estimate');
   const s = el('bpop-t');
@@ -260,7 +273,7 @@ function showBase(px: number, kind: 'official' | 'provisional', src: string | nu
     s.textContent = kind === 'official'
       ? (ko ? `공식 정규장 종가 · 출처 ${sourceLabel(src, lang)}` : `official close · source ${sourceLabel(src, lang)}`)
       : err !== null
-        ? (ko ? `선물 기준 추정, 공식 종가와 ±${err.toFixed(2)}% 이내` : `futures-based estimate, within ±${err.toFixed(2)}% of the official close`)
+        ? (ko ? `선물 기준 추정으로 공식 종가와 ±${err.toFixed(2)}% 이내${krNote}` : `Futures-based estimate, within ±${err.toFixed(2)}% of the official close${krNote}`)
         : (ko ? '선물 기준 추정(오차 미측정)' : 'futures-based estimate (error not measured)');
   }
   spark.redraw();

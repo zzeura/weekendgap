@@ -48,12 +48,13 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       </ul>
 
       <h2 id="base">기준가</h2>
+      <p><b>공식 종가 데이터는 거래소 정보이용계약이 필요해, 현재는 선물 기준 추정치를 씁니다.</b> 정확한 공식 종가는 이용하시는 증권사 앱에서 확인하세요.</p>
       <p>기준가는 <b>직전 정규장 종가</b>입니다(미국 16:00 ET, 한국 15:30 KST). 무료로 게시할 수 있는 공식 종가 데이터가 없어, 공식 종가를 받기 전까지는 <b>선물 가격으로 추정</b>하고 "선물 기준 추정, 공식 종가와 ±x.xx% 이내"로 표시합니다. 이 오차 범위는 아래 실험의 실측 최대값입니다. 공식 종가 공급자를 연결하면 그 값이 우선하고 "출처 ○○"로 표시합니다.</p>
       <p>추정 방식은 실험으로 고른 "소스 + 시각"입니다. 미국은 16:00, 한국은 15:35의 1분봉 값이며, Hyperliquid xyz가 있으면 그 값을, 없으면 Binance 인덱스를 씁니다(Binance는 서버에서 막혀 방문자 브라우저가 계산합니다).</p>
       <ul>
         <li>미국 일반 종목: HL xyz 최대 ±{BASE_ERR_MAX.US.hl.reg}%, Binance 인덱스 최대 ±{BASE_ERR_MAX.US.bn.reg}%</li>
         <li>미국 레버리지·인버스 ETF: HL xyz 최대 ±{BASE_ERR_MAX.US.hl.lev}%, Binance 인덱스 최대 ±{BASE_ERR_MAX.US.bn.lev}% (레버리지 ETF는 기초자산 변동이 배수로 커져 오차도 큽니다)</li>
-        <li>한국(원화 기준, ECB 환율): HL xyz 최대 ±{BASE_ERR_MAX.KR.hl.reg}%, Binance 인덱스 최대 ±{BASE_ERR_MAX.KR.bn.reg}%. 한국의 오차는 대부분 환율 차이입니다(환율 효과를 빼면 HL xyz 최대 0.14%).</li>
+        <li>한국: 등락률을 달러 선물 가격끼리 계산해 환율 효과를 뺍니다(원화 가격 = 원화 기준가 × (1 + 등락률)). 환율 효과를 뺀 실측 최대 오차는 HL xyz ±{BASE_ERR_MAX.KR.hl.reg}%, Binance 인덱스 ±{BASE_ERR_MAX.KR.bn.reg}%입니다. 원화로 환산한 기준가 숫자에는 ECB 환율과 선물 내부 환율의 차이(실험에서 최대 약 1%)가 더해질 수 있습니다.</li>
       </ul>
 
       <h3>실험: 정규장 종가 근사 오차 (2026-12-01~04)</h3>
@@ -67,6 +68,22 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
         {E.kr.flatMap((r: any) => [['bn', 'Binance 인덱스'], ['hl', 'HL xyz']].map(([k, n]) => <tr><td>15:{String(30 + r.min).padStart(2, '0')}</td><td>{n}</td><td>{f3(r[k].ecb.mean)} / {f3(r[k].ecb.max)}</td><td>{f3(r[k].fxfree.mean)} / {f3(r[k].fxfree.max)}</td></tr>))}
       </tbody></table></div>
       <p>결론: 16:00 이후 시간이 지나도 선물·인덱스 값은 공식 종가(클로징 옥션)로 수렴하지 않았고, 정규장 종료 시각의 값이 가장 가까웠습니다. 서머타임·양국 휴장일·조기 폐장·지연 개장(2026~2027년, 직접 작성)을 반영해 시각을 계산합니다.</p>
+
+      <h3 id="sources-review">공식 종가 소스 검토(2026-12 약관 조사)</h3>
+      <p>아래 소스는 모두 받은 시세를 광고가 있는 공개 웹사이트에 그대로 표시하기 어려웠습니다.</p>
+      <div class="ex-w card" style="display:block"><table class="ex"><thead><tr><th>소스</th><th>표시할 수 없는 이유</th></tr></thead><tbody>
+        <tr><td>한국투자증권 KIS Open API</td><td>시세는 "거래고객 대상 오픈API 서비스에 한하여" 이용, 제휴사 화면 표시는 거래소(코스콤) 정보이용계약 필요</td></tr>
+        <tr><td>토스증권 Open API</td><td>약관 제5조③: 본인 매매 목적에 한하며 제3자 제공·배포·상업적 활용 금지</td></tr>
+        <tr><td>키움증권 REST API</td><td>해외주식 시세 약관 제3조②: 사전 동의 없는 영업행위·전재·복제·배포 금지</td></tr>
+        <tr><td>KRX Open API</td><td>약관 제6조② 비상업적 목적만, 제11조② 제3자 제공 금지(재배포는 코스콤 정보이용계약)</td></tr>
+        <tr><td>공공데이터포털 금융위 시세</td><td>공공누리 4유형(상업적 이용 금지), 금요일 데이터가 월요일 오후에 제공</td></tr>
+        <tr><td>Pyth Network</td><td>2026-08부터 API 키 필수, 주식 + 표시 권한은 Pro 플랜(월 $2,500~)</td></tr>
+        <tr><td>Tiingo</td><td>무료·개인 플랜은 "Internal Use Only", 재배포는 별도 상업 라이선스</td></tr>
+        <tr><td>Massive(구 Polygon)·Twelve Data·EODHD</td><td>무료·개인 플랜은 개인·내부용, 표시는 Business 플랜</td></tr>
+        <tr><td>Financial Modeling Prep</td><td>무료 플랜도 표시하려면 Data Display and Licensing Agreement 필요</td></tr>
+        <tr><td>Alpha Vantage</td><td>개인·비상업 라이선스, 무료 하루 25회</td></tr>
+        <tr><td>Nasdaq·Yahoo 공개 페이지</td><td>비공식 API로 약관상 자동 수집·재게시 불가(실험 비교용으로만 조회, 저장·표시하지 않음)</td></tr>
+      </tbody></table></div>
 
       <h2 id="metrics">지표: 갭 신호·펀딩·스프레드</h2>
       <ul>
