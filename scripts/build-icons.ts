@@ -23,6 +23,14 @@ const universe = JSON.parse(fs.readFileSync(new URL('../data/universe.json', imp
 const domains = JSON.parse(fs.readFileSync(new URL('../data/icon-domains.json', import.meta.url), 'utf8')) as Record<string, string>;
 fs.mkdirSync(DIR, { recursive: true });
 
+/** 흰 배경에 합성했을 때 유색(어두운) 픽셀 비율 */
+async function ink(img: Buffer): Promise<number> {
+  const { data, info } = await sharp(img).resize(64, 64, { fit: 'contain', background: '#fff' }).flatten({ background: '#fff' }).raw().toBuffer({ resolveWithObject: true });
+  let n = 0;
+  for (let i = 0; i < data.length; i += info.channels) if (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2] < 215) n++;
+  return n / (info.width * info.height);
+}
+
 let ok = 0, miss = 0, skip = 0;
 const missing: string[] = [];
 for (const { t } of universe.stocks) {
@@ -32,10 +40,22 @@ for (const { t } of universe.stocks) {
   // fallback=404: 로고가 없으면 모노그램 대신 404 → 우리 CSS 대체 아이콘을 쓴다
   const url = `https://img.logo.dev/${path}?token=${token}&size=128&format=webp&fallback=404`;
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    let r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    // 429(IP당 분당 100회 한도): 기다렸다가 재시도. 로고 없음은 404만으로 판단한다
+    for (let i = 0; r.status === 429 && i < 5; i++) {
+      await sleep(Number(r.headers.get('retry-after')) * 1000 || 15_000);
+      r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    }
     if (r.status === 404) { miss++; missing.push(t); continue; }
     if (!r.ok) throw new Error(`${r.status}`);
-    const src = Buffer.from(await r.arrayBuffer());
+    let src = Buffer.from(await r.arrayBuffer());
+    // 흰색 원형 배경에서 거의 안 보이는 로고(흰색 로고 등): theme=light로 한 번 더, 그래도 안 되면 대체 아이콘
+    if (await ink(src) < 0.01) {
+      const r2 = await fetch(`${url}&theme=light`, { signal: AbortSignal.timeout(20_000) });
+      const alt = r2.ok ? Buffer.from(await r2.arrayBuffer()) : null;
+      if (!alt || (await ink(alt)) < 0.01) { console.warn(`· ${t}: 흰 배경에서 안 보이는 로고 → 대체 아이콘`); miss++; missing.push(t); continue; }
+      src = alt;
+    }
     let q = 82, buf: Buffer;
     do {
       buf = await sharp(src).resize(64, 64, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } }).webp({ quality: q }).toBuffer();
@@ -47,6 +67,6 @@ for (const { t } of universe.stocks) {
     console.warn(`· ${t}: ${(e as Error).message}`);
     miss++; missing.push(t);
   }
-  await sleep(150); // 분당 500회 한도 아래로
+  await sleep(700); // IP당 분당 100회 한도 아래로
 }
 console.log(`icons: 새로 받음 ${ok} · 기존 ${skip} · 없음 ${miss}${missing.length ? ` (${missing.join(' ')})` : ''}`);
