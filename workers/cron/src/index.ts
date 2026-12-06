@@ -1,5 +1,7 @@
-// WeekendGap cron Worker (5분마다)
-//  1) 종가 스냅샷: 정규장 폐장 1~11분 뒤 각 종목 oraclePx → D1 closes
+// WeekendGap cron Worker (1분마다)
+//  0) 최신가: HL이 헤드라인인 종목의 마크가 → D1 live(한 행). Pages Function이 HTML 가격을 교체한다
+//  1) 기준가 추정: 실험(data/base-experiment.json)으로 채택한 HL 1분봉(미국 16:00, 한국 15:35) → D1 closes(provisional).
+//     Binance 인덱스 방식 종목은 서버가 Binance에 막혀(403/451) 기록하지 않고 방문자 브라우저가 계산한다
 //  2) 적중률: 휴장 후 첫 거래일 개장 5분 전 대표가(est), 개장 5분 후 oraclePx(open) → D1 predictions
 //  3) 환율: 10분마다 → KV 'fx'
 //  1b) 공식 종가: 폐장 30분 뒤(미국 16:30 ET)부터 다음 개장 전까지 매 실행마다 EOD 공급자에서 아직 못 받은 종목을 받아
@@ -9,7 +11,7 @@
 // 거래 시간은 사이트와 같은 src/lib/market.ts로 판단한다(서머타임·휴장일·지연 개장 포함).
 import { isFirstDayAfterBreak, lastClose, localParts, marketTz, nextSession, sessionOn, type Market, type Session } from '../../../src/lib/market';
 import { officialClose, type EodProvider } from '../../../src/lib/eod';
-import { weightedMedian } from '../../../src/lib/price';
+import { fetchBaseApprox, baseAt, type BaseMethod } from '../../../src/lib/base';
 import bundledUniverse from '../../../data/universe.json';
 
 interface Env {
@@ -22,7 +24,7 @@ interface Env {
   DEV_RUN?: string; // 로컬 점검용: wrangler dev --var DEV_RUN:1 일 때만 /__run 허용
 }
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string }
-interface Stock { t: string; mkt: Market; kind?: string; venues: Venue[] }
+interface Stock { t: string; mkt: Market; kind?: string; head?: string; bm?: BaseMethod; venues: Venue[] }
 
 const MIN = 60_000;
 const HL = 'https://api.hyperliquid.xyz/info';
@@ -96,15 +98,19 @@ const todaySession = (mkt: Market, now: number): Session | null => {
   return sessionOn(mkt, l.y, l.m, l.d);
 };
 
+/** 기준가 추정(HL 1분봉 방식 종목만). 이미 공식 종가가 있으면 건드리지 않는다(INSERT OR IGNORE) */
 async function recordCloses(env: Env, mkt: Market, s: Session, list: Stock[]) {
-  const ctx = await contexts(list);
-  // 임시 값. 이미 공식 종가가 있으면 건드리지 않는다(INSERT OR IGNORE)
   const stmt = env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?)");
+  const done = new Set((await env.DB.prepare('SELECT t FROM closes WHERE date = ? AND mkt = ?').bind(s.date, mkt).all<{ t: string }>()).results.map((r) => r.t));
   const now = Date.now();
-  const batch = list.flatMap((x) => {
-    const o = oracleOf(x, ctx);
-    return o ? [stmt.bind(x.t, mkt, s.date, s.close, o.px, o.src, now)] : [];
-  });
+  const batch: D1PreparedStatement[] = [];
+  // 하위 요청 한도(무료 50) 안에서: 실행당 최대 40종목, 남은 종목은 다음 실행에서
+  for (const x of list.filter((x) => x.bm !== 'bn' && !done.has(x.t)).slice(0, 40)) {
+    try {
+      const r = await fetchBaseApprox(mkt, x.bm ?? 'hl', x.venues, s.close, (body) => hl(body));
+      if (r) batch.push(stmt.bind(x.t, mkt, s.date, s.close, r.px, r.src, now));
+    } catch (e) { console.error(`base ${x.t}: ${(e as Error).message}`); }
+  }
   if (batch.length) await env.DB.batch(batch);
   return batch.length;
 }
@@ -144,18 +150,23 @@ async function recordOfficialCloses(env: Env, mkt: Market, s: Session, list: Sto
   return batch.length;
 }
 
+/** 주말 예상가 = 개장 5분 전 헤드라인 마크가. 헤드라인이 Binance면 서버가 볼 수 없어 HL(xyz 우선) 마크가로 기록하고 est_src에 남긴다 */
 async function recordEstimates(env: Env, mkt: Market, s: Session, list: Stock[]) {
+  const have = await env.DB.prepare('SELECT COUNT(*) n FROM predictions WHERE date = ? AND mkt = ?').bind(s.date, mkt).first<{ n: number }>();
+  if (have && have.n > 0) return;
   const ctx = await contexts(list);
   // 직전 정규장 종가 = 개장 전 가장 최근 closes
   const bases = await env.DB.prepare('SELECT t, px FROM closes c WHERE mkt = ? AND ts = (SELECT MAX(ts) FROM closes WHERE t = c.t AND ts < ?)')
     .bind(mkt, s.open).all<{ t: string; px: number }>();
   const base = new Map(bases.results.map((r) => [r.t, r.px]));
   const now = Date.now();
-  const stmt = env.DB.prepare('INSERT OR IGNORE INTO predictions (t, mkt, date, base, est, est_ts) VALUES (?, ?, ?, ?, ?, ?)');
+  const stmt = env.DB.prepare('INSERT OR IGNORE INTO predictions (t, mkt, date, base, est, est_ts, est_src) VALUES (?, ?, ?, ?, ?, ?, ?)');
   const batch = list.flatMap((x) => {
-    const marks = x.venues.map((v) => ctx(v)).filter((c): c is Ctx => !!c).map((c) => ({ px: c.mark, vol: c.vol }));
-    const rep = weightedMedian(marks);
-    return rep ? [stmt.bind(x.t, mkt, s.date, base.get(x.t) ?? null, rep, now)] : [];
+    const head = x.venues.find((v) => v.sym === x.head && v.ex === 'hl');
+    const alt = x.venues.filter((v) => v.ex === 'hl').sort((a, b) => (a.dex === 'xyz' ? -1 : b.dex === 'xyz' ? 1 : (ctx(b)?.vol ?? 0) - (ctx(a)?.vol ?? 0)))[0];
+    const v = head ?? alt;
+    const c = v && ctx(v);
+    return c && c.mark > 0 ? [stmt.bind(x.t, mkt, s.date, base.get(x.t) ?? null, c.mark, now, `hl:mark:${v!.sym}${head ? '' : ':alt'}`)] : [];
   });
   if (batch.length) await env.DB.batch(batch);
 }
@@ -230,12 +241,27 @@ async function checkListings(env: Env) {
   return fresh;
 }
 
+/** HL 헤드라인 종목 최신가 → D1 live 한 행(JSON). 쓰기 1회/분 */
+async function writeLive(env: Env, all: Stock[]) {
+  const heads = all.map((x) => ({ x, v: x.venues.find((v) => v.sym === x.head && v.ex === 'hl') })).filter((h) => h.v);
+  if (!heads.length) return;
+  const m = await hlCtx([...new Set(heads.map((h) => h.v!.dex!))]);
+  const out: Record<string, [number, number | null]> = {};
+  for (const { x, v } of heads) {
+    const c = m.get(v!.sym);
+    if (c && c.mark > 0) out[x.t] = [c.mark, c.oracle || null];
+  }
+  await env.DB.prepare('INSERT INTO live (id, ts, json) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET ts = excluded.ts, json = excluded.json')
+    .bind(Date.now(), JSON.stringify(out)).run();
+}
+
 async function run(env: Env, now: number) {
   const minute = new Date(now).getUTCMinutes();
   const jobs: Promise<unknown>[] = [];
   let dirty = false;
   const all = await stocks(env);
 
+  jobs.push(writeLive(env, all));
   for (const mkt of ['US', 'KR'] as Market[]) {
     const list = all.filter((x) => x.mkt === mkt);
     // 공식 종가: 마지막 정규장 폐장 30분 뒤 ~ 다음 개장 전(주말 포함)
@@ -243,19 +269,19 @@ async function run(env: Env, now: number) {
     if (now >= lc.close + 30 * MIN && now < nextSession(mkt, lc.close).open) {
       jobs.push(recordOfficialCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
     }
+    // 기준가 추정: 근사 시각(미국 16:00, 한국 15:35)의 1분봉이 확정된 뒤 15분 동안 매 분 시도(남은 종목만)
+    const at = baseAt(mkt, 'hl', lc.close);
+    if (now >= at + 2 * MIN && now < at + 17 * MIN) jobs.push(recordCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
     const s = todaySession(mkt, now);
     if (!s) continue;
-    if (now >= s.close + MIN && now < s.close + 11 * MIN) {
-      jobs.push(recordCloses(env, mkt, s, list).then(() => { dirty = true; }));
-    }
     if (isFirstDayAfterBreak(mkt, s)) {
       const est = s.open - 5 * MIN, open = s.open + 5 * MIN;
-      if (Math.abs(now - est) < 2.5 * MIN) jobs.push(recordEstimates(env, mkt, s, list));
+      if (now >= est && now < est + 3 * MIN) jobs.push(recordEstimates(env, mkt, s, list));
       if (now >= open && now < open + 5 * MIN) jobs.push(recordOpens(env, mkt, s, list));
     }
   }
-  if (minute % 10 < 5) jobs.push(refreshFx(env).then(() => { dirty = true; }));
-  if (minute < 5) jobs.push(checkListings(env));
+  if (minute % 10 === 0) jobs.push(refreshFx(env).then(() => { dirty = true; }));
+  if (minute === 0) jobs.push(checkListings(env));
 
   const res = await Promise.allSettled(jobs);
   res.forEach((r) => r.status === 'rejected' && console.error(r.reason));

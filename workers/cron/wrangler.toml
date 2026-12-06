@@ -4,8 +4,9 @@ main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
 [triggers]
-# 5분마다 깨어나 market.ts로 "지금 할 일"을 판단한다(서머타임·휴장일·지연 개장을 코드에서 처리하기 위해 고정 시각 cron을 쓰지 않는다)
-crons = ["*/5 * * * *"]
+# 1분마다 깨어나 market.ts로 "지금 할 일"을 판단한다(서머타임·휴장일·지연 개장을 코드에서 처리하기 위해 고정 시각 cron을 쓰지 않는다).
+# 매 실행: HL 헤드라인 종목 최신가 → D1 live(첫 화면 HTML 가격 교체용)
+crons = ["* * * * *"]
 
 [vars]
 # 사이트 주소(종목 목록 /venues.json 조회용). 도메인 연결 전에는 *.pages.dev 주소로 바꾼다
