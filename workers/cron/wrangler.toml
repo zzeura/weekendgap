@@ -9,7 +9,7 @@ crons = ["*/5 * * * *"]
 
 [vars]
 # 사이트 주소(종목 목록 /venues.json 조회용). 도메인 연결 전에는 *.pages.dev 주소로 바꾼다
-SITE_ORIGIN = "https://weekendgap.com"
+SITE_ORIGIN = "https://weekendgap.pages.dev" # 도메인 연결 후 https://weekendgap.com
 # 공식 종가 공급자(키는 secret EOD_API_KEY). 비우면 임시 기준가만 기록한다
 EOD_PROVIDER = "tiingo"
 

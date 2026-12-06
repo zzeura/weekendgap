@@ -62,8 +62,16 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 - 키: `LOGO_DEV_TOKEN`(publishable key, `.env`·GitHub Secrets). 로고가 없는 종목은 티커 첫 글자 원형 대체 아이콘(CSS, 이미지 요청 없음).
 - 홈 첫 화면 즉시 로드 이미지는 50KB 이하로 빌드 시 검사합니다(장당 6KB 상한으로 재인코딩).
 
-### Binance와 미국 IP
-Binance fapi는 미국 IP를 막을 수 있습니다(GitHub Actions 러너, Cloudflare 서버 위치에 따라). 그래서:
+### Binance와 서버 IP (2026-12-06 실측)
+| 실행 환경 | 위치 | exchangeInfo / premiumIndex / indexPriceKlines |
+|---|---|---|
+| 로컬 PC | 한국 | 200 / 200 / 200 |
+| GitHub Actions | 미국 버지니아 | 451 (restricted location) |
+| Cloudflare Pages 빌드 | 미국 | 451 |
+| cron Worker fetch | HKG·NRT, 리전 힌트 적용 시 ICN | 403 (CloudFront 차단 페이지) |
+| cron Worker scheduled | MAD(실행 위치 비고정) | 403 |
+
+Cloudflare Workers는 아시아에서 실행해도(리전 힌트로 서울 ICN 실행 확인) 403이라, 위치가 아니라 Workers 외부 요청 IP 자체가 막힙니다. 실행 위치 지정(`[placement]`)은 fetch 핸들러에만 적용되고 cron에는 적용되지 않습니다. 그래서 서버 쪽은 Binance 없이 동작하도록 설계했습니다:
 - `build-universe`는 Binance 실패 시 이전 Binance 목록을 유지하고 종료 코드 3(부분 성공)을 냅니다.
 - `build-snapshot`은 Binance 실패 시 이전 스냅샷 값을 유지합니다.
 - 기준가는 ① Worker D1 기록 → ② 빌드 시 1분 캔들 → ③ 방문자 브라우저가 1분 캔들 직접 조회 순으로 채웁니다.

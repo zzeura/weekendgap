@@ -61,7 +61,7 @@ async function hlCtx(dexes: string[]): Promise<Map<string, Ctx>> {
   return out;
 }
 
-/** Binance: Worker 실행 위치가 미국이면 451로 막힐 수 있다 → 빈 맵 */
+/** Binance: Cloudflare Workers 외부 요청은 실행 위치와 무관하게 403으로 막힌다(2026-12-06 실측) → 빈 맵 */
 async function bnCtx(): Promise<Map<string, Ctx>> {
   const out = new Map<string, Ctx>();
   try {
