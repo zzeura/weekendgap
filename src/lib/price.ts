@@ -89,3 +89,24 @@ export function aggregate(venues: VenueState[], thinSpread: number): Aggregate {
     thin: spread !== null && spread > thinSpread,
   };
 }
+
+// ── 헤드라인 단일 거래소 기준 ──────────────────────────────────────────
+// 대표가 = universe 빌드 시점 24h 거래대금 1위 거래소의 마크가(가공 없음).
+// 그 거래소 가격이 없으면(연결 끊김 등) 다음 순위(거래대금 순)로 임시 전환하고 provisional=true.
+export interface HeadVenue extends VenueState { sym: string; ex: string }
+
+export function headline<T extends HeadVenue>(venues: T[], head: string | undefined): { v: T | null; provisional: boolean } {
+  const live = venues.filter((v) => v.px > 0);
+  const h = live.find((v) => v.sym === head);
+  if (h) return { v: h, provisional: false };
+  const next = [...live].sort((a, b) => (b.vol || 0) - (a.vol || 0))[0] ?? null;
+  return { v: next, provisional: next !== null };
+}
+
+/** 헤드라인 대비 % (다른 거래소 가격 / 헤드라인 − 1) */
+export const vsHead = (px: number, headPx: number): number | null => (px > 0 && headPx > 0 ? px / headPx - 1 : null);
+
+/** 다른 거래소 중 하나라도 헤드라인과 0.7% 넘게 차이 나면 true */
+export function divergentFromHead(venues: VenueState[], headPx: number): boolean {
+  return venues.some((v) => v.px > 0 && headPx > 0 && Math.abs(v.px / headPx - 1) > DIVERGENCE_THRESHOLD + 1e-12);
+}

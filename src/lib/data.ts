@@ -4,15 +4,16 @@ import snapshotJson from '../../data/snapshot.json';
 import namesKo from '../../data/names.ko.json';
 import aliasesKo from '../../data/aliases.ko.json';
 import retiredJson from '../../data/retired.json';
-import { aggregate, change, liquidity, type Liquidity } from './price';
-import { NEW_LISTING_DAYS, RETIRED_NOINDEX_DAYS, THIN_SPREAD } from '../config';
+import { change, liquidity, headline, divergentFromHead, type Liquidity } from './price';
+import type { BaseMethod } from './base';
+import { NEW_LISTING_DAYS, RETIRED_NOINDEX_DAYS, THIN_SPREAD, BASE_ERR_MAX } from '../config';
 import type { Market } from './market';
 
 export type Exchange = 'hl' | 'bn';
 export interface Venue { ex: Exchange; dex?: string; sym: string; fi?: number }
 export interface Stock {
   t: string; en: string; mkt: Market; lst?: Market; kind: 'stock' | 'etf' | 'index';
-  theme: string; added: string; code?: string; venues: Venue[];
+  theme: string; added: string; code?: string; head?: string; bm?: BaseMethod; venues: Venue[];
 }
 export interface VenueSnap { px: number; ox: number | null; f: number | null; sp: number | null; vol: number }
 interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseKind?: 'official' | 'provisional' | null; baseSrc: string | null }
@@ -23,7 +24,11 @@ export interface VenueQuote extends Venue, VenueSnap {}
 export interface StockVM extends Stock {
   ko: string; aliases: string[];
   quotes: VenueQuote[];
+  /** 헤드라인 거래소(24h 거래대금 1위)와 그 마크가 */
+  headSym: string | null; headVenue: VenueQuote | null;
   rep: number | null; chg: number | null; vol: number;
+  /** 기준가 근사 방식과 표시용 실측 최대 오차(%). hlx는 미측정(null) */
+  bm: BaseMethod; baseErr: number | null;
   gap: number | null; funding: number | null; spread: number | null; thin: boolean;
   base: number | null; baseTs: number | null; baseSrc: string | null;
   /** 'official' = 공식 정규장 종가, 'provisional' = 임시 기준가(선물 기준) */
@@ -48,21 +53,29 @@ function vm(s: Stock): StockVM {
   const quotes: VenueQuote[] = s.venues.map((v) => ({
     ...v, ...(q?.v[v.sym] ?? { px: NaN, ox: null, f: null, sp: null, vol: 0 }),
   }));
-  const a = aggregate(quotes, THIN_SPREAD);
+  const h = headline(quotes, s.head).v;
+  const rep = h?.px ?? null;
+  const vol = quotes.reduce((a, b) => a + (b.vol > 0 ? b.vol : 0), 0);
   const ret = retired[s.t] ?? null;
   const base = q?.base ?? null;
+  const bm: BaseMethod = s.bm ?? 'hl';
+  const lst = s.lst ?? s.mkt;
   return {
     ...s,
     ko: names[s.t] ?? s.en,
     aliases: aliases[s.t] ?? [],
     quotes,
-    rep: a.rep,
-    chg: a.rep !== null && base !== null ? change(a.rep, base) : null,
-    vol: a.vol, gap: a.gap, funding: a.funding, spread: a.spread, thin: a.thin,
+    headSym: h?.sym ?? null, headVenue: h ?? null,
+    rep,
+    chg: rep !== null && base !== null ? change(rep, base) : null,
+    vol,
+    gap: h && h.ox ? h.px / h.ox - 1 : null, funding: h?.f ?? null, spread: h?.sp ?? null,
+    thin: h?.sp != null && h.sp > THIN_SPREAD,
+    bm, baseErr: bm === 'hlx' ? null : BASE_ERR_MAX[lst][bm],
     base, baseTs: q?.baseTs ?? null, baseSrc: q?.baseSrc ?? null,
     baseKind: q?.base == null ? null : q.baseKind === 'official' ? 'official' : 'provisional',
-    liq: liquidity(a.vol),
-    diverge: a.diverge,
+    liq: liquidity(vol),
+    diverge: rep !== null && divergentFromHead(quotes.filter((x) => x.sym !== h?.sym), rep),
     // 처음 universe를 만든 날(baseline)에 잡힌 종목은 신규가 아니다
     isNew: s.added > (universe.baseline ?? '') && NOW - Date.parse(s.added) < NEW_LISTING_DAYS * DAY,
     retired: ret,
@@ -95,7 +108,7 @@ export function related(s: StockVM, n = 6): StockVM[] {
 /** 클라이언트에 넘길 시세 정보(종목 페이지 하이드레이션용) */
 export function clientQuote(s: StockVM) {
   return {
-    t: s.t, mkt: s.mkt, lst: listing(s), kind: s.kind,
+    t: s.t, mkt: s.mkt, lst: listing(s), kind: s.kind, head: s.head ?? s.headSym, bm: s.bm,
     venues: s.quotes.map(({ ex, dex, sym, fi, px, ox, f, sp, vol }) => ({ ex, dex, sym, fi, px, ox, f, sp, vol })),
     base: s.base, baseTs: s.baseTs, baseKind: s.baseKind, baseSrc: s.baseSrc, ts: snapshot.ts,
     fx: snapshot.fx,

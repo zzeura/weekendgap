@@ -19,7 +19,11 @@ import { binanceStockContracts, getJson, metaAndAssetCtxs, perpDexs, SEC_UA } fr
 type Market = 'US' | 'KR';
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number }
 // mkt = 화면 섹션(한국/미국), lst = 상장 시장(기준가·거래 시간). lst가 없으면 mkt와 같다
-interface Stock { t: string; en: string; mkt: Market; lst?: Market; kind: 'stock' | 'etf' | 'index'; theme: string; added: string; code?: string; venues: Venue[] }
+// head = 헤드라인 거래소 심볼(빌드 시점 24h 거래대금 1위). bm = 기준가 근사 방식(data/base-experiment.json 실험으로 채택)
+//   'hl'  HL xyz 1분봉(미국 16:00, 한국 15:35) — 서버·브라우저 모두 조회 가능
+//   'bn'  Binance 인덱스 1분봉(미국 16:00, 한국 15:30) — Binance가 서버를 막아 브라우저에서만 조회
+//   'hlx' xyz도 Binance도 없는 종목: 다른 HL dex 1분봉(오차 미측정)
+interface Stock { t: string; en: string; mkt: Market; lst?: Market; kind: 'stock' | 'etf' | 'index'; theme: string; added: string; code?: string; head?: string; bm?: 'hl' | 'bn' | 'hlx'; venues: Venue[] }
 
 const DATA = new URL('../data/', import.meta.url);
 const readJson = <T>(f: string, fallback: T): T => {
@@ -146,6 +150,19 @@ async function main() {
     const dropped = g.venues.filter((v) => !keep.includes(v)).map((v) => v.sym);
     if (dropped.length) console.warn(`! ${g.t}: 가격 불일치로 제외 ${dropped.join(', ')}`);
     g.venues = keep;
+  }
+
+  // 3b) 헤드라인 거래소 = 24h 거래대금 1위. Binance를 못 보면 이전 선택 유지(없으면 HL 1위)
+  const vol = new Map<string, number>(hl.map((h) => [h.coin, h.vol]));
+  if (binanceOk) {
+    for (const x of await getJson<{ symbol: string; quoteVolume: string }[]>('https://fapi.binance.com/fapi/v1/ticker/24hr')) vol.set(x.symbol, Number(x.quoteVolume));
+  }
+  for (const g of groups.values()) {
+    const prevHead = prev.stocks.find((s) => s.t === g.t)?.head;
+    const syms = g.venues.map((v) => v.sym);
+    if (!binanceOk && prevHead && syms.includes(prevHead)) g.head = prevHead;
+    else g.head = [...g.venues].sort((a, b) => (vol.get(b.sym) ?? (b.ex === 'bn' && !binanceOk ? Infinity : 0)) - (vol.get(a.sym) ?? (a.ex === 'bn' && !binanceOk ? Infinity : 0)))[0]?.sym;
+    g.bm = g.venues.some((v) => v.dex === 'xyz') ? 'hl' : g.venues.some((v) => v.ex === 'bn') ? 'bn' : 'hlx';
   }
 
   // 4) 이전 universe와 병합: 추가일 유지, 사라진 종목은 retired.json에 날짜 기록(페이지는 유지)

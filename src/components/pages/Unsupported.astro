@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import StockRow from '../StockRow.astro';
-import { byTicker, snapshot } from '../../lib/data';
+import { byTicker, snapshot, listing } from '../../lib/data';
 import type { Lang } from '../../lib/format';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
@@ -10,7 +10,7 @@ const ko = lang === 'ko';
 const alt = { US: ['NDX', 'SPX'], KR: ['KR200', 'EWY'] } as const;
 const rows = (m: 'US' | 'KR') => alt[m].map((t) => byTicker.get(t)).filter((s) => s && !s.retired);
 const hv = Object.fromEntries([...rows('US'), ...rows('KR')].map((s) => [s!.t, [s!.kind, s!.base, s!.baseTs,
-  s!.quotes.map((q) => [q.ex, q.sym, q.dex ?? '', q.fi ?? 0, q.px > 0 ? q.px : 0, Math.round(q.vol), q.sp])]]));
+  s!.quotes.map((q) => [q.ex, q.sym, q.dex ?? '', q.fi ?? 0, q.px > 0 ? q.px : 0, Math.round(q.vol), q.sp]), s!.head ?? s!.headSym, listing(s!), s!.bm]]));
 ---
 <Base lang={lang} title={ko ? '주말 시세가 없는 종목 | WeekendGap' : 'No weekend price | WeekendGap'} path={null} noindex>
   <article class="doc">

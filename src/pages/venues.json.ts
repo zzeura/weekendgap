@@ -2,6 +2,6 @@
 import { liveStocks, listing } from '../lib/data';
 
 export function GET() {
-  const xs = liveStocks.map((s) => ({ t: s.t, mkt: listing(s), kind: s.kind, venues: s.venues.map(({ ex, dex, sym }) => (dex ? { ex, dex, sym } : { ex, sym })) }));
+  const xs = liveStocks.map((s) => ({ t: s.t, mkt: listing(s), kind: s.kind, head: s.head ?? s.headSym, bm: s.bm, venues: s.venues.map(({ ex, dex, sym }) => (dex ? { ex, dex, sym } : { ex, sym })) }));
   return new Response(JSON.stringify(xs), { headers: { 'content-type': 'application/json' } });
 }
