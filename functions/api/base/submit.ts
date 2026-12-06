@@ -1,0 +1,65 @@
+// POST /api/base/submit { symbol, closeTime, price }
+// Binance 방식(bm='bn') 종목의 기준가를 방문자 브라우저가 계산해 보낸다(Binance는 서버에서 막혀 서버가 직접 못 구한다).
+//  - symbol은 사이트 티커, closeTime은 현재 기준 직전 정규장 마감 시각(UTC ms)과 같아야 한다(아니면 409)
+//  - IP당 분당 20건까지(429). IP는 해시로만 저장
+//  - 서로 다른 IP 2건 이상이 0.01% 이내로 일치하면 그 값(일치한 값들의 중앙값)을 closes에 저장(이미 있으면 덮어쓰지 않음)
+//    → /api/base 응답(KV 'base')에도 바로 반영
+import universe from '../../../data/universe.json';
+import { lastClose, type Market } from '../../../src/lib/market';
+
+interface Env { DB: D1Database; KV: KVNamespace }
+interface Stock { t: string; mkt: Market; lst?: Market; bm?: string; venues: { ex: string; sym: string }[] }
+
+const MAX_PER_MIN = 20;
+const AGREE = 1e-4; // 0.01%
+const stocks = new Map((universe as unknown as { stocks: Stock[] }).stocks.map((s) => [s.t, s]));
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+async function ipHash(req: Request) {
+  const ip = req.headers.get('cf-connecting-ip') ?? '';
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`wg-base:${ip}`));
+  return [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  let b: { symbol?: unknown; closeTime?: unknown; price?: unknown };
+  try { b = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
+  const { symbol, closeTime, price } = b ?? {};
+  const s = typeof symbol === 'string' ? stocks.get(symbol) : undefined;
+  if (!s || s.bm !== 'bn') return json({ error: 'unsupported symbol' }, 400);
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return json({ error: 'bad price' }, 400);
+  const now = Date.now();
+  const lc = lastClose(s.lst ?? s.mkt, now);
+  if (closeTime !== lc.close) return json({ error: 'closeTime is not the current close' }, 409);
+
+  // 이미 확정(공식·추정·크라우드)된 값이 있으면 그대로
+  const have = await env.DB.prepare('SELECT px FROM closes WHERE t = ? AND date = ?').bind(s.t, lc.date).first<{ px: number }>();
+  if (have) return json({ status: 'confirmed', px: have.px });
+
+  const ip = await ipHash(request);
+  const recent = await env.DB.prepare('SELECT COUNT(*) n FROM base_submissions WHERE ip = ? AND ts > ?').bind(ip, now - 60_000).first<{ n: number }>();
+  if ((recent?.n ?? 0) >= MAX_PER_MIN) return json({ error: 'rate limited' }, 429);
+
+  await env.DB.prepare('INSERT INTO base_submissions (t, close_ts, ip, px, ts) VALUES (?, ?, ?, ?, ?) ON CONFLICT (t, close_ts, ip) DO UPDATE SET px = excluded.px, ts = excluded.ts')
+    .bind(s.t, lc.close, ip, price, now).run();
+  const { results } = await env.DB.prepare('SELECT ip, px FROM base_submissions WHERE t = ? AND close_ts = ?').bind(s.t, lc.close).all<{ ip: string; px: number }>();
+  const agree = results.filter((r) => r.ip !== ip && Math.abs(r.px / price - 1) <= AGREE).map((r) => r.px);
+  if (!agree.length) return json({ status: 'pending' }, 202);
+
+  const xs = [price, ...agree].sort((a, z) => a - z);
+  const px = xs[Math.floor((xs.length - 1) / 2)];
+  const sym = s.venues.find((v) => v.ex === 'bn')?.sym ?? s.t;
+  const src = `crowd:bn:index:${sym}`;
+  const ins = await env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?)")
+    .bind(s.t, s.mkt, lc.date, lc.close, px, src, now).run();
+  if (ins.meta.changes) {
+    // /api/base 응답(KV)에 바로 합친다. cron의 다음 재구성(D1 기준)과 같은 값이다
+    waitUntil((async () => {
+      const cur = (await env.KV.get<{ fx: unknown; base: Record<string, unknown>; updated: number | null }>('base', 'json')) ?? { fx: await env.KV.get('fx', 'json'), base: {}, updated: null };
+      cur.base[s.t] = { px, ts: lc.close, kind: 'provisional', src };
+      cur.updated = now;
+      await env.KV.put('base', JSON.stringify(cur));
+    })());
+  }
+  return json({ status: 'confirmed', px });
+};

@@ -48,3 +48,14 @@ export function estimateBase(t: string, mkt: Market, bm: BaseMethod, venues: Bas
   }
   return p;
 }
+
+/**
+ * Binance 방식 기준가를 서버에 제출(크라우드). 서로 다른 IP 2건 이상이 0.01% 이내로 일치하면 서버가 확정해 모두에게 준다.
+ * 같은 종목·마감 시각은 이 브라우저에서 1회만 보낸다.
+ */
+export function submitBase(t: string, closeTs: number, px: number) {
+  const k = `wg:bs:${t}`;
+  if (get<number>(k, 0) === closeTs) return;
+  set(k, closeTs);
+  fetch('/api/base/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: t, closeTime: closeTs, price: px }), keepalive: true }).catch(() => {});
+}

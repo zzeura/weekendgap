@@ -13,7 +13,7 @@ import type { BaseMethod } from '../lib/base';
 import { sparkline, type Band } from './spark';
 import { getCandles } from './candles';
 import { startFeed } from './feed';
-import { fetchBase, estimateBase } from './base';
+import { fetchBase, estimateBase, submitBase } from './base';
 import { setDigits } from './flash';
 import { blockedUntil } from '../lib/exrest';
 import { set } from './prefs';
@@ -321,7 +321,10 @@ fetchBase().then(async (b) => {
   if (x && x.ts === closeTs && (x.kind === 'official' || q.baseKind !== 'official')) return showBase(x.px, x.kind === 'official' ? 'official' : 'provisional', x.src ?? null);
   if (base === null) {
     const e = await estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
-    if (e) showBase(e.px, 'provisional', e.src);
+    if (e) {
+      showBase(e.px, 'provisional', e.src);
+      if (q.bm === 'bn' && e.src.startsWith('bn:')) submitBase(q.t, closeTs, e.px); // 다른 방문자와 일치하면 서버가 확정
+    }
   }
 });
 

@@ -9,7 +9,8 @@ import type { Market } from '../lib/market';
 import type { BaseMethod } from '../lib/base';
 import { startFeed, type FeedVenue } from './feed';
 import { liveChg, lang as getLang } from './state';
-import { fetchBase, cachedBase } from './base';
+import { fetchBase, cachedBase, estimateBase, submitBase } from './base';
+import { blockedUntil } from '../lib/exrest';
 
 const lang = getLang();
 
@@ -138,14 +139,59 @@ export function startLiveList(detailTickers: () => string[]) {
       if (x && ts !== null && x.ts === ts) s.base = x.px;
       paint(t);
     }
-    // 기준가가 없는 종목(Binance 방식)은 이 브라우저가 종목 페이지에서 계산해 둔 값만 쓴다(목록에서는 거래소 REST 0회)
+    // 기준가가 없는 종목(Binance 방식): 이 브라우저가 계산해 둔 값(다음 마감 전까지 유효) → 없으면 화면에 보이는 행만 보충
     for (const [t, s] of st) {
       const ts = hv.q[t][2];
       if (s.base !== null || ts === null) continue;
       const c = cachedBase(t, ts);
       if (c) { s.base = c.px; paint(t); }
     }
+    fillVisibleBases();
   });
+
+  // ── 기준가 보충: 화면에 보이는 Binance 방식 행만(IntersectionObserver), indexPriceKlines(weight 1).
+  //    페이지당 분당 최대 10건·요청 간격 300ms 이상, 차단 기록이 있으면 하지 않는다. 구한 값은 서버에 제출(크라우드 확정).
+  //    값을 구하기 전에는 등락률 자리에 회색 "—"(고정 폭, CLS 0)
+  function fillVisibleBases() {
+    const need = new Set([...st].filter(([t, s]) => s.base === null && hv.q[t][6] === 'bn' && hv.q[t][2] !== null).map(([t]) => t));
+    if (!need.size || !('IntersectionObserver' in window)) return;
+    const queue: string[] = [];
+    const sent: number[] = [];
+    let running = false;
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const io = new IntersectionObserver((es) => {
+      for (const e of es) {
+        if (!e.isIntersecting) continue;
+        const t = (e.target as HTMLElement).dataset.t!;
+        io.unobserve(e.target);
+        if (need.has(t) && !queue.includes(t)) queue.push(t);
+      }
+      pump();
+    });
+    document.querySelectorAll<HTMLElement>('.row[data-t], .tr[data-t]').forEach((r) => { if (need.has(r.dataset.t!)) io.observe(r); });
+    async function pump() {
+      if (running) return;
+      running = true;
+      while (queue.length && blockedUntil('bn') <= Date.now()) {
+        const now = Date.now();
+        while (sent.length && now - sent[0] > 60_000) sent.shift();
+        if (sent.length >= 10) { await sleep(60_000 - (now - sent[0]) + 50); continue; }
+        const t = queue.shift()!;
+        const s = st.get(t)!;
+        if (!need.delete(t) || s.base !== null) continue;
+        const r = hv.q[t];
+        sent.push(Date.now());
+        const e = await estimateBase(t, r[5], 'bn', r[3].map(([ex, sym, dex, , , vol]) => ({ ex, sym, dex: dex || undefined, vol })), r[2]!);
+        if (e) {
+          s.base = e.px;
+          paint(t);
+          if (e.src.startsWith('bn:')) submitBase(t, r[2]!, e.px);
+        }
+        await sleep(300);
+      }
+      running = false;
+    }
+  }
 
   return { clock };
 }
