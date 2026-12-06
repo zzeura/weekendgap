@@ -82,6 +82,18 @@ Cloudflare Workers는 아시아에서 실행해도(리전 힌트로 서울 ICN �
 - `build-snapshot`은 Binance 실패 시 이전 스냅샷 값을 유지합니다.
 - 기준가는 ① Worker D1 기록 → ② 빌드 시 1분 캔들 → ③ 방문자 브라우저가 1분 캔들 직접 조회 순으로 채웁니다.
 
+### 거래소 호출 원칙 (2026-12-06 Binance IP 차단 이후)
+- 가격·지수가·펀딩·호가·거래대금은 **WebSocket으로만** 받는다(REST 0회). 거래소 REST는 부가 데이터에만: 종목 페이지 차트 캔들 1회(Binance weight 1, 15분 캐시), 기준가 추정(weight 1)
+- 418/429를 받으면 해제 시각까지 그 거래소 REST를 부르지 않는다(`src/lib/exrest.ts`, localStorage `wg:ban:<거래소>`)
+- **Binance 방식 기준가 크라우드 확정**: 서버는 Binance에 막혀 있으므로 브라우저가 구한 값(indexPriceKlines, 직전 마감 시각)을 `POST /api/base/submit`으로 모은다. 같은 종목·마감 시각에 **서로 다른 IP 2건 이상이 0.01% 이내로 일치**하면 D1 `closes`에 확정(`src=crowd:bn:index:*`, 이미 있으면 덮어쓰지 않음)하고 `/api/base`에 반영. IP당 분당 20건, 현재 마감 시각이 아니면 거부, IP는 해시로만 저장(14일 후 삭제)
+- 홈은 기준가가 빈 Binance 종목 중 **화면에 보이는 행만** 보충한다(페이지당 분당 10건, 간격 300ms, 차단 기록 시 중단)
+
+### 중계 서버 전환 검토
+WebSocket 연결 통계(거래소별 시도·실패·재연결)를 페이지를 떠날 때 `/api/telemetry`로 받아 D1 `telemetry_daily`에 일별 합계만 저장한다. cron이 매시 5분에 오늘 실패율을 보고 **5%를 넘으면 로그에 경고**를 남긴다(`npx wrangler tail weekendgap-cron`). 경고가 이어지면 아래를 검토한다.
+- **Hyperliquid**: IP당 WebSocket 동시 연결 10개·분당 신규 연결 30개 한도가 있다. 같은 공인 IP를 쓰는 사용자(모바일망 CGNAT·회사망)가 많아지면 한도에 걸린다 → **Cloudflare Durable Objects 팬아웃**: DO 하나가 HL에 연결 1개로 필요한 구독을 받고, 방문자는 우리 도메인의 WebSocket(Hibernation API)으로 받는다. HL 입장에서는 데이터센터당 연결 몇 개뿐
+- **Binance**: Cloudflare·미국 IP를 막으므로(403/451) DO로는 안 된다 → **한국·일본 소형 중계 서버**(VPS 1~2대)가 Binance에 연결해 받은 스트림을 방문자에게 팬아웃(WebSocket/SSE). 장애 시 지금처럼 브라우저 직접 연결로 되돌아가게 둔다
+- 전환 전 확인: 실패가 특정 망(통신사)에 몰리는지, 유료 플랜(Workers Paid $5/월, DO 포함) 비용
+
 ## 로컬 개발
 
 ```bash
