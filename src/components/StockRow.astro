@@ -1,7 +1,7 @@
 ---
 import type { StockVM } from '../lib/data';
 import { snapshot } from '../lib/data';
-import { usd, krw, pts, pct, dir } from '../lib/format';
+import { usd, krw, pts, pctArrow, dir } from '../lib/format';
 import { t } from '../lib/i18n';
 import type { Lang } from '../lib/format';
 import Icon from './Icon.astro';
@@ -23,7 +23,7 @@ const rate = snapshot.fx.rate;
         : <span class="px num"><span class="c-usd">{usd(s.rep)}</span><span class="c-krw">{krw(s.rep * rate, lang)}</span></span>
       )}
     </span>
-    <span class={`chg num ${dir(s.chg)}`}>{pct(s.chg)}</span>
+    <span class={`chg num ${dir(s.chg)}`}>{pctArrow(s.chg)}</span>
   </a>
   <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={`${d.watchAdd}: ${s.ko}`}></button>
 </li>

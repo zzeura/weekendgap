@@ -1,7 +1,8 @@
 // 목록형 화면(홈·미지원 종목 페이지) 공용 실시간 갱신. 종목 페이지와 같은 헤드라인 단일 거래소 기준.
 // 페이지의 <script id="hv"> JSON을 읽어 거래소 WS로 같은 data-t 요소들을 갱신한다.
 // - Binance가 헤드라인인 행은 흐리게 시작하고, 로드 즉시 premiumIndex(전 종목 1회 호출)로 채운다(첫 반영은 플래시 없음).
-import { usd, krw, pts, pct, dir } from '../lib/format';
+import { usd, krw, pts, pctArrow, dir } from '../lib/format';
+import { setDigits } from './flash';
 import { change, headline, type HeadVenue } from '../lib/price';
 import { STALE_MS, THIN_SPREAD } from '../config';
 import type { Market } from '../lib/market';
@@ -38,11 +39,6 @@ export function startLiveList(detailTickers: () => string[]) {
   const sp2 = (r: number | null | undefined) => (r == null ? '—' : `${(r * 100).toFixed(r < 0.001 ? 3 : 2)}%`);
   const priceTexts = (s: S, v: number) => (s.kind === 'index' ? [pts(v), pts(v)] : [usd(v), krw(v * rate, lang)]);
 
-  function flash(el: Element) {
-    el.classList.remove('fl');
-    void (el as HTMLElement).offsetWidth;
-    el.classList.add('fl');
-  }
 
   /** 헤드라인: 지정 거래소(연결 대기 중이면 그대로), 끊겼으면 살아 있는 다음 순위 */
   function pick(s: S) {
@@ -60,25 +56,27 @@ export function startLiveList(detailTickers: () => string[]) {
     const isLive = s.live.has(h.sym);
     // 플래시: 실시간 값이고, 이전 값이 있고, 바뀌었고, 첫 반영이 아닐 때만
     const flashOk = isLive && s.rep !== null && h.px !== s.rep && !firstPending.has(t);
+    const prevRep = s.rep;
     s.rep = h.px;
     const c = s.base ? change(h.px, s.base) : null;
     if (c !== null) liveChg.set(t, c);
     const [u, k] = priceTexts(s, h.px);
     // 정렬용 데이터도 최신으로(사용자가 정렬을 바꿀 때 반영)
     const w = WL[t];
-    if (w) { w[2] = u; w[3] = k; w[4] = c; w[5] = pct(c); w[6] = dir(c); w[8] = sp2(h.sp); w[9] = h.sp != null && h.sp > THIN_SPREAD ? 1 : 0; w[13] = isLive ? 0 : w[13]; }
+    if (w) { w[2] = u; w[3] = k; w[4] = c; w[5] = pctArrow(c); w[6] = dir(c); w[8] = sp2(h.sp); w[9] = h.sp != null && h.sp > THIN_SPREAD ? 1 : 0; w[13] = isLive ? 0 : w[13]; }
     document.querySelectorAll(`[data-t="${t}"]`).forEach((row) => {
       if (row.tagName === 'BUTTON') return;
       if (isLive) row.classList.remove('pending');
-      if (row.classList.contains('chg')) { row.textContent = pct(c); row.className = `chg num ${dir(c)}`; return; } // 칩
+      if (row.classList.contains('chg')) { row.textContent = pctArrow(c); row.className = `chg num ${dir(c)}`; return; } // 칩
       const px = row.querySelector('.px');
       if (px) {
         const [cu, ck] = px.querySelectorAll('.c-usd, .c-krw');
-        if (cu) { cu.textContent = u; ck.textContent = k; } else px.textContent = u;
-        if (flashOk) flash(px);
+        // 값이 실제로 바뀐 경우에만 바뀐 자릿수만 플래시
+        const upd = h.px > (prevRep ?? h.px);
+        if (cu) { setDigits(cu, u, flashOk, upd); setDigits(ck, k, flashOk, upd); } else setDigits(px, u, flashOk, upd);
       }
       const ch = row.querySelector('.chg');
-      if (ch) { ch.textContent = pct(c); ch.className = `${ch.className.includes('num') ? 'chg num' : 'chg'} ${dir(c)}`; }
+      if (ch) { ch.textContent = pctArrow(c); ch.className = `${ch.className.includes('num') ? 'chg num' : 'chg'} ${dir(c)}`; }
       const sp = row.querySelector('.spd');
       if (sp && h.sp != null) { sp.textContent = sp2(h.sp); sp.classList.toggle('w', h.sp > THIN_SPREAD); }
     });

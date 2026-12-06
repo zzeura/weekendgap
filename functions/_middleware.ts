@@ -2,7 +2,7 @@
 // 정적 HTML의 가격 텍스트와 페이지 JSON을 바꿔 보낸다(HTMLRewriter). 엣지 캐시 60초.
 // Binance가 헤드라인인 종목은 서버가 Binance에 막혀(403/451) 값을 쓰지 않는다(브라우저가 로드 즉시 채움).
 // D1 조회가 실패하거나 값이 5분보다 오래되면 정적 HTML을 그대로 보낸다.
-import { usd, krw, pts, pct, dir } from '../src/lib/format';
+import { usd, krw, pts, pctArrow, dir } from '../src/lib/format';
 
 interface Env { DB: D1Database }
 type Live = Record<string, [number, number | null]>;
@@ -48,7 +48,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
     .on('.home', { element(el) { rate = Number(el.getAttribute('data-rate')) || 0; } })
     .on('[data-lp$="|px"]', { element(el) { pair(el); } })
     .on('[data-lp$="|sub"]', { element(el) { pair(el, '≈ '); } })
-    .on('[data-lp$="|chg"]', { element(el) { const p = cur(); if (p !== null && base) el.setInnerContent(pct(p / base - 1)); } })
+    .on('[data-lp$="|chg"]', { element(el) { const p = cur(); if (p !== null && base) { el.setInnerContent(pctArrow(p / base - 1)); el.setAttribute('class', `pchg ${dir(p / base - 1)}`); } } })
     .on('[data-lp$="|chgw"]', { element(el) { const p = cur(); if (p !== null && base) el.setAttribute('class', `pb-c ${dir(p / base - 1)}`); } })
     .on('[data-lp$="|chga"]', { element(el) {
       const p = cur(); if (p === null || !base) return;
@@ -62,7 +62,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
       base = Number(el.getAttribute('data-base')) || 0; kind = el.getAttribute('data-kind') ?? 'stock';
     } })
     .on('li.row .px', { element(el) { if (cur() !== null && t) pair(el, '', kind === 'index'); } })
-    .on('li.row .chg', { element(el) { const p = cur(); if (p !== null && base) { el.setInnerContent(pct(p / base - 1)); el.setAttribute('class', `chg num ${dir(p / base - 1)}`); } } })
+    .on('li.row .chg', { element(el) { const p = cur(); if (p !== null && base) { el.setInnerContent(pctArrow(p / base - 1)); el.setAttribute('class', `chg num ${dir(p / base - 1)}`); } } })
     // 종목 페이지 JSON: 헤드라인 거래소 마크·오라클을 최신으로(클라이언트가 첫 렌더에 그대로 쓴다)
     .on('script#qd', { text: jsonPatch((q: any) => {
       const p = live![q.t]; if (!p) return q;

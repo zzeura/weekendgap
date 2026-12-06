@@ -12,6 +12,20 @@ document.getElementById('theme')?.addEventListener('click', () => {
   if (m) m.content = next === 'light' ? '#F5F6F8' : '#0B0D10';
 });
 
+// 통화 설정(푸터): 미국 종목 data-us, 한국 종목 data-kr. <head> 스크립트가 첫 페인트 전에 적용한다
+function syncCur() {
+  document.querySelectorAll<HTMLButtonElement>('button[data-curm]').forEach((b) =>
+    b.setAttribute('aria-pressed', String(root.dataset[b.dataset.curm!] === b.dataset.cur)));
+}
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('button[data-curm]');
+  if (!b) return;
+  root.dataset[b.dataset.curm!] = b.dataset.cur!;
+  set(`wg:${b.dataset.curm}`, b.dataset.cur!);
+  syncCur();
+  document.dispatchEvent(new CustomEvent('wg:cur'));
+});
+
 function syncUd() {
   document.querySelectorAll<HTMLButtonElement>('button[data-ud]').forEach((b) =>
     b.setAttribute('aria-pressed', String(b.dataset.ud === root.dataset.ud)));
@@ -30,6 +44,7 @@ document.addEventListener('click', (e) => {
 });
 
 syncUd();
+syncCur();
 syncStars();
 initSearch();
 

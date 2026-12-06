@@ -28,6 +28,14 @@ export function pct(r: number | null, digits = 2): string {
   return `${v > 0 ? '+' : '−'}${s}%`;
 }
 
+/** 등락률(화살표): ▲4.95% / ▼1.23% / 0.00% */
+export function pctArrow(r: number | null, digits = 2): string {
+  if (r === null || !Number.isFinite(r)) return '—';
+  const s = n(digits, digits).format(Math.abs(r * 100));
+  if (Number(s) === 0) return `${s}%`;
+  return `${r > 0 ? '▲' : '▼'}${s}%`;
+}
+
 export const dir = (r: number | null) => (r === null || r === 0 ? 'flat' : r > 0 ? 'up' : 'down');
 
 /** 거래대금 축약: $1.2M, $850K, 12억 원 */

@@ -99,7 +99,7 @@ main{max-width:1120px;margin:0 auto;padding:12px 12px 32px}
 .row-n small{display:block;color:var(--mu);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row-p{text-align:right;flex:none;min-width:108px}
 .row-p .px{display:block;font-weight:600;font-size:15px}
-.row .chg{display:inline-block;min-width:66px;text-align:right;font-size:13px;font-weight:600}
+.row .chg{display:inline-block;min-width:70px;text-align:right;font-size:13px;font-weight:700}
 .row .star{width:44px;height:60px}
 .wl-empty{padding:16px;color:var(--mu);font-size:14px;text-align:center}
 html[data-wl] .wl-empty,html:not([data-wl]) #wlt,html:not([data-wl]) .wl-c{display:none}
@@ -126,29 +126,34 @@ html[data-kr=usd] .m-KR .c-krw,html[data-kr=krw] .m-KR .c-usd{display:none}
 .pb-h h1{font-size:20px;font-weight:750;letter-spacing:-.01em;flex:1;min-width:0;line-height:1.3}
 .pb-h h1 .tk{font-size:14px;font-weight:600;color:var(--mu);margin-left:4px}
 .pb-h .star{width:44px;height:44px;font-size:24px;margin-right:-8px}
-.pb-p{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
+.pb-p{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;margin-top:4px}
 .pb .px{font-size:40px;font-weight:750;letter-spacing:-.02em;line-height:1.15}
-.pb .sub{color:var(--mu);font-size:14px}
-.pb-c #chg{display:inline-block;min-width:6.5ch}
-.pb-c{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:4px;font-size:16px;font-weight:650}
-.pb-b{color:var(--fa);font-size:12px;font-weight:500;margin-top:3px;line-height:1.45;min-height:2.9em}
-@media (min-width:960px){.pb-b{min-height:0}}
-.pb-b .bi{color:var(--fa);margin-left:2px;padding:0 2px}
+.pchg{font-size:24px;font-weight:750;letter-spacing:-.01em;white-space:nowrap}
+.pb-sub{margin-top:2px;color:var(--mu);font-size:13px}
+.pb .pb-st{display:block;margin-top:6px;color:var(--mu);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pb-thin{color:var(--warn)}.pb-thin[data-on="0"]{display:none}
+.pb-hr{border:0;border-top:1px solid var(--bd);margin:12px 0 8px}
+.pb-b{position:relative;color:var(--fa);font-size:12px;font-weight:500;line-height:20px;white-space:nowrap}
+.pb-b .bi{display:inline-grid;place-items:center;width:44px;height:44px;margin:-12px -10px -12px -8px;color:var(--fa);font-size:14px;vertical-align:middle}
+.pb-b .bi[aria-expanded=true]{color:var(--ac)}
+.bpop{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:15;white-space:normal;background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;color:var(--tx);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.bpop p{margin:0 0 4px}.bpop a{color:var(--ac);font-weight:600}
+.bpop[hidden]{display:none}
 .pb-m{display:flex;align-items:center;flex-wrap:nowrap;gap:6px 10px;margin-top:12px;font-size:12px;color:var(--mu)}
 .tg{display:inline-flex;border:1px solid var(--bd);border-radius:9px;padding:2px;background:var(--bg)}
 .tg button{min-height:32px;min-width:44px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:650;color:var(--mu)}
 .tg button[aria-pressed=true]{background:var(--sf2);color:var(--tx)}
 .tg-wrap{display:inline-flex;align-items:center;min-height:44px}
-.pb-st{display:flex;flex-direction:column;line-height:1.5;min-width:0;flex:1}
-.pb-st>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:6px;height:6px;border-radius:50%;background:#22C55E;display:inline-block;margin-right:4px;vertical-align:1px}
 .stale .dot{background:var(--fa)}
-/* 틱 플래시: 배경 없이 글자색만, 300ms 안에 원래 색으로 */
+/* 자릿수 플래시: 바뀐 숫자의 글자색만 200ms 안에 원래 색으로(배경 없음) */
+@keyframes fdu2{from{color:var(--up)}}@keyframes fdd2{from{color:var(--down)}}
+.fdu{animation:fdu2 .2s ease-out}.fdd{animation:fdd2 .2s ease-out}
 @keyframes fu{from{color:var(--up)}}
 @keyframes fd{from{color:var(--down)}}
 .px.fl-up{animation:fu .3s ease-out}.px.fl-down{animation:fd .3s ease-out}
 /* 서버가 최신가를 못 주는 종목(Binance 헤드라인): 브라우저가 채울 때까지 흐리게 */
-.px.pending,.sub.pending,.pb-c.pending,.row.pending .px,.row.pending .chg,.tr.pending .px,.tr.pending .chg{opacity:.6}
+.px.pending,.pb-sub.pending,.pchg.pending,.row.pending .px,.row.pending .chg,.tr.pending .px,.tr.pending .chg{opacity:.6}
 
 .bd{display:flex;flex-wrap:wrap;gap:6px}
 .bg{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:650;background:var(--sf);border:1px solid var(--bd);color:var(--mu)}
@@ -296,3 +301,5 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .exd summary .exdv[hidden]{display:none}
 .exc-2 [data-f]{display:inline-block;text-align:right}
 .exc-2 [data-f=sp]{min-width:3.6em}.exc-2 [data-f=f]{min-width:3.9em}.exc-2 [data-f=vol]{min-width:3.4em}
+.wlt .chg{font-weight:700}
+#updt{display:inline-block;min-width:3.6em}

@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import StockRow from './StockRow.astro';
 import AdSlot from './AdSlot.astro';
 import { liveStocks, krStocks, usStocks, newStocks, snapshot, listing } from '../lib/data';
-import { usd, krw, pts, pct, dir } from '../lib/format';
+import { usd, krw, pts, pct, pctArrow, dir } from '../lib/format';
 import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
 import { iconColor, iconLetter } from '../lib/icon-color';
@@ -24,7 +24,7 @@ const wld = Object.fromEntries(liveStocks.map((s) => {
     ko ? s.ko : s.en, s.mkt,
     s.rep === null ? '—' : idx ? pts(s.rep) : usd(s.rep),
     s.rep === null ? '—' : idx ? pts(s.rep) : krw(s.rep * rate, lang),
-    s.chg, pct(s.chg), dir(s.chg), Math.round(s.vol), sp2(s.spread), s.thin ? 1 : 0,
+    s.chg, pctArrow(s.chg), dir(s.chg), Math.round(s.vol), sp2(s.spread), s.thin ? 1 : 0,
     hasIcon(s.t) ? 1 : 0, iconColor(s.t), iconLetter(s.t), // 아이콘: [10] 로고 유무, [11] 대체 색, [12] 대체 글자
     s.headVenue?.ex === 'bn' ? 1 : 0, // [13] Binance 헤드라인: 브라우저가 채울 때까지 흐리게
   ]];
@@ -91,7 +91,7 @@ window.__wgRenderWL=R;R()})();
           {newStocks.map((s) => (
             <a class="chip" href={`/${lang}/stock/${s.t}`}>
               <span class="chip-new">{d.newBadge.toUpperCase()}</span>{ko ? s.ko : s.en}
-              <span class={`chg num ${dir(s.chg)}`} data-t={s.t}>{pct(s.chg)}</span>
+              <span class={`chg num ${dir(s.chg)}`} data-t={s.t}>{pctArrow(s.chg)}</span>
             </a>
           ))}
         </div>

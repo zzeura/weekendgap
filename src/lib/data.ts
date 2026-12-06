@@ -6,7 +6,7 @@ import aliasesKo from '../../data/aliases.ko.json';
 import retiredJson from '../../data/retired.json';
 import { change, liquidity, headline, divergentFromHead, type Liquidity } from './price';
 import type { BaseMethod } from './base';
-import { NEW_LISTING_DAYS, RETIRED_NOINDEX_DAYS, THIN_SPREAD, BASE_ERR_MAX } from '../config';
+import { NEW_LISTING_DAYS, RETIRED_NOINDEX_DAYS, THIN_SPREAD, BASE_ERR_MAX, LEVERAGED_RE, LEVERAGED_EXTRA } from '../config';
 import type { Market } from './market';
 
 export type Exchange = 'hl' | 'bn';
@@ -71,7 +71,7 @@ function vm(s: Stock): StockVM {
     vol,
     gap: h && h.ox ? h.px / h.ox - 1 : null, funding: h?.f ?? null, spread: h?.sp ?? null,
     thin: h?.sp != null && h.sp > THIN_SPREAD,
-    bm, baseErr: bm === 'hlx' ? null : BASE_ERR_MAX[lst][bm],
+    bm, baseErr: bm === 'hlx' ? null : BASE_ERR_MAX[lst][bm][LEVERAGED_EXTRA.includes(s.t) || LEVERAGED_RE.test(s.en) ? 'lev' : 'reg'],
     base, baseTs: q?.baseTs ?? null, baseSrc: q?.baseSrc ?? null,
     baseKind: q?.base == null ? null : q.baseKind === 'official' ? 'official' : 'provisional',
     liq: liquidity(vol),
@@ -110,7 +110,7 @@ export function clientQuote(s: StockVM) {
   return {
     t: s.t, mkt: s.mkt, lst: listing(s), kind: s.kind, head: s.head ?? s.headSym, bm: s.bm,
     venues: s.quotes.map(({ ex, dex, sym, fi, px, ox, f, sp, vol }) => ({ ex, dex, sym, fi, px, ox, f, sp, vol })),
-    base: s.base, baseTs: s.baseTs, baseKind: s.baseKind, baseSrc: s.baseSrc, ts: snapshot.ts,
+    base: s.base, baseTs: s.baseTs, baseKind: s.baseKind, baseSrc: s.baseSrc, baseErr: s.baseErr, ts: snapshot.ts,
     fx: snapshot.fx,
   };
 }

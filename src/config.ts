@@ -20,13 +20,17 @@ export const DIVERGENCE_THRESHOLD = 0.007; // 헤드라인 대비 다른 거래�
 
 /**
  * 기준가(정규장 종가) 근사 방식별 실측 최대 오차(%, data/base-experiment.json, 2026-12-01~04).
- * 화면에 "공식 종가와 ±x.xx% 이내"로 표시한다. hlx(다른 HL dex)는 실측하지 않았다.
- * 한국은 원화 표시 기준(ECB 환율 적용) 오차다. 환율 효과를 빼면 HL 최대 0.14%.
+ * 화면에 "공식 종가와 ±x.xx% 이내"로 표시한다. 시장(미국/한국)·소스별로 나누고,
+ * 미국은 레버리지·인버스 ETF(lev)와 그 외(reg)를 나눈다(최대 오차가 레버리지 ETF 한 건에서 나왔기 때문).
+ * 한국은 원화 표시 기준(ECB 환율 적용) 오차다. 환율 효과를 빼면 HL 최대 0.14%. hlx(다른 HL dex)는 미측정.
  */
-export const BASE_ERR_MAX: Record<'US' | 'KR', Record<'hl' | 'bn', number>> = {
-  US: { hl: 0.97, bn: 0.93 },
-  KR: { hl: 1.12, bn: 3.33 },
+export const BASE_ERR_MAX: Record<'US' | 'KR', Record<'hl' | 'bn', { reg: number; lev: number }>> = {
+  US: { hl: { reg: 0.33, lev: 0.97 }, bn: { reg: 0.48, lev: 0.93 } },
+  KR: { hl: { reg: 1.12, lev: 1.12 }, bn: { reg: 3.33, lev: 3.33 } },
 };
+/** 레버리지·인버스 ETF 판별: 영문명 배수·방향 표기 + 이름에 표기가 없는 티커 */
+export const LEVERAGED_RE = /\b[23]X\b|\bBull\b|\bBear\b|Ultra|Inverse|\bShort\b/i;
+export const LEVERAGED_EXTRA = ['SNXX'];
 /** 근사에 쓰는 시각: 정규장 폐장 후 몇 분 시점의 1분봉 종가인지 */
 export const BASE_OFFSET_MIN: Record<'US' | 'KR', Record<'hl' | 'bn' | 'hlx', number>> = {
   US: { hl: 0, bn: 0, hlx: 0 },
