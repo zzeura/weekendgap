@@ -16,7 +16,22 @@ export const ADS_STOCK_SLOT2 = false;
 export const CF_ANALYTICS_TOKEN = '';
 
 /** 시세 판단 기준값 */
-export const DIVERGENCE_THRESHOLD = 0.007; // 거래소 간 괴리 0.7%
+export const DIVERGENCE_THRESHOLD = 0.007; // 헤드라인 대비 다른 거래소 괴리 0.7%
+
+/**
+ * 기준가(정규장 종가) 근사 방식별 실측 최대 오차(%, data/base-experiment.json, 2026-12-01~04).
+ * 화면에 "공식 종가와 ±x.xx% 이내"로 표시한다. hlx(다른 HL dex)는 실측하지 않았다.
+ * 한국은 원화 표시 기준(ECB 환율 적용) 오차다. 환율 효과를 빼면 HL 최대 0.14%.
+ */
+export const BASE_ERR_MAX: Record<'US' | 'KR', Record<'hl' | 'bn', number>> = {
+  US: { hl: 0.97, bn: 0.93 },
+  KR: { hl: 1.12, bn: 3.33 },
+};
+/** 근사에 쓰는 시각: 정규장 폐장 후 몇 분 시점의 1분봉 종가인지 */
+export const BASE_OFFSET_MIN: Record<'US' | 'KR', Record<'hl' | 'bn' | 'hlx', number>> = {
+  US: { hl: 0, bn: 0, hlx: 0 },
+  KR: { hl: 5, bn: 0, hlx: 5 },
+};
 export const LIQ_LOW_USD = 500_000; // 24h 거래대금 합계 50만 달러 미만 → 신뢰도 낮음
 export const LIQ_MID_USD = 5_000_000; // 500만 달러 미만 → 보통
 export const THIN_SPREAD = 0.005; // 매수-매도 스프레드 0.5% 초과 → '호가 얇음'

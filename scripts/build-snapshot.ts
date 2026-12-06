@@ -5,10 +5,11 @@
 import fs from 'node:fs';
 import { getJson, hlInfo, metaAndAssetCtxs, sleep } from './lib/net.ts';
 import { lastClose, type Market } from '../src/lib/market.ts';
+import { fetchBaseApprox, type BaseMethod } from '../src/lib/base.ts';
 import { SITE } from '../src/config.ts';
 
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number }
-interface Stock { t: string; mkt: Market; lst?: Market; venues: Venue[] }
+interface Stock { t: string; mkt: Market; lst?: Market; bm?: BaseMethod; venues: Venue[] }
 
 const DATA = new URL('../data/', import.meta.url);
 const universe = JSON.parse(fs.readFileSync(new URL('universe.json', DATA), 'utf8')) as { stocks: Stock[] };
@@ -69,7 +70,7 @@ async function main() {
   let d1: Record<string, { px: number; ts: number; kind?: string; src?: string }> = {};
   try {
     d1 = (await getJson<{ base: typeof d1 }>(`${process.env.BASE_API_URL || SITE + '/api/base'}`)).base ?? {};
-  } catch { console.warn('· /api/base 없음 → 1분 캔들 종가로 대체'); }
+  } catch { console.warn('· /api/base 없음 → 선물 기준 추정(1분봉)으로 계산'); }
 
   const q: Record<string, unknown> = {};
   // HL candleSnapshot은 weight 20 → 직렬 큐로 1.1초 간격(분당 1200 한도 내)
@@ -101,36 +102,25 @@ async function main() {
         };
       }
     }
-    const close = lastClose(s.lst ?? s.mkt, now).close; // 상장 시장 기준
-    // baseKind: 'official'(공식 종가) | 'provisional'(임시: 선물 오라클·인덱스·1분봉), baseSrc: D1 src 형식 문자열
+    const lst = s.lst ?? s.mkt;
+    const close = lastClose(lst, now).close; // 상장 시장 기준
+    // baseKind: 'official'(공식 종가, EOD 공급자) | 'provisional'(선물 기준 추정: 실험으로 채택한 1분봉), baseSrc: D1 src 형식
+    // 우선순위: D1 공식 > 이번에 계산한 추정(방식 bm) > 같은 종가 시점의 이전 스냅샷 > D1 추정
     let base: number | null = null, baseKind: 'official' | 'provisional' | null = null, baseSrc: string | null = null;
-    if (d1[s.t] && d1[s.t].ts === close) {
-      base = d1[s.t].px; baseKind = d1[s.t].kind === 'official' ? 'official' : 'provisional'; baseSrc = d1[s.t].src ?? null;
-    }
+    const d = d1[s.t]?.ts === close ? d1[s.t] : null;
+    if (d?.kind === 'official') { base = d.px; baseKind = 'official'; baseSrc = d.src ?? null; }
     else {
-      // 2순위: 폐장 직전 1분 캔들 종가. Binance(가벼움) → HL 순
-      const bn = s.venues.find((x) => x.ex === 'bn' && v[x.sym]);
-      const h = s.venues.filter((x) => x.ex === 'hl' && v[x.sym]).sort((a, b) => v[b.sym].vol - v[a.sym].vol)[0];
-      try {
-        if (bn && binanceOk) {
-          const k = await getJson<[number, string, string, string, string][]>(
-            `https://fapi.binance.com/fapi/v1/klines?symbol=${bn.sym}&interval=1m&endTime=${close - 1}&limit=1`);
-          if (k[0] && close - k[0][0] <= 10 * 60_000) { base = Number(k[0][4]); baseSrc = `bn:kline:${bn.sym}`; }
-        }
-        if (base === null && h) {
-          const k = await hlCandle<{ t: number; c: string }[]>({ type: 'candleSnapshot', req: { coin: h.sym, interval: '1m', startTime: close - 10 * 60_000, endTime: close } });
-          const last = k.filter((c) => c.t < close).at(-1);
-          if (last) { base = Number(last.c); baseSrc = `hl:candle:${h.sym}`; }
-        }
-        if (base !== null) baseKind = 'provisional';
-      } catch (e) { console.warn(`· ${s.t} 기준가 조회 실패: ${(e as Error).message}`); }
-    }
-    const prevQ = prevSnap?.q?.[s.t];
-    // 임시 값끼리는 Binance 1분봉이 HL 1분봉보다 우선(2026-12-04 비교: 최대 오차 0.26% vs 1.10%). 빌드 서버가 Binance에 막혀도 이전 값 유지
-    const prevBetter = prevQ?.baseKind !== 'official' && String(prevQ?.baseSrc ?? '').startsWith('bn:') && String(baseSrc ?? '').startsWith('hl:');
-    if (prevQ?.baseTs === close && prevQ.base && (base === null || prevBetter || (prevQ.baseKind === 'official' && baseKind !== 'official'))) {
-      // 같은 종가 시점이면 이전 값 재사용(공식 값은 임시 값보다 우선)
-      base = prevQ.base; baseKind = prevQ.baseKind ?? 'provisional'; baseSrc = prevQ.baseSrc ?? null;
+      const bm = s.bm ?? 'hl';
+      if (bm !== 'bn' || binanceOk) { // Binance 인덱스는 빌드 서버에서 막힌다(로컬 빌드만 가능)
+        try {
+          const vs = s.venues.map((x) => ({ ...x, vol: v[x.sym]?.vol ?? 0 }));
+          const r = await fetchBaseApprox(lst, bm, vs, close, bm === 'bn' ? undefined : (body) => hlCandle(body));
+          if (r) { base = r.px; baseKind = 'provisional'; baseSrc = r.src; }
+        } catch (e) { console.warn(`· ${s.t} 기준가 조회 실패: ${(e as Error).message}`); }
+      }
+      const prevQ = prevSnap?.q?.[s.t];
+      if (base === null && prevQ?.baseTs === close && prevQ.base) { base = prevQ.base; baseKind = prevQ.baseKind ?? 'provisional'; baseSrc = prevQ.baseSrc ?? null; }
+      if (base === null && d) { base = d.px; baseKind = 'provisional'; baseSrc = d.src ?? null; }
     }
     q[s.t] = { v, base, baseTs: close, baseKind, baseSrc };
   });
