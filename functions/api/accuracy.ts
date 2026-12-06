@@ -15,7 +15,14 @@ function summarize(rows: Row[]) {
 
 export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   try {
-    return await handle(ctx);
+    // 엣지 캐시 5분(기록은 주 1회 늘어난다): 방문자가 늘어도 D1 읽기는 데이터센터·URL당 5분에 1회
+    const cache = (caches as unknown as { default: Cache }).default;
+    const key = new Request(ctx.request.url);
+    const hit = await cache.match(key);
+    if (hit) return hit;
+    const res = await handle(ctx);
+    if (res.ok) ctx.waitUntil(cache.put(key, res.clone()));
+    return res;
   } catch (e) {
     // 테이블 미생성 등: 화면은 '기록 수집 중'으로 남도록 빈 결과
     console.error(e);
