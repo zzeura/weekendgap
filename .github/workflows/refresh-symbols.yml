@@ -20,6 +20,7 @@ jobs:
     env:
       DART_API_KEY: ${{ secrets.DART_API_KEY }}
       SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+      LOGO_DEV_TOKEN: ${{ secrets.LOGO_DEV_TOKEN }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +43,10 @@ jobs:
           set +e
           node scripts/build-all-symbols.ts 2>&1 | tee symbols.log
           echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+      # 신규 종목 아이콘만 추가로 받는다(LOGO_DEV_TOKEN 없으면 건너뜀). 실패해도 목록 갱신은 계속
+      - name: build-icons
+        run: node scripts/build-icons.ts || true
 
       # 안전장치: 소스 호출 실패(1)·20% 넘게 감소(2)면 커밋하지 않고 이슈로 알린다
       - name: Report failure
@@ -71,7 +76,7 @@ jobs:
 
       - name: Commit if changed
         run: |
-          git add data/universe.json data/retired.json data/dexes.json data/all-symbols.json
+          git add data/universe.json data/retired.json data/dexes.json data/all-symbols.json public/icons
           if git diff --cached --quiet; then
             echo "변경 없음"
             exit 0

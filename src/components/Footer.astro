@@ -1,6 +1,12 @@
 ---
 import { t } from '../lib/i18n';
 import type { Lang } from '../lib/format';
+import { iconCount } from '../lib/icons';
+import { snapshot } from '../lib/data';
+import { sourceLabel } from '../lib/eod';
+const logos = iconCount() > 0;
+// 공식 종가 공급자(스냅샷에 공식 기준가가 하나라도 있으면 출처로 표기)
+const closeSrc = [...new Set(Object.values(snapshot.q).filter((q: any) => q.baseKind === 'official').map((q: any) => sourceLabel(q.baseSrc)))];
 interface Props { lang: Lang; path: string | null }
 const { lang, path } = Astro.props;
 const d = t(lang);
@@ -9,7 +15,7 @@ const otherHref = `/${other}${path && path !== '/' ? path : ''}`;
 ---
 <footer class="ft">
   <p class="ft-d">{d.disclaimer}</p>
-  <p>{d.sources}: <a href="https://hyperliquid.xyz" rel="noopener nofollow" target="_blank">Hyperliquid</a> (HIP-3), <a href="https://www.binance.com/en/futures" rel="noopener nofollow" target="_blank">Binance USDⓈ-M</a></p>
+  <p>{d.sources}: <a href="https://hyperliquid.xyz" rel="noopener nofollow" target="_blank">Hyperliquid</a> (HIP-3), <a href="https://www.binance.com/en/futures" rel="noopener nofollow" target="_blank">Binance USDⓈ-M</a>{closeSrc.length > 0 && <Fragment> · {lang === 'ko' ? '정규장 종가' : 'Official closes'}: {closeSrc.join(', ')}</Fragment>}{logos && <Fragment> · <a href="https://logo.dev" rel="noopener" target="_blank">Logos provided by Logo.dev</a></Fragment>}</p>
   <nav aria-label="footer">
     <a href={`/${lang}/methodology`}>{d.methodology}</a>
     <a href={`/${lang}/accuracy`}>{d.accuracy}</a>

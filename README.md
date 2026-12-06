@@ -47,6 +47,21 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 - `DART_API_KEY`가 없으면 KIND 목록만으로 한글명·종목코드를 만들고 영문명은 비웁니다.
 - DART corpCode는 공시 대상 법인 목록이라 상장폐지 뒤에도 `stock_code`가 남을 수 있습니다. **키가 없어 이번 작업에서는 실데이터로 확인하지 못했습니다.** 그래서 어느 경우든 한국 종목은 항상 **KIND 현재 상장 목록과의 교집합**만 남깁니다. 키를 넣고 `npm run symbols`를 돌리면 "DART에만 남은 상폐 코드 N개 제외"가 로그에 찍히므로 그 수로 확인할 수 있습니다.
 
+### 기준가(정규장 종가) 원칙과 공급자
+기준가는 **공식 정규장 종가**, 주말·야간 가격만 무기한선물에서 가져옵니다. 선물 값(HL 오라클·1분봉, Binance 인덱스)은 공식 종가와 평균 0.1~0.2%, 최대 1.1% 달랐습니다(2026-12-04, 미국 21종목 비교). 그래서:
+
+- Worker가 16:30 ET 이후 EOD 공급자(`EOD_PROVIDER`, 기본 `tiingo`)에서 공식 종가를 받아 D1에 `kind='official'`로 저장하고, 실패하면 다음 개장 전까지 5분마다 재시도합니다(실행당 40종목). 다 모이면 Deploy Hook으로 1회 재배포합니다.
+- 공식 값을 못 받은 종목(지수·한국 포함)은 폐장 시점 선물 값을 쓰고 화면에 **"임시 기준가(선물 기준)"**로 표시합니다.
+- 키: `.env`의 `EOD_API_KEY`(스크립트), Worker secret `EOD_API_KEY`(`npx wrangler secret put EOD_API_KEY -c workers/cron/wrangler.toml`).
+- 검증·백필: `node scripts/official-closes.ts --date 2026-12-04 --only IONQ --verify IONQ=30.99` → 통과하면 `--apply`로 해당 일 D1 값을 공식 종가로 교체.
+- **라이선스**: 조사한 무료 플랜(Tiingo, Massive/Polygon, Alpha Vantage, FMP, Twelve Data, EODHD) 중 공개 웹사이트 표시를 허용하는 곳은 없었습니다. 운영 표시에는 공급자의 재배포/상업 라이선스가 필요합니다. 한국(KRX) 종가도 KRX 정보이용계약 없이는 게시할 수 없어 현재는 임시 기준가로 둡니다.
+
+### 종목 아이콘
+- `scripts/build-icons.ts`가 logo.dev에서 64×64 WebP로 받아 `public/icons/<티커>.webp`에 저장합니다(없는 것만, `--force`로 전체). 런타임에 외부 로고 서버를 부르지 않습니다.
+- logo.dev 약관: 모든 플랜에서 받은 로고 저장 가능. 무료 Community 플랜을 상업 사이트에서 쓰면 "Logos provided by Logo.dev" 링크가 보여야 합니다(아이콘이 하나라도 있으면 푸터에 자동 표시).
+- 키: `LOGO_DEV_TOKEN`(publishable key, `.env`·GitHub Secrets). 로고가 없는 종목은 티커 첫 글자 원형 대체 아이콘(CSS, 이미지 요청 없음).
+- 홈 첫 화면 즉시 로드 이미지는 50KB 이하로 빌드 시 검사합니다(장당 6KB 상한으로 재인코딩).
+
 ### Binance와 미국 IP
 Binance fapi는 미국 IP를 막을 수 있습니다(GitHub Actions 러너, Cloudflare 서버 위치에 따라). 그래서:
 - `build-universe`는 Binance 실패 시 이전 Binance 목록을 유지하고 종료 코드 3(부분 성공)을 냅니다.

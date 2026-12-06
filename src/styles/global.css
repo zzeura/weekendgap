@@ -95,7 +95,7 @@ main{max-width:1120px;margin:0 auto;padding:12px 12px 32px}
 .row-a{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 4px 8px 14px;min-height:60px}
 .row-n{flex:1;min-width:0}
 .row-n b{display:block;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-n small{display:block;color:var(--mu);font-size:12px}
+.row-n small{display:block;color:var(--mu);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row-p{text-align:right;flex:none;min-width:108px}
 .row-p .px{display:block;font-weight:600;font-size:15px}
 .row .chg{display:inline-block;min-width:66px;text-align:right;font-size:13px;font-weight:600}
@@ -130,7 +130,8 @@ html[data-kr=usd] .m-KR .c-krw,html[data-kr=krw] .m-KR .c-usd{display:none}
 .pb .sub{color:var(--mu);font-size:14px}
 .pb-c #chg{display:inline-block;min-width:6.5ch}
 .pb-c{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:4px;font-size:16px;font-weight:650}
-.pb-b{color:var(--mu);font-size:13px;font-weight:500}
+.pb-b{color:var(--mu);font-size:13px;font-weight:500;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pb-b .prov{color:var(--warn)}
 .pb-m{display:flex;align-items:center;flex-wrap:nowrap;gap:6px 10px;margin-top:12px;font-size:12px;color:var(--mu)}
 .tg{display:inline-flex;border:1px solid var(--bd);border-radius:9px;padding:2px;background:var(--bg)}
 .tg button{min-height:32px;min-width:44px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:650;color:var(--mu)}
@@ -240,7 +241,6 @@ details.card[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
 .wlt .tr>span{text-align:right;overflow:hidden;white-space:nowrap}
 .wlt .tr>.n{display:flex;align-items:center;gap:2px;min-width:0;text-align:left;font-weight:600}
 .wlt .tr>.n a{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:40px}
-.wlt .tr>.n .h{flex:none;width:18px;line-height:40px;color:var(--fa);cursor:grab;touch-action:none;user-select:none}
 .wlt .tr>.n small{flex:none;display:none;color:var(--fa);font-weight:500;margin-left:4px;font-size:11px}
 .wlt .tr .star{width:36px;height:40px;font-size:16px}
 .wlt .tr[draggable=true]{cursor:grab}
@@ -258,3 +258,13 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .acc-root{min-height:60vh}
 .acc-empty{color:var(--mu)}
 .doc ol,.doc ul{padding-left:20px}
+
+/* 종목 아이콘: 크기 고정(CLS 0). 로고는 흰색 원형 배경, 없으면 티커 첫 글자 대체 아이콘 */
+.ic{display:inline-grid;place-items:center;flex:none;border-radius:50%;background:#fff;overflow:hidden;box-shadow:0 0 0 1px var(--bd);color:#fff;font-weight:800;line-height:1}
+.ic img{width:78%;height:78%;object-fit:contain}
+.ic20{width:20px;height:20px;font-size:11px}
+.ic40{width:40px;height:40px;font-size:18px}
+.icf{box-shadow:none}
+.wlt .tr>.n .ic{margin-right:6px}
+.wlt .tr>.n .ic.h{cursor:grab;touch-action:none;user-select:none}
+.dd-i .ic{margin-right:2px}

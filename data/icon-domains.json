@@ -1,0 +1,13 @@
+{
+ "_note": "logo.dev 조회를 티커 대신 도메인으로 할 종목(한국 상장사, ETF 운용사, 지수 산출기관). 나머지는 /ticker/<티커>로 조회한다",
+ "SMSN": "samsung.com", "SKHX": "skhynix.com", "SKHY": "skhynix.com", "HYUNDAI": "hyundai.com", "SEMCO": "samsungsem.com",
+ "HANMI": "hanmisemi.com", "LGE": "lg.com", "NAVER": "navercorp.com", "KODEX200": "samsungfund.com", "KR200": "krx.co.kr",
+ "NDX": "nasdaq.com", "SPX": "spglobal.com",
+ "EWY": "ishares.com", "EWJ": "ishares.com", "EWT": "ishares.com", "EWZ": "ishares.com", "EWZS": "ishares.com", "EIDO": "ishares.com",
+ "IWM": "ishares.com", "IGV": "ishares.com", "SOXX": "ishares.com", "IBIT": "ishares.com", "ARTY": "ishares.com", "TLT": "ishares.com",
+ "KORU": "direxion.com", "SOXL": "direxion.com", "SOXS": "direxion.com", "TSLL": "direxion.com", "TZA": "direxion.com", "TMF": "direxion.com", "DRV": "direxion.com", "MUU": "direxion.com",
+ "QQQ": "invesco.com", "SPY": "ssga.com", "XLE": "ssga.com", "XBI": "ssga.com", "SMH": "vaneck.com", "GDX": "vaneck.com",
+ "TQQQ": "proshares.com", "SQQQ": "proshares.com", "TBT": "proshares.com", "UVXY": "proshares.com", "BITO": "proshares.com",
+ "NVDL": "graniteshares.com", "AMDL": "graniteshares.com", "URNM": "sprott.com", "MAGS": "roundhillinvestments.com", "DRAM": "roundhillinvestments.com",
+ "MSTU": "rexshares.com", "BRKB": "berkshirehathaway.com", "ANT": "anthropic.com", "SPCX": "spacex.com"
+}

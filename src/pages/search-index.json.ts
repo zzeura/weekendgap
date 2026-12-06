@@ -1,6 +1,7 @@
 // 1단계 검색 인덱스: 주말 시세 지원 종목만(즉시 로드, 5KB 내외)
 import { liveStocks } from '../lib/data';
 import type { SearchItem } from '../lib/search';
+import { hasIcon } from '../lib/icons';
 
 
 export function GET() {
@@ -13,6 +14,7 @@ export function GET() {
       ...(s.liq === 'low' ? { l: 1 as const } : {}),
       ...(s.aliases.length ? { a: s.aliases } : {}),
       ...(s.code ? { c: s.code } : {}),
+      ...(hasIcon(s.t) ? { i: 1 as const } : {}),
     }));
   return new Response(JSON.stringify(items), { headers: { 'content-type': 'application/json' } });
 }

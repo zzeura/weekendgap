@@ -1,13 +1,15 @@
 ---
 import Base from '../layouts/Base.astro';
 import AdSlot from './AdSlot.astro';
-import { related, clientQuote, snapshot, type StockVM } from '../lib/data';
+import { related, clientQuote, snapshot, listing, type StockVM } from '../lib/data';
 import { stockFaq, faqJsonLd } from '../lib/faq';
 import { usd as usdF, krw as krwF, pts, pct, dir, compactUsd, weekday, type Lang } from '../lib/format';
 import { localParts, marketTz, nextSession, isFirstDayAfterBreak } from '../lib/market';
 import { dexLabel } from '../lib/venues';
 import { t } from '../lib/i18n';
 import { ADS_STOCK_SLOT2 } from '../config';
+import { sourceLabel } from '../lib/eod';
+import Icon from './Icon.astro';
 
 interface Props { s: StockVM; lang: Lang }
 const { s, lang } = Astro.props;
@@ -26,11 +28,17 @@ const desc = ko
   ? `${s.ko}(${s.t})의 주말·야간 참고 시세. 해외 무기한선물 마크 가격을 거래대금 가중 중앙값으로 묶고, 기준가·출처·갱신 시각, 마크-오라클 갭, 펀딩비, 스프레드를 함께 보여 줍니다.`
   : `Weekend and overnight reference price for ${s.en} (${s.t}) with source, base price, mark-oracle gap, funding and spread.`;
 
-const tz = marketTz(s.mkt);
+const lst = listing(s); // 기준가·거래 시간은 상장 시장 기준
+const tz = marketTz(lst);
 const bp = s.baseTs ? localParts(tz, s.baseTs) : null;
 const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-const basisText = bp ? d.vsClose(weekday(bp.wd, lang)) : '';
-const basisWhen = bp ? `${bp.m}/${bp.d} ${hhmm(bp.h, bp.mi)} ${s.mkt === 'US' ? 'ET' : 'KST'}` : '';
+const basisText = bp ? (ko ? `${weekday(bp.wd, lang)} 종가` : `${weekday(bp.wd, lang)} close`) : '';
+const basisWhen = bp ? `${bp.m}/${bp.d} ${hhmm(bp.h, bp.mi)} ${lst === 'US' ? 'ET' : 'KST'}` : '';
+// 기준가 출처: 공식 종가면 공급자, 아니면 '임시 기준가'(선물 기준)
+const basisSrc = s.baseKind === 'official'
+  ? (ko ? `출처 ${sourceLabel(s.baseSrc, lang)}` : `source ${sourceLabel(s.baseSrc, lang)}`)
+  : s.base !== null ? (ko ? '임시 기준가(선물 기준)' : 'provisional (futures-based)') : '';
+const basisTitle = `${basisWhen}${s.baseKind !== 'official' && s.baseSrc ? ` · ${sourceLabel(s.baseSrc, lang)}` : ''}`;
 const absChg = s.rep !== null && s.base !== null ? s.rep - s.base : null;
 const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
 const pct1 = (r: number | null) => (r === null ? '—' : pct(r, 1));
@@ -40,8 +48,8 @@ const fxLabel = snapshot.fx.src === 'usdt'
   : `${d.fxLabel(rate.toLocaleString('en-US', { maximumFractionDigits: 2 }))} (${snapshot.fx.date.slice(5).replace('-', '/')} ECB)`;
 
 // 다음 "휴장 후 첫 거래일" = 적중률 첫 집계일
-let first = nextSession(s.mkt, Date.now());
-for (let i = 0; i < 10 && !isFirstDayAfterBreak(s.mkt, first); i++) first = nextSession(s.mkt, first.close);
+let first = nextSession(lst, Date.now());
+for (let i = 0; i < 10 && !isFirstDayAfterBreak(lst, first); i++) first = nextSession(lst, first.close);
 const fp = localParts(tz, first.open);
 const firstLabel = ko ? `${fp.m}월 ${fp.d}일(${weekday(fp.wd, lang)[0]})` : `${weekday(fp.wd, lang)} ${fp.m}/${fp.d}`;
 
@@ -63,6 +71,7 @@ const venueLong = (q: Q) => (q.ex === 'hl' ? `Hyperliquid ${dexLabel(q.dex)} · 
     <div class="mc">
       <section class="pb card" aria-label={name}>
         <div class="pb-h">
+          <Icon t={s.t} size={40} eager />
           <h1>{name}<span class="tk">{s.t}</span></h1>
           <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={d.watchAdd}></button>
         </div>
@@ -76,8 +85,8 @@ const venueLong = (q: Q) => (q.ex === 'hl' ? `Hyperliquid ${dexLabel(q.dex)} · 
             <div class={`pb-c ${dir(s.chg)}`} id="chgw">
               <span class="chg num" id="chg">{pct(s.chg)}</span>
               {absChg !== null && <span class="num" id="chga"><span class="c-usd">{sign(absChg)}{usd(Math.abs(absChg))}</span><span class="c-krw">{sign(absChg)}{krw(Math.abs(absChg) * rate, lang)}</span></span>}
-              <span class="pb-b" id="basis"><span id="basis-t">{basisText}</span> · <span class="c-usd">{s.base !== null && usd(s.base)}</span><span class="c-krw">{s.base !== null && krw(s.base * rate, lang)}</span> (<span id="basis-w">{basisWhen}</span>)</span>
             </div>
+            <p class="pb-b" id="basis" title={basisTitle}><span id="basis-t">{basisText}</span> <span class="c-usd">{s.base !== null && usd(s.base)}</span><span class="c-krw">{s.base !== null && krw(s.base * rate, lang)}</span>{ko ? ' 대비' : ''} · <span id="basis-s" class:list={[{ prov: s.baseKind !== 'official' }]}>{basisSrc}</span></p>
           </Fragment>
         )}
         <div class="pb-m">

@@ -10,6 +10,7 @@ export interface SearchItem {
   v?: number; // 24h 거래대금(USD), 지원 종목만
   l?: 1; // 1 = 유동성 낮음
   a?: string[]; // 별칭
+  i?: 1; // 1 = 로고 아이콘 있음(지원 종목만)
   c?: string; // 한국 종목코드(지원 종목 SMSN ↔ 전체 목록 005930 중복 제거용)
 }
 

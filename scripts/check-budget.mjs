@@ -59,5 +59,22 @@ for (const f of html) {
   if (js > JS_BUDGET) { console.error(`✗ JS ${(js / 1024).toFixed(1)}KB > 30KB: ${f}`); fail = true; }
   if (css > CSS_BUDGET) { console.error(`✗ CSS ${(css / 1024).toFixed(1)}KB > 15KB: ${f}`); fail = true; }
 }
+// 홈 첫 화면 이미지: 서버가 그린 즉시 로드(<img> without loading=lazy) + 관심종목 즉시 로드 6개(가장 큰 아이콘 기준)
+const IMG_BUDGET = 50 * 1024;
+const iconDir = path.join(DIST, 'icons');
+const iconSizes = fs.existsSync(iconDir) ? fs.readdirSync(iconDir).filter((f) => f.endsWith('.webp')).map((f) => fs.statSync(path.join(iconDir, f)).size) : [];
+const maxIcon = Math.max(0, ...iconSizes);
+for (const home of ['ko.html', 'en.html'].map((f) => path.join(DIST, f)).filter((f) => fs.existsSync(f))) {
+  const s = fs.readFileSync(home, 'utf8');
+  let bytes = 0;
+  for (const m of s.matchAll(/<img\b([^>]*)>/g)) {
+    if (/loading="lazy"/.test(m[1])) continue;
+    const src = m[1].match(/src="\/([^"]+)"/)?.[1];
+    if (src && fs.existsSync(path.join(DIST, src))) bytes += fs.statSync(path.join(DIST, src)).size;
+  }
+  bytes += 6 * maxIcon;
+  console.log(`home images (eager, ${path.basename(home)}): ${(bytes / 1024).toFixed(1)}KB / 50KB`);
+  if (bytes > IMG_BUDGET) { console.error(`✗ 홈 첫 화면 이미지 ${(bytes / 1024).toFixed(1)}KB > 50KB`); fail = true; }
+}
 console.log(`budget: ${html.length} pages · max JS ${(worst.js / 1024).toFixed(1)}KB gzip (${worst.jsPage}) · max CSS ${(worst.css / 1024).toFixed(1)}KB gzip (${worst.cssPage})`);
 if (fail) process.exit(1);

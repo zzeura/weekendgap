@@ -1,6 +1,7 @@
 // 상단 검색창: 지원 종목 인덱스는 즉시, 전체 종목은 첫 입력 때 지연 로드. 서버 호출 없음(정적 JSON만).
 import { prepare, search, type Prepared, type SearchItem } from '../lib/search';
 import { pct, dir } from '../lib/format';
+import { iconColor, iconLetter } from '../lib/icon-color';
 import { get, set } from './prefs';
 import { liveChg, lang as getLang } from './state';
 
@@ -62,6 +63,9 @@ export function initSearch() {
     const c = p.s ? liveChg.get(p.t) : undefined;
     const name = (lang === 'ko' ? p.ko : p.en) || p.en || p.ko || p.t;
     return `<div class="dd-i${p.s ? '' : ' un'}" role="option" id="ddo${i}" data-i="${i}" aria-selected="${i === sel}">`
+      // 아이콘은 지원 종목에만(미지원 전체 목록 9,776개에는 쓰지 않는다)
+      + (p.s ? (p.i ? `<span class="ic ic20" aria-hidden="true"><img src="/icons/${esc(p.t)}.webp" width="20" height="20" alt="" loading="lazy" decoding="async"></span>`
+        : `<span class="ic ic20 icf" style="background:${iconColor(p.t)}" aria-hidden="true">${esc(iconLetter(p.t))}</span>`) : '')
       + `<span class="dd-n">${esc(name)}</span><span class="dd-t">${esc(p.t)}</span><span class="dd-r">`
       + (p.l ? `<span class="lq" title="${L.low}">⚠︎</span>` : '')
       + (c !== undefined ? `<span class="num ${dir(c)}">${pct(c)}</span>` : '')

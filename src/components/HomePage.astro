@@ -5,6 +5,8 @@ import AdSlot from './AdSlot.astro';
 import { liveStocks, krStocks, usStocks, newStocks, snapshot } from '../lib/data';
 import { usd, krw, pts, pct, dir } from '../lib/format';
 import { t } from '../lib/i18n';
+import { hasIcon } from '../lib/icons';
+import { iconColor, iconLetter } from '../lib/icon-color';
 import type { Lang } from '../lib/format';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
@@ -15,7 +17,7 @@ const title = ko
   : 'Weekend & overnight stock prices, live | WeekendGap';
 const rate = snapshot.fx.rate;
 const sp2 = (r: number | null) => (r === null ? '—' : `${(r * 100).toFixed(r < 0.001 ? 3 : 2)}%`);
-// 관심종목 렌더링용 데이터: 티커 → [이름, 시장, USD표시, KRW표시, 등락, 등락표시, 방향, 거래대금, 스프레드표시, 호가얇음]
+// 관심종목 렌더링용 데이터: 티커 → [이름, 시장, USD표시, KRW표시, 등락, 등락표시, 방향, 거래대금, 스프레드표시, 호가얇음, 로고, 색, 글자]
 const wld = Object.fromEntries(liveStocks.map((s) => {
   const idx = s.kind === 'index';
   return [s.t, [
@@ -23,6 +25,7 @@ const wld = Object.fromEntries(liveStocks.map((s) => {
     s.rep === null ? '—' : idx ? pts(s.rep) : usd(s.rep),
     s.rep === null ? '—' : idx ? pts(s.rep) : krw(s.rep * rate, lang),
     s.chg, pct(s.chg), dir(s.chg), Math.round(s.vol), sp2(s.spread), s.thin ? 1 : 0,
+    hasIcon(s.t) ? 1 : 0, iconColor(s.t), iconLetter(s.t), // 아이콘: [10] 로고 유무, [11] 대체 색, [12] 대체 글자
   ]];
 }));
 // 실시간 갱신용: 티커 → [종류, 기준가, 기준시각, [[거래소, 심볼, dex, 펀딩주기, 마크, 거래대금, 스프레드]...]]
@@ -70,9 +73,9 @@ function R(){var w=[],m='custom';try{w=JSON.parse(localStorage.getItem('wg:watch
 w=w.filter(function(t){return D[t]});
 if(m==='chg')w.sort(function(a,b){return(D[b][4]==null?-9:D[b][4])-(D[a][4]==null?-9:D[a][4])});
 if(m==='vol')w.sort(function(a,b){return D[b][7]-D[a][7]});
-var tb='',cd='';w.forEach(function(t){var x=D[t],h='/'+L+'/stock/'+t,p='<span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span>';
-tb+='<div class="tr m-'+x[1]+'" role="row" data-t="'+t+'"><span class="n">'+(m==='custom'?'<span class="h" title="'+DRAG+'">⠿</span>':'')+'<a href="'+h+'">'+e(x[0])+'</a><small>'+t+'</small></span><span class="px">'+p+'</span><span class="chg '+x[6]+'">'+x[5]+'</span><span class="spd'+(x[9]?' w':'')+'">'+x[8]+'</span><span class="ag">—</span><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></div>';
-cd+='<li class="row m-'+x[1]+'" data-t="'+t+'"><a class="row-a" href="'+h+'"><span class="row-n"><b>'+e(x[0])+'</b><small>'+t+'</small></span><span class="row-p"><span class="px num">'+p+'</span></span><span class="chg num '+x[6]+'">'+x[5]+'</span></a><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></li>'});
+var tb='',cd='';w.forEach(function(t,i){var x=D[t],h='/'+L+'/stock/'+t,p='<span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span>',hc=m==='custom'?' h" title="'+DRAG:'',ic=x[10]?'<span class="ic ic20'+hc+'" aria-hidden="true"><img src="/icons/'+t+'.webp" width="20" height="20" alt="" loading="'+(i<6?'eager':'lazy')+'" decoding="async"></span>':'<span class="ic ic20 icf'+hc+'" style="background:'+x[11]+'" aria-hidden="true">'+x[12]+'</span>';
+tb+='<div class="tr m-'+x[1]+'" role="row" data-t="'+t+'"><span class="n">'+ic+'<a href="'+h+'">'+e(x[0])+'</a><small>'+t+'</small></span><span class="px">'+p+'</span><span class="chg '+x[6]+'">'+x[5]+'</span><span class="spd'+(x[9]?' w':'')+'">'+x[8]+'</span><span class="ag">—</span><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></div>';
+cd+='<li class="row m-'+x[1]+'" data-t="'+t+'"><a class="row-a" href="'+h+'">'+ic.replace(hc,'')+'<span class="row-n"><b>'+e(x[0])+'</b><small>'+t+'</small></span><span class="row-p"><span class="px num">'+p+'</span></span><span class="chg num '+x[6]+'">'+x[5]+'</span></a><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></li>'});
 document.getElementById('wltb').innerHTML=tb;document.getElementById('wl').innerHTML=cd;
 var s=document.getElementById('wl-sort');if(s)s.value=m;
 document.querySelectorAll('button[data-wlv]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.wlv===(document.documentElement.dataset.wlv||'table')))})}
@@ -97,7 +100,7 @@ window.__wgRenderWL=R;R()})();
     <section class="sec" aria-labelledby="h-kr">
       <h2 class="sec-h" id="h-kr">{d.krSection}</h2>
       <ul class="list card">
-        {krStocks.map((s) => <StockRow s={s} lang={lang} />)}
+        {krStocks.map((s, i) => <StockRow s={s} lang={lang} eager={i < 4} />)}
       </ul>
       <div class="sec"><AdSlot lang={lang} slot="home-1" /></div>
     </section>
