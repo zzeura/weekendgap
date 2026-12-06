@@ -8,9 +8,10 @@
 //    (a) SEC company_tickers_exchange에 Nasdaq/NYSE/CBOE/TXSE 상장사로 있다
 //    (b) SEC company_tickers_mf(펀드·ETF 클래스 티커)에 있다
 //    (c) classify.listed(SEC 목록에 아직 없는 상장 ETF 등, 수동 확인)에 있다
-//    Binance의 underlyingType 'EQUITY'만으로는 넣지 않는다. Binance는 상장 전(Pre-IPO) 계약도 EQUITY로 분류한다
-//    (2026-12 확인: QNTX·BBX는 EQUITY인데 어느 거래소에도 상장돼 있지 않음. SPCX도 상장 전 EQUITY로 시작해 이후 Nasdaq 상장).
-//    상장이 확인되지 않은 종목은 프리IPO로 보고 universe에서 완전히 뺀다(거래 중단 페이지로 남기지 않음 → 검색·sitemap에서도 빠진다).
+//    거래소의 유형 표시(EQUITY / PREMARKET·Pre-IPO)는 판정에 쓰지 않는다. 표시와 무관하게 SEC(또는 KRX 매핑)에 있으면 정식 상장 주식,
+//    어디에도 없으면 상장 전으로 보고 universe에서 완전히 뺀다(거래 중단 페이지로 남기지 않음 → 검색·sitemap에서도 빠진다).
+//    (2026-12 확인: QNTX·BBX는 EQUITY 표시인데 미상장, SPCX(2026-06-12 상장)·ANT(2026-11-19 상장)는 정식 상장.)
+//    매일 갱신 때 다시 판정하므로, 상장 전 계약이 상장해 SEC 목록에 오르면 그날부터 자동으로 포함된다.
 //    단, data/classify.json의 exclude(원자재·FX·금리 등 티커 충돌)는 무조건 뺀다. 예: HL 'CL'은 원유인데 SEC 'CL'은 콜게이트.
 //  - isDelisted인 HL 코인은 가격이 멈춰 있으므로 제외한다(예: io:AMD 584 vs xyz:AMD 447).
 //  - 지수는 classify.index에 있는 것만(나스닥100·S&P500·코스피200).
@@ -121,7 +122,7 @@ async function main() {
       add(krT, { t: krT, en: k.en, mkt: 'KR', kind: k.kind, ...(k.lst ? { lst: k.lst } : {}), ...(k.code ? { code: k.code } : {}) }, { ex: 'bn', sym: b.symbol, fi: b.fi }, mark);
       continue;
     }
-    if (b.underlyingType !== 'EQUITY' || EXCLUDE.has(b.baseAsset)) { skipped.add(`bn:${b.baseAsset}`); continue; }
+    if (!['EQUITY', 'PREMARKET'].includes(b.underlyingType) || EXCLUDE.has(b.baseAsset)) { skipped.add(`bn:${b.baseAsset}`); continue; }
     const t = b.baseAsset;
     if (!isListed(t)) { preIpo.add(t); continue; }
     const en = ETF_NAMES[t] ?? (sec.get(t) ? prettyName(sec.get(t)!) : t);
