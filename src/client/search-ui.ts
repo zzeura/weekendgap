@@ -62,13 +62,14 @@ export function initSearch() {
   function row(p: SearchItem, i: number) {
     const c = p.s ? liveChg.get(p.t) : undefined;
     const name = (lang === 'ko' ? p.ko : p.en) || p.en || p.ko || p.t;
-    return `<div class="dd-i${p.s ? '' : ' un'}" role="option" id="ddo${i}" data-i="${i}" aria-selected="${i === sel}">`
+    return `<div class="dd-i${p.s ? '' : ' un'}" role="option" id="ddo${i}" data-i="${i}"${p.s ? ` data-t="${esc(p.t)}"` : ''} aria-selected="${i === sel}">`
       // 아이콘은 지원 종목에만(미지원 전체 목록 9,776개에는 쓰지 않는다)
       + (p.s ? (p.i ? `<span class="ic ic20" aria-hidden="true"><img src="/icons/${esc(p.t)}.webp" width="20" height="20" alt="" loading="lazy" decoding="async"></span>`
         : `<span class="ic ic20 icf" style="background:${iconColor(p.t)}" aria-hidden="true">${esc(iconLetter(p.t))}</span>`) : '')
       + `<span class="dd-n">${esc(name)}</span><span class="dd-t">${esc(p.t)}</span><span class="dd-r">`
       + (p.l ? `<span class="lq" title="${L.low}">⚠︎</span>` : '')
-      + (c !== undefined ? `<span class="num ${dir(c)}">${pctArrow(c)}</span>` : '')
+      // 지원 종목: 이번 방문에서 받은 마지막 값(메모리). 홈에서는 보이는 동안 실시간 구독(live-list)
+      + (p.s ? `<span class="chg num ${c !== undefined ? dir(c) : 'flat'}">${c !== undefined ? pctArrow(c) : ''}</span>` : '')
       + (p.s ? '' : `<span class="dd-u">${L.un}</span>`)
       + '</span></div>';
   }

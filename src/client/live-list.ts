@@ -70,6 +70,7 @@ export function startLiveList(detailTickers: () => string[]) {
     if (w) { w[2] = u; w[3] = k; w[4] = c; w[5] = pctArrow(c); w[6] = dir(c); w[8] = sp2(h.sp); w[9] = h.sp != null && h.sp > THIN_SPREAD ? 1 : 0; }
     document.querySelectorAll(`[data-t="${t}"]`).forEach((row) => {
       if (row.tagName === 'BUTTON') return;
+      row.classList.remove('aged'); // 새 값이 오면 정상으로
       if (row.classList.contains('chg')) { row.textContent = pctArrow(c); row.className = `chg num ${dir(c)}`; return; } // 칩
       const px = row.querySelector('.px');
       if (px) {
@@ -101,6 +102,8 @@ export function startLiveList(detailTickers: () => string[]) {
     const v = s.head ? s.v.get(s.head) : undefined;
     return { v: v ? { ex: v.ex, sym: v.sym } : null, baseTs: hv.q[t]?.[2] ?? null, base: s.base };
   }) : null;
+  /** 메모리의 마지막 값을 플래시 없이 다시 쓴다(다시 그린 행·드롭다운) */
+  const repaint = (t: string) => { const s = st.get(t); if (!s || s.rep === null) return; noFlash.add(t); const r = s.rep; s.rep = null; firstPending.add(t); paint(t); if (s.rep === null) s.rep = r; };
   const noFlash = new Set<string>();
   const markGot = new Set<string>();
   // 첫 실시간 반영은 플래시하지 않는다
@@ -114,9 +117,10 @@ export function startLiveList(detailTickers: () => string[]) {
   function clock() {
     const now = Date.now();
     for (const [t, s] of st) {
-      const stale = !s.last || now - s.last > STALE_MS;
-      document.querySelectorAll(`.row[data-t="${t}"], .tr[data-t="${t}"]`).forEach((row) => {
-        row.classList.toggle('stale', stale);
+      // 마지막 수신 후 60초가 지나면 흐리게(opacity .6), 새 값이 오면 정상으로. 받은 적 없는 행은 스켈레톤 그대로
+      const aged = !!s.last && now - s.last > STALE_MS;
+      document.querySelectorAll(`.row[data-t="${t}"], .tr[data-t="${t}"], .dd-i[data-t="${t}"]`).forEach((row) => {
+        row.classList.toggle('aged', aged);
         const ag = row.querySelector('.ag');
         if (ag) ag.textContent = s.last ? ageText(now - s.last) : '—';
       });
@@ -155,23 +159,57 @@ export function startLiveList(detailTickers: () => string[]) {
     },
     dynamic: true,
   });
+  // ── 보이는 행 구독(1초 주기). 위아래 한 화면 여유를 두고 보이기 직전에 구독을 시작한다.
+  //    첫 화면 행을 먼저 구독하고 나머지(여유 영역)는 0.4초 뒤에. 화면 밖으로 나간 행은 최근 본 순서로 40개까지 구독 유지(LRU),
+  //    전체 상한 80종목(거래소 구독 한도 안). 값은 메모리에만 두고(새로고침하면 사라짐) 다시 보이면 즉시 그 값을 보여 준다
+  const KEEP = 40, MAX_SUB = 80;
   const seen = new Map<Element, string>();
-  const visible = new Map<string, number>(); // 티커 → 보이는 요소 수
-  let raf = 0;
+  const near = new Map<string, number>(); // 티커 → 여유 영역 포함 교차 중인 요소 수
+  const recent = new Map<string, number>(); // 화면 밖으로 나간 티커 → 마지막으로 보인 시각(LRU)
+  let stageT = 0, firstDone = false;
+  const symsOf = (ts: Iterable<string>) => [...ts].flatMap((t) => [...(st.get(t)?.v.keys() ?? [])]);
+  const inView = (el: Element) => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; };
+  function resubscribe() {
+    const lru = [...recent].sort((a, b) => b[1] - a[1]).slice(0, KEEP).map(([t]) => t);
+    for (const [t] of [...recent].sort((a, b) => b[1] - a[1]).slice(KEEP)) recent.delete(t);
+    const all = [...new Set([...near.keys(), ...lru])].slice(0, MAX_SUB);
+    feed.setVisible(new Set(symsOf(all)));
+  }
   const io = new IntersectionObserver((es) => {
     for (const e of es) {
       const t = seen.get(e.target)!;
-      const n = (visible.get(t) ?? 0) + (e.isIntersecting ? 1 : -1);
-      if (n > 0) visible.set(t, n); else visible.delete(t);
+      const n = (near.get(t) ?? 0) + (e.isIntersecting ? 1 : -1);
+      if (n > 0) { near.set(t, n); recent.delete(t); }
+      else if (near.delete(t)) recent.set(t, Date.now());
     }
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(() => feed.setVisible(new Set([...visible.keys()].flatMap((t) => [...(st.get(t)?.v.keys() ?? [])]))));
-  }, { rootMargin: '100px 0px' });
-  document.querySelectorAll<HTMLElement>('.list.card > .row[data-t], .chips .chg[data-t]').forEach((el) => {
-    if (!st.has(el.dataset.t!)) return;
+    if (!firstDone) {
+      // 첫 화면(실제로 보이는 행)만 먼저, 여유 영역은 0.4초 뒤
+      firstDone = true;
+      const now = [...seen].filter(([el]) => inView(el)).map(([, t]) => t);
+      feed.setVisible(new Set(symsOf(now)));
+      stageT = window.setTimeout(resubscribe, 400);
+      return;
+    }
+    clearTimeout(stageT);
+    stageT = window.setTimeout(resubscribe, 0);
+  }, { rootMargin: `${innerHeight}px 0px` });
+  const watch = (el: HTMLElement) => {
+    if (seen.has(el) || !st.has(el.dataset.t!)) return;
     seen.set(el, el.dataset.t!);
     io.observe(el);
+  };
+  const scan = () => document.querySelectorAll<HTMLElement>('.list.card > .row[data-t], .chips .chg[data-t], #wl .row[data-t], #wltb .tr[data-t]').forEach(watch);
+  scan();
+  // 관심종목 다시 그리기(정렬·추가·드래그): 새 요소를 관찰하고, 메모리의 마지막 값을 즉시 다시 표시(스켈레톤으로 되돌아가지 않게)
+  document.addEventListener('wg:wl-rendered', () => {
+    for (const [el] of seen) if (!el.isConnected) { io.unobserve(el); seen.delete(el); }
+    scan();
+    for (const t of detailTickers()) if (st.has(t)) { repaint(t); }
+    clock();
   });
+  // 검색 드롭다운: 지원 종목 항목도 보이는 동안 구독
+  const dd = document.getElementById('dd');
+  if (dd) new MutationObserver(() => { dd.querySelectorAll<HTMLElement>('.dd-i[data-t]').forEach((el) => { watch(el); if (st.get(el.dataset.t!)?.rep != null) repaint(el.dataset.t!); }); }).observe(dd, { childList: true });
 
   // 기준가·환율 최신화(D1)
   fetchBase().then((b) => {

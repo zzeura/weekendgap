@@ -182,6 +182,7 @@ function binance(o: FeedOptions) {
   const fi = new Map(bn.map((v) => [v.sym, v.fi || 8]));
   const detail = bn.filter((v) => o.detail.has(v.sym)).map((v) => v.sym);
   const markSeen = new Set<string>();
+  let onFirstMark = (_sym: string) => {};
   let down = false;
   const neverOk = () => {
     if (!down) { down = true; o.onBinanceDown?.(); }
@@ -191,7 +192,7 @@ function binance(o: FeedOptions) {
     const d = m.data;
     if (!d) return; // ping 응답 등
     if (d.e === 'markPriceUpdate') {
-      markSeen.add(d.s);
+      if (!markSeen.has(d.s)) { markSeen.add(d.s); onFirstMark(d.s); }
       o.onPatch(d.s, { px: Number(d.p), ox: Number(d.i), f: Number(d.r) * (24 / (fi.get(d.s) ?? 8)) * 365 });
     } else if (d.e === '24hrTicker') {
       o.onPatch(d.s, { vol: Number(d.q) });
@@ -205,42 +206,52 @@ function binance(o: FeedOptions) {
   };
   // 앱 수준 ping: 구독 목록 조회(응답이 메시지로 와서 하트비트가 유지된다)
   const ping = { method: 'LIST_SUBSCRIPTIONS', id: 1 };
-  const pub = detail.map(bnBook);
-  if (pub.length) managedSocket({ ex: 'bn', url: () => bnUrl('public', pub), ping, onOpen() {}, onMessage, onNeverOk: neverOk });
-  // market: 상세(markPrice+ticker)는 고정, 목록 행 markPrice는 보이는 행만(SUBSCRIBE/UNSUBSCRIBE, 0.25초 모아 한 번에)
-  const fixed = [...detail.map(bnMark), ...detail.map(bnTicker)];
-  const rows = new Set<string>(o.dynamic ? [] : bn.filter((v) => !o.detail.has(v.sym)).map((v) => bnMark(v.sym)));
-  let atConnect = new Set<string>();
-  const want = () => [...new Set([...fixed, ...rows])];
-  let id = 2, flushT = 0;
-  const sock = managedSocket({
-    ex: 'bn',
-    url: () => { const w = want(); atConnect = new Set(w); return bnUrl('market', w); },
-    enabled: () => want().length > 0,
-    ping, onMessage, onNeverOk: neverOk,
-    onOpen(send) {
-      // 연결 주소에 넣은 것과 지금 원하는 것이 다르면 맞춘다
+  let id = 2;
+  /** 엔드포인트 하나의 연결: 고정 스트림 + 동적 스트림(SUBSCRIBE/UNSUBSCRIBE). 연결 전이면 지금 원하는 목록으로 연결 주소를 만든다 */
+  const dyn = (path: 'market' | 'public', fixed: string[], rows: Set<string>) => {
+    let atConnect = new Set<string>();
+    const want = () => [...new Set([...fixed, ...rows])];
+    const diff = (send: (m: object) => void) => {
       const w = new Set(want());
-      const add = [...w].filter((s) => !atConnect.has(s)), del = [...atConnect].filter((s) => !w.has(s));
+      const add = [...w].filter((x) => !atConnect.has(x)), del = [...atConnect].filter((x) => !w.has(x));
       if (add.length) send({ method: 'SUBSCRIBE', params: add, id: id++ });
       if (del.length) send({ method: 'UNSUBSCRIBE', params: del, id: id++ });
       atConnect = w;
-    },
-  });
+    };
+    const sock = managedSocket({
+      ex: 'bn',
+      url: () => { const w = want(); atConnect = new Set(w); return bnUrl(path, w); },
+      enabled: () => want().length > 0,
+      ping, onMessage, onNeverOk: neverOk,
+      onOpen: diff,
+    });
+    let t = 0;
+    // 연결 전이면 즉시 연결(첫 화면 우선), 연결 중이면 50ms 모아 한 번에 보낸다(초당 메시지 한도 10)
+    return () => {
+      clearTimeout(t);
+      if (!sock.open()) { sock.ensure(); return; }
+      t = window.setTimeout(() => diff(sock.send), 50);
+    };
+  };
+  // market: 상세(markPrice+ticker) 고정 + 목록 행 markPrice@1s
+  // public: 상세 bookTicker 고정 + 목록 행 bookTicker는 첫 표시용(markPrice가 오면 해제 — 호가 변화마다 와서 많다)
+  const markRows = new Set<string>(o.dynamic ? [] : bn.filter((v) => !o.detail.has(v.sym)).map((v) => bnMark(v.sym)));
+  const bookRows = new Set<string>();
+  const syncMarket = dyn('market', [...detail.map(bnMark), ...detail.map(bnTicker)], markRows);
+  const syncPublic = dyn('public', detail.map(bnBook), bookRows);
+  onFirstMark = (sym) => { if (bookRows.delete(bnBook(sym))) syncPublic(); };
   const bnSet = new Set(bn.map((v) => v.sym));
   return (visible: Set<string>) => {
     if (down) return;
-    rows.clear();
-    for (const s of visible) if (bnSet.has(s) && !o.detail.has(s)) rows.add(bnMark(s));
-    clearTimeout(flushT);
-    flushT = window.setTimeout(() => {
-      if (!sock.open()) { sock.ensure(); return; }
-      const w = new Set(want());
-      const add = [...w].filter((s) => !atConnect.has(s)), del = [...atConnect].filter((s) => !w.has(s));
-      if (add.length) sock.send({ method: 'SUBSCRIBE', params: add, id: id++ });
-      if (del.length) sock.send({ method: 'UNSUBSCRIBE', params: del, id: id++ });
-      atConnect = w;
-    }, 250);
+    markRows.clear();
+    bookRows.clear();
+    for (const s of visible) {
+      if (!bnSet.has(s) || o.detail.has(s)) continue;
+      markRows.add(bnMark(s));
+      if (!markSeen.has(s)) bookRows.add(bnBook(s));
+    }
+    syncMarket();
+    syncPublic();
   };
 }
 
