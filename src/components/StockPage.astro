@@ -51,9 +51,7 @@ const basisNote = isKR && s.baseKind !== 'official' && s.baseErr !== null
     : (ko ? '선물 기준 추정(오차 미측정)' : 'Futures-based estimate (error not measured)');
 const absChg = s.rep !== null && s.base !== null ? s.rep - s.base : null;
 const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
-// 기준가 문장 "금요일 종가 $30.97 대비 +$1.40 · 추정 ⓘ": 숫자 칸은 처음 글자 수 + 1자리만큼 폭을 잡아 두어
-// 값이 바뀌어도(자릿수 하나 늘어도) 뒤의 "· 추정 ⓘ"가 밀리지 않는다(CLS 0). '원'은 2칸으로 센다
-const mw = (t: string) => `min-width:${[...t].reduce((a, c) => a + (c === '원' ? 2 : 1), 0) + 1}ch`;
+// 기준가 문장 "금요일 종가 $30.97 대비 +$1.40 · 추정 ⓘ": 변화액 바로 뒤에 "· 추정 ⓘ"(줄 끝 요소만 변화액 폭에 따라 살짝 움직임)
 const baseU = s.base !== null ? usd(s.base) : '—';
 const baseK = s.base !== null ? krw(s.base * rate, lang) : '—';
 const chgU = absChg !== null ? sign(absChg) + (isIdx ? pts(Math.abs(absChg)) : usdLike(Math.abs(absChg), s.base ?? 1)) : null;
@@ -118,7 +116,7 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
               <b class="bv num"><span class="c-usd" id="basis-u">{baseU}</span><span class="c-krw" id="basis-k">{baseK}</span></b>
               {absChg !== null && <Fragment>
                 <span class="lb">{ko ? '대비' : 'vs'}</span>
-                <span class={`bvc num ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd" style={mw(chgU!)}>{chgU}</span><span class="c-krw" style={mw(chgK!)}>{chgK}</span></span>
+                <span class={`bvc num ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd">{chgU}</span><span class="c-krw">{chgK}</span></span>
               </Fragment>}
               {!(isKR && s.baseKind !== 'official') && <span class="lb" id="basis-k2">· {s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'est.')}</span>}
               <button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button>
@@ -154,7 +152,7 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
                   <span class="exc-1"><b>{venueShort(q, lang)}</b>{isKR
                     ? <span class="exp"><span data-f="px">{q.px > 0 ? krw(q.px * rate, lang) : '—'}</span><small data-f="pxu">{q.px > 0 ? usd(q.px) : ''}</small></span>
                     : <span data-f="px">{q.px > 0 ? usd(q.px) : '—'}</span>}<span class="exc-v" data-f="vh">{vh(q)}</span></span>
-                  <span class="exc-2"><span>{TT.spread.label} <span data-f="sp" class:list={{ w: q.sp !== null && q.sp > THIN_SPREAD }}>{sp2(q.sp)}</span> · {TT.funding.label} <span data-f="f">{pct1(q.f)}</span>{ko ? '/년' : '/yr'}</span><span>{TT.gap.label} <span data-f="gap">{q.ox ? pct(q.px / q.ox - 1) : '—'}</span> · 24h <span data-f="vol">{compactUsd(q.vol)}</span></span></span>
+                  <span class="exc-2"><span>{TT.spread.label}<span data-f="sp" class:list={{ w: q.sp !== null && q.sp > THIN_SPREAD }}>{sp2(q.sp)}</span> · {TT.funding.label}<span data-f="f">{pct1(q.f)}</span>{ko ? '/년' : '/yr'}</span><span>{TT.gap.label}<span data-f="gap">{q.ox ? pct(q.px / q.ox - 1) : '—'}</span> · 24h<span data-f="vol">{compactUsd(q.vol)}</span></span></span>
                 </summary>
                 <p class="exc-o">{TT.index.label} <span data-f="ox">{q.ox ? (isKR ? krw(q.ox * rate, lang) : usd(q.ox)) : '—'}</span></p>
               </details>
