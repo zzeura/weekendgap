@@ -183,9 +183,11 @@ function render() {
   for (const x of venues.values()) {
     root.querySelectorAll(`[data-sym="${CSS.escape(x.sym)}"]`).forEach((row) => {
       const fl = filled && live.has(x.sym);
-      cell(row, 'px', x.px > 0 ? usd(x.px) : '—', fl);
+      // KRX 상장: 원화(같은 환율) + 원래 USD 가격을 작게
+      cell(row, 'px', x.px > 0 ? (isKRX ? krw(x.px * rate, lang) : usd(x.px)) : '—', fl);
+      if (isKRX) cell(row, 'pxu', x.px > 0 ? usd(x.px) : '', false);
       cell(row, 'vh', x.sym === v.sym ? (ko ? '메인' : 'main') : pct(vsHead(x.px, rep), 2), fl);
-      cell(row, 'ox', x.ox ? usd(x.ox) : '—', fl);
+      cell(row, 'ox', x.ox ? (isKRX ? krw(x.ox * rate, lang) : usd(x.ox)) : '—', fl);
       cell(row, 'sp', sp2(x.sp), fl);
       cell(row, 'f', pct1(x.f), fl);
       cell(row, 'vol', compactUsd(x.vol), fl);

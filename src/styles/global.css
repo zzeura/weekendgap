@@ -1,7 +1,7 @@
 /* WeekendGap 전역 스타일. 웹폰트 없음, 시스템 폰트만. 예산 15KB(gzip). */
 :root{
   --bg:#0B0D10;--sf:#12161B;--sf2:#181D24;--bd:#232A33;--tx:#E6EAF0;--mu:#8B95A3;--fa:#5D6672;
-  --ac:#6EA8FF;--warn:#F5B93E;--star:#F5C542;
+  --ac:#6EA8FF;--brand:#F5A524;--warn:#F5B93E;--star:#F5C542;
   --up:#EF4444;--down:#3B82F6;--flat:var(--mu);
   --up-bg:rgba(239,68,68,.14);--down-bg:rgba(59,130,246,.14);
   --r:12px;--hh:60px;
@@ -34,7 +34,8 @@ h1,h2,h3,p{margin:0}
   backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--bd)}
 .hd-in{max-width:1120px;margin:0 auto;height:100%;padding:0 12px;display:flex;align-items:center;gap:8px}
 .logo{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:-.02em;min-height:44px;flex:none}
-.logo-mk{width:28px;height:28px;border-radius:8px;background:var(--tx);color:var(--bg);display:grid;place-items:center;font-size:13px;font-weight:900}
+.logo-mk{width:32px;height:32px;flex:none;display:block}
+.logo-g{fill:var(--mu)}.logo-b{fill:var(--brand)}
 .logo-tx{display:none}
 .logo-sub{display:none;font-size:11px;font-weight:600;color:var(--mu);letter-spacing:.02em;white-space:nowrap}
 .icon-btn{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--mu)}
@@ -319,8 +320,6 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .pp{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;margin-top:4px}
 .pp .px{font-size:40px;font-weight:750;letter-spacing:-.02em;line-height:1.15;color:var(--tx);background:none;border:0;padding:0;font-variant-numeric:tabular-nums}
 .pp .px.tap{cursor:pointer;text-align:left}
-.swap{margin-left:-8px}
-.swap{align-self:center;font-size:13px;color:var(--fa)}
 .bl{position:relative;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:6px;min-height:24px}
 .bl .lb{font-size:12px;color:var(--fa)}
 .bv{font-size:17px;font-weight:750;color:var(--tx)}
@@ -346,20 +345,7 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .tipbox span{color:var(--mu);font-size:11.5px}.tipbox p{margin:4px 0 0;color:var(--mu)}
 .exh{display:flex;justify-content:space-between;margin:0;padding:0 16px 6px;font-size:11px;color:var(--fa)}
 .sc .acc{margin-top:0}
-@media (min-width:900px){
-  .sg{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
-  .mx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;overflow:visible;white-space:normal}
-  .mt{flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf)}
-  .mt:first-child{padding-left:12px;border-left:1px solid var(--bd)}
-  .mt b{font-size:16px}
-  .mt-w{grid-column:1/-1}
-  .sp-c{height:260px}
-}
-/* 숫자 폭 변화로 옆 요소가 밀리지 않게(CLS 0) */
-.mt b#mx-gap,.mt b#mx-sp,#mx-f{display:inline-block;min-width:7ch}
-#mx-f{min-width:8ch}
 .exc-2 [data-f=f]{min-width:5em}
-.bl .bvc{display:inline-block;min-width:6.5ch}
 
 
 /* 2026-12 가격 카드 정리 */
@@ -370,15 +356,39 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .seg button+button{border-left:1px solid var(--bd)}
 .seg button[aria-pressed=true]{background:var(--sf2);color:var(--tx)}
 .pp{gap:2px 12px}
-.bl{gap:2px 7px;justify-content:flex-start}
-.bl .bi{margin:-8px -10px -8px -12px}
 .lqb{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--bd);border-radius:5px;font-size:10.5px;font-weight:600;line-height:16px;color:var(--fa);vertical-align:1px}
 .th h1 .lqb{font-size:11px;line-height:18px;vertical-align:3px}
 /* 지표 줄(모바일): 세 칸 같은 너비, 라벨 위·숫자 아래, 칸 사이 얇은 세로선. 가로 스크롤 없음 */
 @media (max-width:899px){
   .mx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;overflow:visible;white-space:normal;padding:4px 0}
-  .mt{flex-direction:column;align-items:flex-start;gap:2px;padding:2px 12px;border-left:1px solid var(--bd);min-width:0}
+  .mt{flex-direction:column;align-items:flex-start;gap:2px;padding:2px 12px;border-left:1px solid var(--bd);min-width:0;text-align:left}
   .mt:first-child{padding-left:4px;border-left:0}
   .mt .lb{white-space:nowrap}
   .mt b{font-size:15px;white-space:nowrap}
+  /* 펀딩 숫자 폭이 바뀌어도 "/년"이 밀리지 않게 자리 고정(왼쪽 정렬) */
+  #mx-f{display:inline-block;min-width:6ch}
+}
+/* 카드 안 제목 줄: 아이콘 36px · 이름 · 티커 · ☆(오른쪽 끝) */
+.pc .th{display:flex;align-items:center;gap:10px;min-height:44px;margin:-6px 0 6px}
+.pc .th h1{font-size:19px}
+/* 기준가 줄: 라벨 먼저, 숫자 나중(숫자가 줄 끝이라 폭이 바뀌어도 다른 요소를 밀지 않는다) */
+.bl{gap:2px 7px;justify-content:flex-start}
+.bl .bi{width:28px;height:28px;margin:-8px -9px}
+.bl .bv{font-size:16px}
+/* 거래소별 가격(KRX 상장): 원화 + 원래 USD 작게 */
+.exp{display:inline-flex;align-items:baseline;gap:6px}
+.exp small{font-size:11px;color:var(--fa)}
+.ic36{width:36px;height:36px;font-size:16px}
+/* 데스크톱: 왼쪽 가변(가격+차트) · 오른쪽 360px 사이드바, 단 사이 24px. 카드 모양·여백·간격 통일 */
+@media (min-width:900px){
+  .sg{grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+  .mc,.sc{gap:12px}
+  .mx{display:block;padding:4px 16px;background:var(--sf);border:1px solid var(--bd);border-radius:var(--r);overflow:visible;white-space:normal;min-height:0}
+  .mt{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0;border-left:0;border-top:1px solid var(--bd)}
+  .mt:first-child{padding-left:0;border-top:0}
+  .mt b{font-size:15px;white-space:nowrap;text-align:right}
+  .mt b#mx-gap,.mt b#mx-sp,#mx-f{display:inline-block;min-width:7ch;text-align:right}
+  .sc .card{border-radius:var(--r)}
+  .exd>summary,.exh,.exc summary,.exc-o,.ex-n,.acc{padding-left:16px;padding-right:16px}
+  .sp-c{height:260px}
 }

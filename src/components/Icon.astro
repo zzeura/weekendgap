@@ -2,7 +2,7 @@
 // 종목 아이콘. 크기를 고정해 CLS 0. 로고는 흰색 원형 배경 위에(다크·라이트 공통), 없으면 CSS 대체 아이콘(이미지 요청 없음)
 import { hasIcon } from '../lib/icons';
 import { iconColor, iconLetter } from '../lib/icon-color';
-interface Props { t: string; size: 20 | 40; eager?: boolean }
+interface Props { t: string; size: 20 | 36 | 40; eager?: boolean }
 const { t, size, eager = false } = Astro.props;
 ---
 {hasIcon(t) ? (

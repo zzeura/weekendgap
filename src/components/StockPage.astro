@@ -84,13 +84,12 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
   {s.retired && <p class="retired" role="status">{d.retiredBanner(s.retired)}</p>}
   <div class={`sg m-${lst}`} id="stock" data-t={s.t} data-lang={lang} data-base={s.base ?? ''} data-kind={s.kind} data-head={s.headSym ?? ''} data-rate={rate} data-mkt={s.mkt}>
     <div class="mc">
-      <div class="th">
-        <Icon t={s.t} size={40} eager />
-        <h1>{name}<span class="tk">{s.t}</span>{s.liq === 'low' && <span class="lqb">{ko ? '거래 적음' : 'Thin'}</span>}</h1>
-        <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={d.watchAdd}></button>
-      </div>
-
       <section class="pc card" aria-label={name}>
+        <div class="th">
+          <Icon t={s.t} size={36} eager />
+          <h1>{name}<span class="tk">{s.t}</span>{s.liq === 'low' && <span class="lqb">{ko ? '거래 적음' : 'Thin'}</span>}</h1>
+          <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={d.watchAdd}></button>
+        </div>
         <div class="pc-top">
           <p class="st" id="st"><span class="dot"></span><span id="stx">{statusText(lst, now, lang, null)}</span></p>
           {!isKR && !isIdx && (
@@ -109,9 +108,10 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
             </div>
             <div class="bl" id="basis" title={`${basisWhen}${s.baseSrc ? ` · ${sourceLabel(s.baseSrc, lang)}` : ''}`}>
               <span class="lb" id="basis-t">{basisWord(lst, now, lang, isKR)}</span>
+              {!(isKR && s.baseKind !== 'official') && <span class="lb" id="basis-k2">· {s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'est.')}</span>}
+              <button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button>
               <b class="bv num"><span class="c-usd" id="basis-u">{s.base !== null ? usd(s.base) : '—'}</span><span class="c-krw" id="basis-k">{s.base !== null ? krw(s.base * rate, lang) : '—'}</span></b>
               {absChg !== null && <span class={`bvc num ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd">{sign(absChg)}{isIdx ? pts(Math.abs(absChg)) : usdLike(Math.abs(absChg), s.base ?? 1)}</span><span class="c-krw">{sign(absChg)}{krw(Math.abs(absChg) * rate, lang)}</span></span>}
-              {!(isKR && s.baseKind !== 'official') && <span class="lb" id="basis-k2">· {s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'est.')}</span>}<button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button>
               <div class="bpop" id="bpop" role="dialog" hidden>
                 <p id="bpop-t">{basisNote}</p>
                 <p>{ko ? '공식 종가는 증권사 앱에서 확인하세요.' : 'Check the official close in your brokerage app.'}</p>
@@ -147,10 +147,12 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
             <li data-sym={q.sym} data-ex={q.ex} class:list={{ head: q.sym === s.headSym }}>
               <details>
                 <summary title={venueLong(q)}>
-                  <span class="exc-1"><b>{venueShort(q, lang)}</b><span data-f="px">{q.px > 0 ? usd(q.px) : '—'}</span><span class="exc-v" data-f="vh">{vh(q)}</span></span>
+                  <span class="exc-1"><b>{venueShort(q, lang)}</b>{isKR
+                    ? <span class="exp"><span data-f="px">{q.px > 0 ? krw(q.px * rate, lang) : '—'}</span><small data-f="pxu">{q.px > 0 ? usd(q.px) : ''}</small></span>
+                    : <span data-f="px">{q.px > 0 ? usd(q.px) : '—'}</span>}<span class="exc-v" data-f="vh">{vh(q)}</span></span>
                   <span class="exc-2">{TT.spread.label} <span data-f="sp">{sp2(q.sp)}</span> · {TT.funding.label} <span data-f="f">{pct1(q.f)}</span>{ko ? '/년' : '/yr'} · 24h <span data-f="vol">{compactUsd(q.vol)}</span></span>
                 </summary>
-                <p class="exc-o">{TT.index.label} <span data-f="ox">{q.ox ? usd(q.ox) : '—'}</span></p>
+                <p class="exc-o">{TT.index.label} <span data-f="ox">{q.ox ? (isKR ? krw(q.ox * rate, lang) : usd(q.ox)) : '—'}</span></p>
               </details>
             </li>
           ))}
