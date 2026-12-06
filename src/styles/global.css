@@ -385,3 +385,26 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .sk *,.skr [data-f] *{color:transparent!important}
 @keyframes skm{from{background-position:100% 0}to{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){.sk,.skr [data-f]{animation:none}}
+/* 관심종목(2026-12): 이름(아래 "기준 …") · 스파크라인 · 가격 · 기준가 대비 · ☆. 호가 차이·갱신 열 없음 */
+.wlt .tr{grid-template-columns:minmax(0,1fr) 72px 78px 62px 32px;height:48px}
+.wlt .tr.th{height:30px}
+.wlt .tr>.n .nn{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.wlt .tr>.n .nn a{line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wb{display:block;color:var(--fa);font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wsp{display:block;width:72px;height:28px;border-radius:4px;justify-self:center}
+.wsp.sk{opacity:.5}
+.wsp svg{display:block;width:100%;height:100%;overflow:visible}
+.wsp polyline{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.wsp line.wsp-b{stroke:var(--fa);stroke-width:1;stroke-dasharray:2 3;opacity:.45}
+.wsp .up{color:var(--up)}.wsp .down{color:var(--down)}.wsp .flat{color:var(--mu)}
+/* 카드형: 좁은 화면에서는 이름 자리가 없어 스파크라인을 640px 이상에서만 */
+#wl .wsp{display:none;flex:none;margin:0 8px}
+@media (min-width:640px){
+  /* 데스크톱: 이름 열을 너무 넓히지 않아 이름-스파크라인 사이가 과하게 벌어지지 않게. 가격·등락은 오른쪽 정렬 유지 */
+  .wlt .tr{grid-template-columns:minmax(140px,300px) 120px minmax(96px,1fr) 84px 40px}
+  .wsp{width:120px}
+  #wl .wsp{display:block}
+}
+/* 이름 아래 "기준": 예전 모바일 규칙(이름 칸 small 숨김)보다 우선 */
+.wlt .tr>.n .nn small.wb{display:block;margin-left:0;font-size:11px}
+@media (min-width:640px){.wlt .tr{grid-template-columns:minmax(140px,220px) 120px minmax(96px,1fr) 84px 40px}}

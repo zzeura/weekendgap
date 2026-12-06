@@ -28,6 +28,9 @@ const wld = Object.fromEntries(liveStocks.map((s) => {
     s.chg, mask(pctArrow(s.chg)), 'flat', Math.round(s.vol), mask(sp2(s.spread)), 0,
     hasIcon(s.t) ? 1 : 0, iconColor(s.t), iconLetter(s.t), // 아이콘: [10] 로고 유무, [11] 대체 색, [12] 대체 글자
     0, // [13] (예전 '흐리게' 표시, 지금은 스켈레톤)
+    // [14]·[15] 기준가 표시("기준 $138.85" / "기준 188,950원"). 기준가는 실시간 값이 아니므로 그대로 보여 준다
+    s.base === null ? '—' : idx ? pts(s.base) : usd(s.base),
+    s.base === null ? '—' : idx ? pts(s.base) : krw(s.base * rate, lang),
   ]];
 }));
 // 실시간 갱신용: 티커 → [종류, 기준가, 기준시각, [[거래소, 심볼, dex, 펀딩주기, 마크, 거래대금, 스프레드]...]]
@@ -60,7 +63,7 @@ const hv = Object.fromEntries(liveStocks.map((s) => [s.t, [s.kind, s.base, s.bas
       </div>
       <div class="card">
         <div id="wlt" class="wlt num" role="table" aria-labelledby="h-wl">
-          <div class="tr th" role="row"><span class="n" role="columnheader">{ko ? '종목' : 'Name'}</span><span role="columnheader">{d.price}</span><span role="columnheader">{ko ? '기준가 대비' : 'vs close'}</span><span role="columnheader">{ko ? '호가 차이' : 'Spread'}</span><span role="columnheader">{ko ? '갱신' : 'Age'}</span><span></span></div>
+          <div class="tr th" role="row"><span class="n" role="columnheader">{ko ? '종목' : 'Name'}</span><span aria-hidden="true"></span><span role="columnheader">{d.price}</span><span role="columnheader">{ko ? '기준가 대비' : 'vs close'}</span><span></span></div>
           <div id="wltb" role="rowgroup"></div>
         </div>
         <ul class="list" id="wl"></ul>
@@ -68,19 +71,19 @@ const hv = Object.fromEntries(liveStocks.map((s) => [s.t, [s.kind, s.base, s.bas
       </div>
       <script type="application/json" id="wld" set:html={JSON.stringify(wld)} />
       {/* 첫 페인트 전에 관심종목 행을 만든다(동기 실행 → 레이아웃 이동 없음). home.ts가 같은 함수로 다시 그린다 */}
-      <script is:inline define:vars={{ L: lang, ADD: d.watchAdd, DRAG: ko ? '끌어서 순서 바꾸기' : 'Drag to reorder' }}>
+      <script is:inline define:vars={{ L: lang, ADD: d.watchAdd, DRAG: ko ? '끌어서 순서 바꾸기' : 'Drag to reorder', BW: ko ? '기준' : 'Base' }}>
 (function(){var D=JSON.parse(document.getElementById('wld').textContent);window.__wgWL=D;
 function e(s){return String(s).replace(/[&<>"]/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
 function R(){var w=[],m='custom';try{w=JSON.parse(localStorage.getItem('wg:watch')||'[]');m=localStorage.getItem('wg:wls')||'custom'}catch(x){}
 w=w.filter(function(t){return D[t]});
 if(m==='chg')w.sort(function(a,b){return(D[b][4]==null?-9:D[b][4])-(D[a][4]==null?-9:D[a][4])});
 if(m==='vol')w.sort(function(a,b){return D[b][7]-D[a][7]});
-var tb='',cd='';w.forEach(function(t,i){var x=D[t],h='/'+L+'/stock/'+t,p='<span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span>',hc=m==='custom'?' h" title="'+DRAG:'',ic=x[10]?'<span class="ic ic20'+hc+'" aria-hidden="true"><img src="/icons/'+t+'.webp" width="20" height="20" alt="" loading="'+(i<6?'eager':'lazy')+'" decoding="async"></span>':'<span class="ic ic20 icf'+hc+'" style="background:'+x[11]+'" aria-hidden="true">'+x[12]+'</span>';
-tb+='<div class="tr m-'+x[1]+'" role="row" data-t="'+t+'"><span class="n">'+ic+'<a href="'+h+'">'+e(x[0])+'</a><small>'+t+'</small></span><span class="px sk">'+p+'</span><span class="chg sk '+x[6]+'">'+x[5]+'</span><span class="spd sk">'+x[8]+'</span><span class="ag">—</span><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></div>';
-cd+='<li class="row m-'+x[1]+'" data-t="'+t+'"><a class="row-a" href="'+h+'">'+ic.replace(hc,'')+'<span class="row-n"><b>'+e(x[0])+'</b><small>'+t+'</small></span><span class="row-p"><span class="px num sk">'+p+'</span></span><span class="chg num sk '+x[6]+'">'+x[5]+'</span></a><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></li>'});
+var tb='',cd='';w.forEach(function(t,i){var x=D[t],h='/'+L+'/stock/'+t,p='<span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span>',bs='<small class="wb">'+BW+' <span class="c-usd">'+x[14]+'</span><span class="c-krw">'+x[15]+'</span></small>',sk='<span class="wsp sk" data-t="'+t+'" aria-hidden="true"></span>',hc=m==='custom'?' h" title="'+DRAG:'',ic=x[10]?'<span class="ic ic20'+hc+'" aria-hidden="true"><img src="/icons/'+t+'.webp" width="20" height="20" alt="" loading="'+(i<6?'eager':'lazy')+'" decoding="async"></span>':'<span class="ic ic20 icf'+hc+'" style="background:'+x[11]+'" aria-hidden="true">'+x[12]+'</span>';
+tb+='<div class="tr m-'+x[1]+'" role="row" data-t="'+t+'"><span class="n">'+ic+'<span class="nn"><a href="'+h+'">'+e(x[0])+'</a>'+bs+'</span></span>'+sk+'<span class="px sk">'+p+'</span><span class="chg sk '+x[6]+'">'+x[5]+'</span><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></div>';
+cd+='<li class="row m-'+x[1]+'" data-t="'+t+'"><a class="row-a" href="'+h+'">'+ic.replace(hc,'')+'<span class="row-n"><b>'+e(x[0])+'</b>'+bs.replace('class="wb"','class="wb"')+'</span>'+sk+'<span class="row-p"><span class="px num sk">'+p+'</span></span><span class="chg num sk '+x[6]+'">'+x[5]+'</span></a><button class="star" type="button" data-t="'+t+'" aria-pressed="true" aria-label="'+ADD+'"></button></li>'});
 document.getElementById('wltb').innerHTML=tb;document.getElementById('wl').innerHTML=cd;
 var s=document.getElementById('wl-sort');if(s)s.value=m;
-document.querySelectorAll('button[data-wlv]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.wlv===(document.documentElement.dataset.wlv||'table')))})}
+document.querySelectorAll('button[data-wlv]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.wlv===(document.documentElement.dataset.wlv||'table')))});document.dispatchEvent(new Event('wg:wl-rendered'))}
 window.__wgRenderWL=R;R()})();
       </script>
     </section>

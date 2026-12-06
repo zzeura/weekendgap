@@ -3,6 +3,7 @@
 // - Binance가 헤드라인인 행은 흐리게 시작하고, WebSocket 첫 메시지(markPrice@1s)로 채운다(첫 반영은 플래시 없음). 거래소 REST는 부르지 않는다.
 import { usd, krw, pts, pctArrow, dir } from '../lib/format';
 import { setDigits } from './flash';
+import { startWlSpark } from './wl-spark';
 import { change, headline, type HeadVenue } from '../lib/price';
 import { STALE_MS, THIN_SPREAD } from '../config';
 import type { Market } from '../lib/market';
@@ -80,11 +81,26 @@ export function startLiveList(detailTickers: () => string[]) {
       }
       const ch = row.querySelector('.chg');
       if (ch) { ch.textContent = pctArrow(c); ch.className = `${ch.className.includes('num') ? 'chg num' : 'chg'} ${dir(c)}`; }
+      // 관심종목 "기준 $138.85": 기준가가 나중에 정해진 경우 채운다
+      const wb = row.querySelector('.wb');
+      if (wb && s.base) {
+        const [bu, bk] = priceTexts(s, s.base);
+        const [eu, ek] = wb.querySelectorAll('.c-usd, .c-krw');
+        if (eu && eu.textContent !== bu) eu.textContent = bu;
+        if (ek && ek.textContent !== bk) ek.textContent = bk;
+      }
       const sp = row.querySelector('.spd');
       if (sp && h.sp != null) { sp.textContent = sp2(h.sp); sp.classList.remove('sk'); sp.classList.toggle('w', h.sp > THIN_SPREAD); }
     });
     firstPending.delete(t);
   }
+  // 관심종목 미니 스파크라인(홈에만 있다)
+  const wsp = document.getElementById('wltb') ? startWlSpark((t) => {
+    const s = st.get(t);
+    if (!s) return null;
+    const v = s.head ? s.v.get(s.head) : undefined;
+    return { v: v ? { ex: v.ex, sym: v.sym } : null, baseTs: hv.q[t]?.[2] ?? null, base: s.base };
+  }) : null;
   const noFlash = new Set<string>();
   const markGot = new Set<string>();
   // 첫 실시간 반영은 플래시하지 않는다
@@ -121,6 +137,7 @@ export function startLiveList(detailTickers: () => string[]) {
     if (p.px !== undefined && p.px > 0) {
       s.live.add(sym);
       if (pick(s)?.sym === sym) s.last = Date.now();
+      if (sym === s.head) wsp?.tick(t, p.px);
     }
     paint(t);
   }

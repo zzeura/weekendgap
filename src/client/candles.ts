@@ -21,6 +21,14 @@ bc?.addEventListener('message', (e) => {
 });
 const inflight = new Map<string, Promise<Candles>>();
 
+/** 캐시에 있는 캔들(요청 없음). 없거나 15분 지났으면 null */
+export function cachedCandles(sym: string, baseTs: number): Candles | null {
+  try {
+    const c = JSON.parse(ls()?.getItem(`wg:c:${sym}:${baseTs}`) ?? 'null') as { at: number; data: Candles } | null;
+    return c && Date.now() - c.at < TTL ? c.data : null;
+  } catch { return null; }
+}
+
 export function getCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number, base: number | null): Promise<Candles> {
   const key = `wg:c:${v.sym}:${baseTs}`;
   try {
@@ -43,9 +51,13 @@ export function getCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number, 
     try {
       const d = await fetchCandles(v, baseTs, base);
       try {
-        // 오래된 캔들 캐시 정리 후 저장
+        // 15분 지난 캔들 캐시만 정리 후 저장(관심종목 여러 개가 서로 지우지 않게)
         const s = ls();
-        if (s) for (let i = s.length - 1; i >= 0; i--) { const k = s.key(i); if (k?.startsWith('wg:c:') && k !== key && !k.endsWith(':lock')) s.removeItem(k); }
+        if (s) for (let i = s.length - 1; i >= 0; i--) {
+          const k = s.key(i);
+          if (!k?.startsWith('wg:c:') || k.endsWith(':lock')) continue;
+          try { if (Date.now() - (JSON.parse(s.getItem(k) ?? '{}').at ?? 0) >= TTL) s.removeItem(k); } catch { s.removeItem(k); }
+        }
         s?.setItem(key, JSON.stringify({ at: Date.now(), data: d }));
       } catch { /* 저장 공간 부족 등은 무시 */ }
       bc?.postMessage({ key, data: d });
