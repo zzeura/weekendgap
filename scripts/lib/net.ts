@@ -50,12 +50,13 @@ export async function metaAndAssetCtxs(dex: string) {
  *   contractType === 'TRADIFI_PERPETUAL' 이고 underlyingType이
  *   'EQUITY'(미국 상장 주식·ETF, 209개) 또는 'KR_EQUITY'(한국 상장, 8개)인 계약.
  *   같은 TRADIFI_PERPETUAL이라도 COMMODITY·FX·PREMARKET(비상장)·HK/TW/CN_EQUITY는 제외한다.
- *   underlyingSubType은 모두 ['TradFi']라 시장 구분에 쓸 수 없다.
+ *   underlyingSubType에 'Pre-IPO'가 있으면 상장 전 계약이라 제외한다. 다만 Binance는 SPCX·QNTX·BBX처럼 상장 전 계약도
+ *   EQUITY/['TradFi']로 분류해 왔으므로 이것만으로는 거를 수 없다 → build-universe가 상장 여부를 따로 확인한다.
  * 시세 판단에는 quoteAsset === 'USDT', status === 'TRADING'만 쓴다(SPCXUSD1 같은 USD1 중복 계약 제외).
  */
 export interface BnSymbol {
   symbol: string; baseAsset: string; quoteAsset: string; status: string;
-  contractType: string; underlyingType: string;
+  contractType: string; underlyingType: string; underlyingSubType?: string[];
 }
 export async function binanceStockContracts() {
   const ex = await getJson<{ symbols: BnSymbol[] }>('https://fapi.binance.com/fapi/v1/exchangeInfo');
@@ -63,6 +64,6 @@ export async function binanceStockContracts() {
   const interval = new Map(fi.map((x) => [x.symbol, x.fundingIntervalHours]));
   return ex.symbols
     .filter((s) => s.contractType === 'TRADIFI_PERPETUAL' && (s.underlyingType === 'EQUITY' || s.underlyingType === 'KR_EQUITY'))
-    .filter((s) => s.quoteAsset === 'USDT' && s.status === 'TRADING')
+    .filter((s) => s.quoteAsset === 'USDT' && s.status === 'TRADING' && !(s.underlyingSubType ?? []).includes('Pre-IPO'))
     .map((s) => ({ ...s, fi: interval.get(s.symbol) ?? 8 }));
 }

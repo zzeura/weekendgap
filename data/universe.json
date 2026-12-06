@@ -781,23 +781,6 @@
    "bm": "hl"
   },
   {
-   "t": "BBX",
-   "en": "BBX",
-   "mkt": "US",
-   "kind": "stock",
-   "theme": "etc",
-   "added": "2026-12-06",
-   "venues": [
-    {
-     "ex": "bn",
-     "sym": "BBXUSDT",
-     "fi": 8
-    }
-   ],
-   "head": "BBXUSDT",
-   "bm": "bn"
-  },
-  {
    "t": "BE",
    "en": "Bloom Energy",
    "mkt": "US",
@@ -3237,23 +3220,6 @@
    ],
    "head": "xyz:QNT",
    "bm": "hl"
-  },
-  {
-   "t": "QNTX",
-   "en": "QNTX",
-   "mkt": "US",
-   "kind": "stock",
-   "theme": "quantum",
-   "added": "2026-12-06",
-   "venues": [
-    {
-     "ex": "bn",
-     "sym": "QNTXUSDT",
-     "fi": 8
-    }
-   ],
-   "head": "QNTXUSDT",
-   "bm": "bn"
   },
   {
    "t": "QQQ",

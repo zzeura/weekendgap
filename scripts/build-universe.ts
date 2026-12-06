@@ -4,10 +4,13 @@
 //          3 부분 성공: Binance 접근 불가(미국 IP 차단 등) → 이전 Binance 목록을 유지하고 나머지는 갱신
 //
 // 분류 규칙(근거는 2026-12 실제 응답):
-//  - HL은 종목 유형 정보를 주지 않는다. 그래서 HL 코인은 아래 중 하나일 때만 주식/ETF로 본다.
-//    (a) 같은 이름이 Binance EQUITY 계약에 있다 (Binance가 주식으로 분류한 것)
-//    (b) SEC company_tickers_exchange에 Nasdaq/NYSE/CBOE/TXSE 상장사로 있다
-//    (c) SEC company_tickers_mf(펀드·ETF 클래스 티커)에 있다
+//  - 미국 종목은 실제 상장이 확인될 때만 넣는다(HL·Binance 공통). 아래 중 하나:
+//    (a) SEC company_tickers_exchange에 Nasdaq/NYSE/CBOE/TXSE 상장사로 있다
+//    (b) SEC company_tickers_mf(펀드·ETF 클래스 티커)에 있다
+//    (c) classify.listed(SEC 목록에 아직 없는 상장 ETF 등, 수동 확인)에 있다
+//    Binance의 underlyingType 'EQUITY'만으로는 넣지 않는다. Binance는 상장 전(Pre-IPO) 계약도 EQUITY로 분류한다
+//    (2026-12 확인: QNTX·BBX는 EQUITY인데 어느 거래소에도 상장돼 있지 않음. SPCX도 상장 전 EQUITY로 시작해 이후 Nasdaq 상장).
+//    상장이 확인되지 않은 종목은 프리IPO로 보고 universe에서 완전히 뺀다(거래 중단 페이지로 남기지 않음 → 검색·sitemap에서도 빠진다).
 //    단, data/classify.json의 exclude(원자재·FX·금리 등 티커 충돌)는 무조건 뺀다. 예: HL 'CL'은 원유인데 SEC 'CL'은 콜게이트.
 //  - isDelisted인 HL 코인은 가격이 멈춰 있으므로 제외한다(예: io:AMD 584 vs xyz:AMD 447).
 //  - 지수는 classify.index에 있는 것만(나스닥100·S&P500·코스피200).
@@ -45,6 +48,7 @@ const KR: Record<string, { en: string; hl: string[]; bn: string[]; code?: string
 const INDEX: Record<string, { t: string; en: string; mkt: Market }> =
   Object.fromEntries(Object.entries(classify.index).filter(([k]) => !k.startsWith('_'))) as any;
 const ETF_NAMES: Record<string, string> = classify.names; // 영문명 지정(ETF·표기 보정)
+const LISTED_MANUAL = new Set<string>(classify.listed.list); // SEC 목록에 없는 상장 종목(수동 확인)
 
 /** SEC 이름 다듬기: 전부 대문자면 단어 첫 글자만 대문자로, 법인 접미사 제거 */
 function prettyName(s: string): string {
@@ -105,8 +109,9 @@ async function main() {
     k.hl.forEach((x) => krByHl.set(x, t));
     k.bn.forEach((x) => krByBn.set(x, t));
   }
-  const bnEquity = new Set(bn.filter((b) => b.underlyingType === 'EQUITY').map((b) => b.baseAsset));
   const skipped = new Set<string>();
+  const preIpo = new Set<string>(); // 주식 계약이지만 상장이 확인되지 않은 종목
+  const isListed = (t: string) => sec.has(t) || fund.has(t) || LISTED_MANUAL.has(t);
 
   for (const b of bn) {
     const mark = 0; // Binance 가격 일관성은 HL과 함께 아래에서 검사
@@ -118,6 +123,7 @@ async function main() {
     }
     if (b.underlyingType !== 'EQUITY' || EXCLUDE.has(b.baseAsset)) { skipped.add(`bn:${b.baseAsset}`); continue; }
     const t = b.baseAsset;
+    if (!isListed(t)) { preIpo.add(t); continue; }
     const en = ETF_NAMES[t] ?? (sec.get(t) ? prettyName(sec.get(t)!) : t);
     add(t, { t, en, mkt: 'US', kind: fund.has(t) || /\bETF\b|\b[23]X\b|Trust/i.test(en) ? 'etf' : 'stock' }, { ex: 'bn', sym: b.symbol, fi: b.fi }, mark);
   }
@@ -132,7 +138,7 @@ async function main() {
       continue;
     }
     const t = h.base;
-    if (EXCLUDE.has(t) || !(bnEquity.has(t) || sec.has(t) || fund.has(t))) { skipped.add(`${h.coin}`); continue; }
+    if (EXCLUDE.has(t) || !isListed(t)) { (preIpo.has(t) ? preIpo : skipped).add(preIpo.has(t) ? t : h.coin); continue; }
     const en = ETF_NAMES[t] ?? (sec.get(t) ? prettyName(sec.get(t)!) : t);
     add(t, { t, en, mkt: 'US', kind: fund.has(t) || /\bETF\b|\b[23]X\b|Trust/i.test(en) ? 'etf' : 'stock' }, v, h.mark);
   }
@@ -180,6 +186,7 @@ async function main() {
   const live = new Set(next.map((s) => s.t));
   for (const s of prev.stocks) {
     if (live.has(s.t) || (prev as any)._mock) continue;
+    if (s.mkt === 'US' && preIpo.has(s.t)) { delete retired[s.t]; continue; } // 프리IPO: 페이지도 남기지 않는다
     retired[s.t] ??= today;
     next.push(s); // 페이지 유지(거래 중단 배너 + 과거 적중률)
   }
@@ -200,6 +207,7 @@ async function main() {
   const kr = next.filter((s) => s.mkt === 'KR' && !retired[s.t]).length;
   console.log(`universe: US ${us} · KR ${kr} · retired ${Object.keys(retired).length} · dexes ${dexes.map((d) => d.name).join(',')}`);
   console.log(`skipped(비주식·미분류): ${[...skipped].sort().join(' ')}`);
+  console.log(`프리IPO·상장 미확인(제외): ${[...preIpo].sort().join(' ') || '없음'}`);
   if (!binanceOk) process.exit(3);
 }
 

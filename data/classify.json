@@ -180,6 +180,10 @@
    "lst": "US"
   }
  },
+ "listed": {
+  "_why": "SEC company_tickers 목록에 아직 없지만 상장(거래) 중임을 확인한 종목. 여기 없으면 Binance가 EQUITY로 분류해도 프리IPO로 보고 뺀다",
+  "list": ["BRKB", "DRAM", "LYTE", "SKDD", "SKUU", "URNM"]
+ },
  "alias": {
   "_why": "같은 기초자산을 거래소가 다른 이름으로 부를 때(Binance baseAsset → 사이트 티커)"
  },
