@@ -16,8 +16,19 @@ function texts(px: number, kind: string, rate: number, lang: 'ko' | 'en') {
   return { u: idx ? pts(px) : usd(px), k: idx ? pts(px) : krw(px * rate, lang) };
 }
 
-export const onRequestGet: PagesFunction<Env> = async (ctx) => {
+// 정식 주소는 https://weekendgap.com 하나. www와 pages.dev 기본 주소는 같은 경로로 301(미리보기 배포 <hash>.weekendgap.pages.dev는 그대로)
+const CANONICAL = 'weekendgap.com';
+const ALIASES = new Set(['www.weekendgap.com', 'weekendgap.pages.dev']);
+
+export const onRequest: PagesFunction<Env> = async (ctx) => {
   const url = new URL(ctx.request.url);
+  if (ALIASES.has(url.hostname)) {
+    return new Response(null, { status: 301, headers: { location: `https://${CANONICAL}${url.pathname}${url.search}`, 'cache-control': 'public, max-age=86400' } });
+  }
+  return ctx.request.method === 'GET' ? rewrite(ctx, url) : ctx.next();
+};
+
+async function rewrite(ctx: Parameters<PagesFunction<Env>>[0], url: URL): Promise<Response> {
   const m = url.pathname.match(PAGE);
   if (!m) return ctx.next();
   const lang = m[1] as 'ko' | 'en';
@@ -82,7 +93,7 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
   out.headers.set('cache-control', 'public, max-age=0, s-maxage=60');
   ctx.waitUntil(cache.put(key, out.clone()));
   return out;
-};
+}
 
 /** <script type="application/json"> 본문을 모아 JSON으로 고쳐 다시 쓴다 */
 function jsonPatch(fn: (x: unknown) => unknown) {

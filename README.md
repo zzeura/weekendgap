@@ -1,6 +1,6 @@
 # WeekendGap
 
-미국 개별주와 한국 주요 종목의 **주말·야간 참고 시세**를 가장 빠르고 정직하게 보여 주는 사이트. (도메인 예정: weekendgap.com)
+미국 개별주와 한국 주요 종목의 **주말·야간 참고 시세**를 가장 빠르고 정직하게 보여 주는 사이트. https://weekendgap.com
 
 - **속도**: 정적 HTML(Astro) + 바닐라 TS. 클라이언트 JS 30KB·CSS 15KB(gzip) 예산을 넘으면 빌드가 실패합니다. 웹폰트 없음, CLS 0.
 - **정확성**: 출처·시각·기준가 항상 표시, 거래소 교차 확인(괴리·호가·유동성 배지), 적중률 기록 공개.
@@ -110,7 +110,7 @@ npm run refresh    # universe + 전체 검색 목록 + 스냅샷 재생성(네�
 5. **Deploy Hook**: Pages → Settings → Builds → Deploy hooks → 추가(브랜치 main) → URL 복사
 6. **cron Worker**
    ```bash
-   # workers/cron/wrangler.toml의 SITE_ORIGIN을 실제 주소로(도메인 전에는 https://weekendgap.pages.dev)
+   # workers/cron/wrangler.toml의 SITE_ORIGIN = https://weekendgap.com
    npx wrangler secret put PAGES_DEPLOY_HOOK -c workers/cron/wrangler.toml   # 5번 URL
    npm run cron:deploy
    ```
@@ -121,11 +121,11 @@ npm run refresh    # universe + 전체 검색 목록 + 스냅샷 재생성(네�
 
 `.github/workflows/refresh-symbols.yml`이 매일 21:00 UTC(06:00 KST)에 목록을 갱신하고, 바뀌었을 때만 `chore: refresh symbols YYYY-MM-DD`로 커밋합니다 → Pages 자동 배포. 소스 실패나 20% 넘는 감소면 커밋하지 않고 이슈를 만듭니다. Workflow permissions는 기본 설정에서 "Read and write"여야 합니다.
 
-### 도메인 연결 (weekendgap.com 구매 후)
-1. Cloudflare에 도메인 추가(네임서버 변경) → Pages 프로젝트 → Custom domains → `weekendgap.com`(+ `www` 리다이렉트)
-2. `src/config.ts`의 `SITE`는 이미 `https://weekendgap.com`입니다(canonical·sitemap·hreflang 기준)
-3. `workers/cron/wrangler.toml`의 `SITE_ORIGIN`을 `https://weekendgap.com`으로 두고 `npm run cron:deploy`
-4. Google Search Console에 `https://weekendgap.com/sitemap.xml` 제출
+### 도메인
+- 정식 주소: **https://weekendgap.com** (Pages → Custom domains에 `weekendgap.com`, `www.weekendgap.com` 연결)
+- `www.weekendgap.com`·`weekendgap.pages.dev`로 들어오면 `functions/_middleware.ts`가 같은 경로의 `https://weekendgap.com`으로 301. 미리보기 배포(`<hash>.weekendgap.pages.dev`)는 리다이렉트하지 않습니다.
+- 사이트 기준 주소는 `src/config.ts`의 `SITE`(canonical·hreflang·sitemap·robots·OG), cron Worker는 `workers/cron/wrangler.toml`의 `SITE_ORIGIN`. 바꾸면 `npm run cron:deploy`
+- Google Search Console에 `https://weekendgap.com/sitemap.xml` 제출
 
 ## 운영 스위치 (`src/config.ts`)
 - `EN_INDEXABLE`: `true`로 바꾸면 /en의 noindex가 풀리고 sitemap에 들어갑니다.

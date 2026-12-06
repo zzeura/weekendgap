@@ -145,7 +145,7 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
                   <span class="exc-1"><b>{venueShort(q, lang)}</b>{isKR
                     ? <span class="exp"><span data-f="px">{q.px > 0 ? krw(q.px * rate, lang) : '—'}</span><small data-f="pxu">{q.px > 0 ? usd(q.px) : ''}</small></span>
                     : <span data-f="px">{q.px > 0 ? usd(q.px) : '—'}</span>}<span class="exc-v" data-f="vh">{vh(q)}</span></span>
-                  <span class="exc-2"><span>{TT.spread.label} <span data-f="sp" class:list={{ w: q.sp !== null && q.sp > THIN_SPREAD }}>{sp2(q.sp)}</span> · {TT.funding.label} <span data-f="f">{pct1(q.f)}</span>{ko ? '/년' : '/yr'} ·</span><span>{TT.gap.label} <span data-f="gap">{q.ox ? pct(q.px / q.ox - 1) : '—'}</span> · 24h <span data-f="vol">{compactUsd(q.vol)}</span></span></span>
+                  <span class="exc-2"><span>{TT.spread.label} <span data-f="sp" class:list={{ w: q.sp !== null && q.sp > THIN_SPREAD }}>{sp2(q.sp)}</span> · {TT.funding.label} <span data-f="f">{pct1(q.f)}</span>{ko ? '/년' : '/yr'}</span><span>{TT.gap.label} <span data-f="gap">{q.ox ? pct(q.px / q.ox - 1) : '—'}</span> · 24h <span data-f="vol">{compactUsd(q.vol)}</span></span></span>
                 </summary>
                 <p class="exc-o">{TT.index.label} <span data-f="ox">{q.ox ? (isKR ? krw(q.ox * rate, lang) : usd(q.ox)) : '—'}</span></p>
               </details>
