@@ -28,7 +28,18 @@ const spreadOf = (bid: number, ask: number) => (bid > 0 && ask > bid ? (ask - bi
 
 const HEARTBEAT_MS = 15_000, PING_MS = 10_000, REFRESH_MS = 23 * 3600_000, HIDDEN_CLOSE_MS = 5 * 60_000;
 
+// ── 연결 통계(거래소별 시도·실패·재연결 횟수). 페이지를 떠날 때 sendBeacon으로 1회 보낸다(개인정보 없음)
+type Stat = { attempt: number; fail: number; reconnect: number };
+const stats: Record<'hl' | 'bn', Stat> = { hl: { attempt: 0, fail: 0, reconnect: 0 }, bn: { attempt: 0, fail: 0, reconnect: 0 } };
+let beaconSent = false;
+addEventListener('pagehide', () => {
+  if (beaconSent || !(stats.hl.attempt + stats.bn.attempt)) return;
+  beaconSent = true;
+  navigator.sendBeacon?.('/api/telemetry', JSON.stringify(stats));
+});
+
 interface SockOpts {
+  ex: 'hl' | 'bn';
   url: string;
   onOpen: (send: (m: object) => void) => void;
   onMessage: (m: any) => void;
@@ -47,6 +58,8 @@ function managedSocket(o: SockOpts) {
     clearTimeout(retryT);
     if (stopped || ws || !navigator.onLine || document.visibilityState === 'hidden' && hiddenT === -1) return;
     const s = (ws = new WebSocket(o.url));
+    const st = stats[o.ex];
+    if (st.attempt++) st.reconnect++;
     openedAt = 0;
     if (!everOk) guardT = window.setTimeout(() => { if (!everOk && o.onNeverOk?.()) stop(); else s.close(); }, 10_000);
     s.onopen = () => {
@@ -68,6 +81,7 @@ function managedSocket(o: SockOpts) {
       o.onMessage(m);
     };
     s.onclose = () => {
+      if (!openedAt) stats[o.ex].fail++; // 열리기 전에 닫힘 = 연결 실패
       clear();
       if (ws === s) ws = null;
       if (stopped) return;
@@ -106,6 +120,7 @@ function hyperliquid(o: FeedOptions) {
   const dexes = [...new Set(hl.map((v) => v.dex!))];
   const detail = hl.filter((v) => o.detail.has(v.sym)).map((v) => v.sym);
   managedSocket({
+    ex: 'hl',
     url: 'wss://api.hyperliquid.xyz/ws',
     ping: { method: 'ping' },
     onOpen(send) {
@@ -159,7 +174,7 @@ function binance(o: FeedOptions) {
   // 앱 수준 ping: 구독 목록 조회(응답이 메시지로 와서 하트비트가 유지된다)
   const ping = { method: 'LIST_SUBSCRIPTIONS', id: 1 };
   for (const [path, streams] of [['market', market], ['public', pub]] as const) {
-    if (streams.length) managedSocket({ url: `wss://fstream.binance.com/${path}/stream?streams=${streams.join('/')}`, ping, onOpen() {}, onMessage, onNeverOk: neverOk });
+    if (streams.length) managedSocket({ ex: 'bn', url: `wss://fstream.binance.com/${path}/stream?streams=${streams.join('/')}`, ping, onOpen() {}, onMessage, onNeverOk: neverOk });
   }
 }
 

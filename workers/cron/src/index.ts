@@ -255,6 +255,24 @@ async function writeLive(env: Env, all: Stock[]) {
     .bind(Date.now(), JSON.stringify(out)).run();
 }
 
+/** WebSocket 연결 실패율(오늘, UTC): 5%를 넘으면 경고 로그 → README "중계 서버 전환 검토" 참고 */
+async function checkWsHealth(env: Env, now: number) {
+  const date = new Date(now).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare('SELECT ex, metric, n FROM telemetry_daily WHERE date = ?').bind(date).all<{ ex: string; metric: string; n: number }>();
+  for (const ex of ['hl', 'bn']) {
+    const get = (m: string) => results.find((r) => r.ex === ex && r.metric === m)?.n ?? 0;
+    const a = get('attempt'), f = get('fail');
+    if (a >= 100 && f / a > 0.05) {
+      console.warn(`⚠ WS 연결 실패율 ${ex} ${(f / a * 100).toFixed(1)}% (${f}/${a}, ${date}) > 5% → README "중계 서버 전환 검토" 참고`);
+    }
+  }
+}
+
+/** 오래된 크라우드 기준가 제출 삭제(14일) */
+async function pruneSubmissions(env: Env, now: number) {
+  await env.DB.prepare('DELETE FROM base_submissions WHERE ts < ?').bind(now - 14 * 86_400_000).run();
+}
+
 async function run(env: Env, now: number) {
   const minute = new Date(now).getUTCMinutes();
   const jobs: Promise<unknown>[] = [];
@@ -282,6 +300,8 @@ async function run(env: Env, now: number) {
   }
   if (minute % 10 === 0) jobs.push(refreshFx(env).then(() => { dirty = true; }));
   if (minute === 0) jobs.push(checkListings(env));
+  if (minute === 5) jobs.push(checkWsHealth(env, now));
+  if (minute === 7 && new Date(now).getUTCHours() === 0) jobs.push(pruneSubmissions(env, now));
 
   const res = await Promise.allSettled(jobs);
   res.forEach((r) => r.status === 'rejected' && console.error(r.reason));
