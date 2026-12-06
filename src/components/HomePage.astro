@@ -59,7 +59,7 @@ const hv = Object.fromEntries(liveStocks.map((s) => [s.t, [s.kind, s.base, s.bas
       </div>
       <div class="card">
         <div id="wlt" class="wlt num" role="table" aria-labelledby="h-wl">
-          <div class="tr th" role="row"><span class="n" role="columnheader">{ko ? '종목' : 'Name'}</span><span role="columnheader">{d.price}</span><span role="columnheader">{ko ? '기준가 대비' : 'vs close'}</span><span role="columnheader">{ko ? '스프레드' : 'Spread'}</span><span role="columnheader">{ko ? '갱신' : 'Age'}</span><span></span></div>
+          <div class="tr th" role="row"><span class="n" role="columnheader">{ko ? '종목' : 'Name'}</span><span role="columnheader">{d.price}</span><span role="columnheader">{ko ? '기준가 대비' : 'vs close'}</span><span role="columnheader">{ko ? '호가 차이' : 'Spread'}</span><span role="columnheader">{ko ? '갱신' : 'Age'}</span><span></span></div>
           <div id="wltb" role="rowgroup"></div>
         </div>
         <ul class="list" id="wl"></ul>

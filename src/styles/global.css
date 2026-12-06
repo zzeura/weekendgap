@@ -241,7 +241,6 @@ details.card[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
   .sr{max-width:440px;margin-left:auto}
 }
 @media (min-width:960px){
-  .sg{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
     .pb{padding:20px 24px}
   .pb .px{font-size:48px}
   .sp-c{height:240px}
@@ -307,3 +306,58 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .exc-2 [data-f]{display:inline-block;text-align:right}
 .exc-2 [data-f=sp]{min-width:3.6em}.exc-2 [data-f=f]{min-width:3.9em}.exc-2 [data-f=vol]{min-width:3.4em}
 .wlt .chg{font-weight:700}
+
+/* ── 종목 페이지(2026-12 재구성): 한 영역은 한 가지, 라벨 앞·숫자 뒤, 왼쪽 정렬 ── */
+.th{display:flex;align-items:center;gap:10px;min-height:44px;margin:2px 2px 10px}
+.th h1{flex:1;min-width:0;font-size:20px;font-weight:750;letter-spacing:-.01em;line-height:1.3}
+.th h1 .tk{font-size:14px;font-weight:600;color:var(--mu);margin-left:6px}
+.th .star{width:44px;height:44px;font-size:24px;margin-right:-8px}
+.pc{padding:16px}
+.st{margin:0;height:18px;line-height:18px;font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .dot{width:7px;height:7px;margin-right:6px;vertical-align:1px;background:#22C55E}
+.st.stale .dot{background:var(--fa)}
+.pp{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;margin-top:4px}
+.pp .px{font-size:40px;font-weight:750;letter-spacing:-.02em;line-height:1.15;color:var(--tx);background:none;border:0;padding:0;font-variant-numeric:tabular-nums}
+.pp .px.tap{cursor:pointer;text-align:left}
+.swap{margin-left:-8px}
+.swap{align-self:center;font-size:13px;color:var(--fa)}
+.bl{position:relative;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:6px;min-height:24px}
+.bl .lb{font-size:12px;color:var(--fa)}
+.bv{font-size:17px;font-weight:750;color:var(--tx)}
+.bvc{font-size:14px;font-weight:500}
+.bl .bi{display:inline-grid;place-items:center;width:32px;height:32px;margin:-8px -8px -8px -10px;color:var(--fa);font-size:13px}
+.bl .bi[aria-expanded=true]{color:var(--ac)}
+.pc-hr{border:0;border-top:1px solid var(--bd);margin:12px 0 10px}
+.pc .sp{padding:0}
+.sp-cap{margin:4px 0 0;text-align:right;font-size:11px;color:var(--fa)}
+/* 한국 종목은 원화만 */
+.m-KR .c-usd{display:none!important}.m-KR .c-krw{display:inline!important}
+/* 지표: 모바일은 한 줄(라벨 앞·숫자 뒤, 넘치면 가로 스크롤), 데스크톱은 스탯 타일(라벨 위·숫자 아래) */
+.mx{display:flex;align-items:center;gap:0;padding:2px 4px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;min-height:40px;font-size:13px}
+.mx::-webkit-scrollbar{display:none}
+.mt{display:flex;align-items:baseline;gap:6px;padding:0 12px;border-left:1px solid var(--bd)}
+.mt:first-child{padding-left:0;border-left:0}
+.mt .lb{font-size:12px;color:var(--fa);display:inline-flex;align-items:center}
+.mt b{font-weight:650;color:var(--tx)}.mt b.up{color:var(--up)}.mt b.down{color:var(--down)}
+.mt b small{font-size:11px;font-weight:500;color:var(--fa)}
+.mt-w .lb,.mt-w b{color:var(--warn)}
+.ti{display:inline-grid;place-items:center;width:28px;height:28px;margin:-8px -6px -8px -2px;color:var(--fa);font-size:12px}
+.tipbox{position:absolute;z-index:50;background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;color:var(--tx);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.tipbox span{color:var(--mu);font-size:11.5px}.tipbox p{margin:4px 0 0;color:var(--mu)}
+.exh{display:flex;justify-content:space-between;margin:0;padding:0 16px 6px;font-size:11px;color:var(--fa)}
+.sc .acc{margin-top:0}
+@media (min-width:900px){
+  .sg{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
+  .mx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;overflow:visible;white-space:normal}
+  .mt{flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf)}
+  .mt:first-child{padding-left:12px;border-left:1px solid var(--bd)}
+  .mt b{font-size:16px}
+  .mt-w{grid-column:1/-1}
+  .sp-c{height:260px}
+}
+/* 숫자 폭 변화로 옆 요소가 밀리지 않게(CLS 0) */
+.mt b#mx-gap,.mt b#mx-sp,#mx-f{display:inline-block;min-width:7ch}
+#mx-f{min-width:8ch}
+.exc-2 [data-f=f]{min-width:5em}
+.bl .bvc{display:inline-block;min-width:6.5ch}
+

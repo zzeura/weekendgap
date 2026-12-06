@@ -17,7 +17,7 @@ const firstLabel = ko ? `${fp.m}월 ${fp.d}일(${weekday(fp.wd, lang)[0]})` : `$
   <article class="doc" style="max-width:none">
     <h1>{ko ? '적중률 기록' : 'Accuracy record'}</h1>
     <p>{ko
-      ? '휴장 후 첫 거래일마다 개장 5분 전 대표가(주말 예상가)와 개장 5분 후 오라클가(실제 시초가)를 기록합니다. 오차 = 예상가 ÷ 시초가 − 1, 방향 적중 = 직전 종가 대비 방향이 같았는지.'
+      ? '휴장 후 첫 거래일마다 개장 5분 전 선물가(주말 예상가)와 개장 5분 후 지수가(실제 시초가)를 기록합니다. 오차 = 예상가 ÷ 시초가 − 1, 방향 적중 = 직전 종가 대비 방향이 같았는지.'
       : 'On each first trading day after a break we record the representative price 5 minutes before the open and the oracle price 5 minutes after.'}
       <a href={`/${lang}/methodology#accuracy`}>{ko ? '방법론' : 'Methodology'}</a></p>
     <div id="acc-root" class="acc-root" data-empty={ko ? `기록 수집 중(첫 집계: ${firstLabel})` : `Collecting records (first tally: ${firstLabel})`}>

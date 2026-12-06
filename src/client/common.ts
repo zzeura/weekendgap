@@ -1,6 +1,7 @@
 // 모든 페이지 공통: 테마 토글, 등락 색 규칙, 관심종목 별, 검색창
 import { get, set, syncStars, toggleWatch } from './prefs';
 import { initSearch, supportedIndex } from './search-ui';
+import { TERMS, type TermKey } from '../lib/terms';
 
 const root = document.documentElement;
 
@@ -69,3 +70,30 @@ if (pending.length) {
     set('wg:notify', pending.filter((x) => !have.has(x.t))); // 한 번 알린 종목은 목록에서 뺀다
   });
 }
+
+// 용어 ⓘ: 원어와 한두 문장 설명을 문서 위에 겹쳐 띄운다(레이아웃 이동 없음)
+let tipBox: HTMLDivElement | null = null;
+function closeTip() { tipBox?.remove(); tipBox = null; }
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('button[data-tip]');
+  if (!b) { if (tipBox && !tipBox.contains(e.target as Node)) closeTip(); return; }
+  e.preventDefault();
+  e.stopPropagation();
+  const same = tipBox?.dataset.k === b.dataset.tip;
+  closeTip();
+  if (same) return;
+  const t = TERMS[root.lang === 'en' ? 'en' : 'ko'][b.dataset.tip as TermKey];
+  if (!t) return;
+  tipBox = document.createElement('div');
+  tipBox.className = 'tipbox';
+  tipBox.dataset.k = b.dataset.tip!;
+  tipBox.setAttribute('role', 'dialog');
+  tipBox.innerHTML = `<b>${t.label}</b> <span>${t.orig}</span><p>${t.desc}</p>`;
+  document.body.appendChild(tipBox);
+  const r = b.getBoundingClientRect();
+  const w = Math.min(300, window.innerWidth - 24);
+  tipBox.style.width = `${w}px`;
+  tipBox.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + window.scrollX}px`;
+  tipBox.style.top = `${r.bottom + window.scrollY + 6}px`;
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTip(); });

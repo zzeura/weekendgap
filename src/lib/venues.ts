@@ -4,9 +4,9 @@ import dexes from '../../data/dexes.json';
 const map = dexes as Record<string, string>;
 export const dexLabel = (dex?: string) => (dex ? map[dex] ?? dex : 'Hyperliquid');
 
-/** 짧은 이름: "바이낸스" / "HL xyz" */
+/** 거래소 이름: "바이낸스" / "하이퍼리퀴드(io)" */
 export const venueShort = (v: { ex: string; dex?: string }, lang: 'ko' | 'en' = 'ko') =>
-  v.ex === 'bn' ? (lang === 'ko' ? '바이낸스' : 'Binance') : `HL ${v.dex ?? ''}`.trim();
+  v.ex === 'bn' ? (lang === 'ko' ? '바이낸스' : 'Binance') : lang === 'ko' ? `하이퍼리퀴드(${v.dex ?? ''})` : `Hyperliquid (${v.dex ?? ''})`;
 
 /** 헤드라인 라벨: "바이낸스 기준" / "Hyperliquid xyz 기준" */
 export const headLabel = (v: { ex: string; dex?: string } | null | undefined, lang: 'ko' | 'en' = 'ko', provisional = false) => {

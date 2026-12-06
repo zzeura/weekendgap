@@ -1,6 +1,6 @@
 // 상단 검색창: 지원 종목 인덱스는 즉시, 전체 종목은 첫 입력 때 지연 로드. 서버 호출 없음(정적 JSON만).
 import { prepare, search, type Prepared, type SearchItem } from '../lib/search';
-import { pct, dir } from '../lib/format';
+import { pctArrow, dir } from '../lib/format';
 import { iconColor, iconLetter } from '../lib/icon-color';
 import { get, set } from './prefs';
 import { liveChg, lang as getLang } from './state';
@@ -68,7 +68,7 @@ export function initSearch() {
         : `<span class="ic ic20 icf" style="background:${iconColor(p.t)}" aria-hidden="true">${esc(iconLetter(p.t))}</span>`) : '')
       + `<span class="dd-n">${esc(name)}</span><span class="dd-t">${esc(p.t)}</span><span class="dd-r">`
       + (p.l ? `<span class="lq" title="${L.low}">⚠︎</span>` : '')
-      + (c !== undefined ? `<span class="num ${dir(c)}">${pct(c)}</span>` : '')
+      + (c !== undefined ? `<span class="num ${dir(c)}">${pctArrow(c)}</span>` : '')
       + (p.s ? '' : `<span class="dd-u">${L.un}</span>`)
       + '</span></div>';
   }

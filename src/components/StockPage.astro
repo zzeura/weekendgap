@@ -6,7 +6,8 @@ import { related, clientQuote, snapshot, listing, type StockVM } from '../lib/da
 import { stockFaq, faqJsonLd } from '../lib/faq';
 import { usd as usdF, krw as krwF, pts, pct, pctArrow, dir, compactUsd, weekday, type Lang } from '../lib/format';
 import { localParts, marketTz, nextSession, isFirstDayAfterBreak } from '../lib/market';
-import { sessionKind, sessionLabel, basisWord } from '../lib/session';
+import { basisWord, statusText } from '../lib/session';
+import { TERMS, type TermKey } from '../lib/terms';
 import { dexLabel, venueShort } from '../lib/venues';
 import { vsHead } from '../lib/price';
 import { t } from '../lib/i18n';
@@ -27,7 +28,7 @@ const title = ko
   ? `${s.ko} 주말 시세·야간 가격 (${s.t}) 실시간 | WeekendGap`
   : `${s.en} (${s.t}) weekend & overnight price, live | WeekendGap`;
 const desc = ko
-  ? `${s.ko}(${s.t})의 주말·야간 참고 시세. 거래대금 1위 해외 무기한선물 거래소의 마크가를 그대로 보여 주고, 기준가·출처·갱신 시각, 다른 거래소 가격, 펀딩비, 스프레드를 함께 보여 줍니다.`
+  ? `${s.ko}(${s.t})의 주말·야간 참고 시세. 거래대금 1위 해외 무기한선물 거래소의 선물가를 그대로 보여 주고, 기준가·갱신 시각, 다른 거래소 가격, 펀딩비, 호가 차이를 함께 보여 줍니다.`
   : `Weekend and overnight reference price for ${s.en} (${s.t}) from the top-volume perpetual futures venue, with base price, other venues, funding and spread.`;
 
 const lst = listing(s); // 기준가·거래 시간은 상장 시장 기준
@@ -37,11 +38,10 @@ const bp = s.baseTs ? localParts(tz, s.baseTs) : null;
 const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 const basisWhen = bp ? `${bp.m}/${bp.d} ${hhmm(bp.h, bp.mi)} ${lst === 'US' ? 'ET' : 'KST'}` : '';
 // 기준 문구: 공식 종가면 출처, 아니면 "선물 기준 추정, 공식 종가와 ±x.xx% 이내"(실험 실측 최대 오차)
-const krNote = s.mkt === 'KR' && !isIdx ? (ko ? ' (달러 기준 오차. 원화 환산 시 환율 차이가 더해질 수 있어요)' : ' (USD-based; KRW conversion may add an FX difference)') : '';
 const basisNote = s.baseKind === 'official'
   ? (ko ? `공식 정규장 종가 · 출처 ${sourceLabel(s.baseSrc, lang)}` : `official close · source ${sourceLabel(s.baseSrc, lang)}`)
   : s.baseErr !== null
-    ? (ko ? `선물 기준 추정으로 공식 종가와 ±${s.baseErr.toFixed(2)}% 이내${krNote}` : `Futures-based estimate, within ±${s.baseErr.toFixed(2)}% of the official close${krNote}`)
+    ? (ko ? `선물 기준 추정으로 공식 종가와 ±${s.baseErr.toFixed(2)}% 이내` : `Futures-based estimate, within ±${s.baseErr.toFixed(2)}% of the official close`)
     : (ko ? '선물 기준 추정(오차 미측정)' : 'Futures-based estimate (error not measured)');
 const absChg = s.rep !== null && s.base !== null ? s.rep - s.base : null;
 const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
@@ -67,116 +67,97 @@ type Q = StockVM['quotes'][number];
 const venueLong = (q: Q) => (q.ex === 'hl' ? `Hyperliquid ${dexLabel(q.dex)} · ${q.sym}` : `Binance USDⓈ-M · ${q.sym}`);
 // 표·카드: 헤드라인 먼저, 나머지는 거래대금 순
 const rows = [...s.quotes].sort((a, b) => (a.sym === s.headSym ? -1 : b.sym === s.headSym ? 1 : b.vol - a.vol));
-const vh = (q: Q) => (q.sym === s.headSym ? (ko ? '기준' : 'base') : s.rep ? pct(vsHead(q.px, s.rep), 2) : '—');
-const headName = head ? (head.ex === 'bn' ? (ko ? '바이낸스' : 'Binance') : `Hyperliquid ${head.dex}`) : '';
+const vh = (q: Q) => (q.sym === s.headSym ? (ko ? '메인' : 'main') : s.rep ? pct(vsHead(q.px, s.rep), 2) : '—');
+const headName = head ? venueShort(head, lang) : '';
+const TT = TERMS[lang];
+// ⓘ 버튼(용어 설명 팝오버는 공통 스크립트가 띄운다)
+const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" aria-label="${TT[k].label} 설명">ⓘ</button>`;
+const isKR = s.mkt === 'KR';
 ---
 <Base lang={lang} title={title} description={desc} path={`/stock/${s.t}`} noindex={s.retiredNoindex} jsonLd={faqJsonLd(faq)}>
   {s.retired && <p class="retired" role="status">{d.retiredBanner(s.retired)}</p>}
   <div class={`sg m-${s.mkt}`} id="stock" data-t={s.t} data-lang={lang} data-base={s.base ?? ''} data-kind={s.kind} data-head={s.headSym ?? ''} data-rate={rate} data-mkt={s.mkt}>
     <div class="mc">
-      <section class="pb card" aria-label={name}>
-        <div class="pb-h">
-          <Icon t={s.t} size={40} eager />
-          <h1>{name}<span class="tk">{s.t}</span></h1>
-          <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={d.watchAdd}></button>
-        </div>
+      <div class="th">
+        <Icon t={s.t} size={40} eager />
+        <h1>{name}<span class="tk">{s.t}</span></h1>
+        <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={d.watchAdd}></button>
+      </div>
+
+      <section class="pc card" aria-label={name}>
+        <p class="st" id="st"><span class="dot"></span><span id="stx">{statusText(lst, now, lang, null)}</span></p>
         {s.rep !== null && (
           <Fragment>
-            <div class="pb-p">
-              <span class:list={['px', { pending }]} id="px" data-lp={`${s.t}|px`}><span class="c-usd">{usd(s.rep)}</span><span class="c-krw">{krw(s.rep * rate, lang)}</span></span>
+            <div class="pp">
+              {isKR || isIdx
+                ? <span class:list={['px', { pending }]} id="px" data-lp={`${s.t}|px`}><span class="c-usd">{usd(s.rep)}</span><span class="c-krw">{krw(s.rep * rate, lang)}</span></span>
+                : <button type="button" class:list={['px tap', { pending }]} id="px" data-lp={`${s.t}|px`} style={`min-width:${Math.max(usd(s.rep).length, krw(s.rep * rate, lang).length) - 0.5}ch`} aria-label={ko ? '달러·원화 전환' : 'Switch USD/KRW'}><span class="c-usd">{usd(s.rep)}</span><span class="c-krw">{krw(s.rep * rate, lang)}</span></button>}
+              {!isKR && !isIdx && <span class="swap" aria-hidden="true">⇄</span>}
               <span class:list={['pchg', dir(s.chg), { pending }]} id="chg" data-lp={`${s.t}|chg`}>{pctArrow(s.chg)}</span>
             </div>
-            {!isIdx && <p class:list={['pb-sub num', { pending }]} id="pxs" data-lp={`${s.t}|sub`}><span class="c-usd">≈ {krw(s.rep * rate, lang)}</span><span class="c-krw">≈ {usd(s.rep)}</span></p>}
+            <div class="bl" id="basis" title={`${basisWhen}${s.baseSrc ? ` · ${sourceLabel(s.baseSrc, lang)}` : ''}`}>
+              <span class="lb" id="basis-t">{basisWord(lst, now, lang)}</span>
+              <b class="bv num"><span class="c-usd" id="basis-u">{s.base !== null ? usd(s.base) : '—'}</span><span class="c-krw" id="basis-k">{s.base !== null ? krw(s.base * rate, lang) : '—'}</span></b>
+              {absChg !== null && <span class={`bvc num ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd">{sign(absChg)}{usd(Math.abs(absChg))}</span><span class="c-krw">{sign(absChg)}{krw(Math.abs(absChg) * rate, lang)}</span></span>}
+              <span class="lb" id="basis-k2">{s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'est.')}</span><button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button>
+              <div class="bpop" id="bpop" role="dialog" hidden>
+                <p id="bpop-t">{basisNote}</p>
+                <p>{ko ? '공식 종가는 증권사 앱에서 확인하세요.' : 'Check the official close in your brokerage app.'}</p>
+                {!isIdx && <p id="fx">{fxLabel}</p>}
+                <a href={`/${lang}/methodology#base`}>{ko ? '기준가 방법론 →' : 'Methodology →'}</a>
+              </div>
+            </div>
           </Fragment>
         )}
-        {/* 상태 줄: 점 + 한 덩어리 텍스트(문구가 바뀌어도 텍스트 노드가 통째로 교체되어 다른 요소가 밀리지 않는다) */}
-        <p class="pb-st" id="upd"><span class="dot"></span><span id="stx">{ko ? '갱신 중' : 'updating'} · {sessionLabel(sessionKind(lst, now), lang)} · {headName}</span><span class="pb-thin" id="thin" data-on={s.thin ? '1' : '0'}> · {ko ? '호가 얇음' : 'thin book'}</span></p>
-        <hr class="pb-hr" />
-        <div class="pb-b" id="basis" title={`${basisWhen}${s.baseSrc ? ` · ${sourceLabel(s.baseSrc, lang)}` : ''}`}>
-          <p class="pb-bl"><span id="basis-t">{basisWord(lst, now, lang)}</span> · <span id="basis-k2">{s.baseKind === 'official' ? (ko ? '공식' : 'official') : (ko ? '추정' : 'estimate')}</span><button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button></p>
-          <p class="pb-bv num">
-            <span class="bvm" id="basis-m"><span class="c-usd" id="basis-u">{s.base !== null ? usd(s.base) : '—'}</span><span class="c-krw" id="basis-k">{s.base !== null ? krw(s.base * rate, lang) : '—'}</span></span>
-            {absChg !== null && <span class={`bvc ${dir(s.chg)}`} id="chga" data-lp={`${s.t}|chga`}><span class="c-usd">{sign(absChg)}{usd(Math.abs(absChg))}</span><span class="c-krw">{sign(absChg)}{krw(Math.abs(absChg) * rate, lang)}</span></span>}
-            {s.mkt === 'KR' && !isIdx && s.base !== null && <span class="bvs" id="basis-s2"><span class="c-usd">{krw(s.base * rate, lang)}</span><span class="c-krw">{usd(s.base)}</span></span>}
-          </p>
-          <div class="bpop" id="bpop" role="dialog" hidden>
-            <p id="bpop-t">{basisNote}</p>
-            <p>{ko ? '공식 종가는 증권사 앱에서 확인하세요.' : 'Check the official close in your brokerage app.'}</p>
-            {!isIdx && <p id="fx">{fxLabel}</p>}
-            <a href={`/${lang}/methodology#base`}>{ko ? '기준가 방법론 →' : 'Methodology →'}</a>
+        <hr class="pc-hr" />
+        <div class="sp">
+          <div class="sp-box">
+            <canvas class="sp-c" id="spark" role="img" aria-label={d.chartHint}></canvas>
+            <div class="sp-tip num" id="sptip" hidden></div>
           </div>
+          <p class="sp-cap" id="spsrc">{headName}</p>
         </div>
       </section>
-
-      <section class="sp card" aria-label={d.chartHint}>
-        <div class="sp-box">
-          <canvas class="sp-c" id="spark" role="img" aria-label={d.chartHint}></canvas>
-          <div class="sp-tip num" id="sptip" hidden></div>
-        </div>
-        <div class="sp-f"><span>{bp ? `${weekday(bp.wd, lang).slice(0, ko ? 1 : 3)} ${hhmm(bp.h, bp.mi)}` : ''}</span><span id="spsrc">{d.chartHint}</span><span>{ko ? '지금' : 'now'}</span></div>
-      </section>
-
-      <a class="mx num" id="mx" href={`/${lang}/methodology#metrics`} title={ko ? '지표 설명' : 'About these metrics'}>
-        <span>{ko ? '갭 신호' : 'Gap'} <b id="mx-gap" class={dir(s.gap)}>{pct(s.gap)}</b></span>
-        <span>{ko ? '펀딩' : 'Funding'} <b id="mx-f">{pct1(s.funding)}</b>{ko ? '/연' : '/yr'}</span>
-        <span>{ko ? '스프레드' : 'Spread'} <b id="mx-sp">{sp2(s.spread)}</b></span>
-        {s.liq === 'low' && <span class="mx-w">⚠︎ {ko ? '거래 적음' : 'Thin trading'}</span>}
-        <span class="mx-s" id="mx-s">{headName}</span>
-        <span class="mx-i" aria-hidden="true">ⓘ</span>
-      </a>
     </div>
 
-    <div class="sc">
+    <aside class="sc">
+      <div class="mx num" id="mx">
+        <div class="mt"><span class="lb">{TT.gap.label}<Fragment set:html={tip('gap')} /></span><b id="mx-gap" class={dir(s.gap)}>{pct(s.gap)}</b></div>
+        <div class="mt"><span class="lb">{TT.funding.label}<Fragment set:html={tip('funding')} /></span><b><span id="mx-f">{pct1(s.funding)}</span><small>{ko ? '/년' : '/yr'}</small></b></div>
+        <div class="mt"><span class="lb">{TT.spread.label}<Fragment set:html={tip('spread')} /></span><b id="mx-sp">{sp2(s.spread)}</b></div>
+        {s.liq === 'low' && <div class="mt mt-w"><span class="lb">{ko ? '거래 적음' : 'Thin trading'}</span><b>⚠︎</b></div>}
+      </div>
+
       <details class="card exd" id="exd" open>
         <summary>{d.exchanges}<span class="bg w exdv" id="divb" hidden={!s.diverge}>⚠︎{d.diverge}</span></summary>
-        <div class="ex-w">
-          <table class="ex num">
-            <thead><tr>
-              <th scope="col">{d.exchange}</th><th scope="col">{ko ? '마크가' : 'Mark'}</th><th scope="col">{ko ? '헤드라인 대비' : 'vs head'}</th><th scope="col">{ko ? '오라클' : 'Oracle'}</th>
-              <th scope="col">{ko ? '스프레드' : 'Spread'}</th><th scope="col">{ko ? '펀딩/연' : 'Fund/yr'}</th><th scope="col">{ko ? '24h 대금' : '24h vol'}</th>
-            </tr></thead>
-            <tbody>
-              {rows.map((q) => (
-                <tr data-sym={q.sym} data-ex={q.ex} class:list={{ head: q.sym === s.headSym }}>
-                  <td title={venueLong(q)}>{venueShort(q, lang)}</td>
-                  <td data-f="px">{q.px > 0 ? usd(q.px) : '—'}</td>
-                  <td data-f="vh">{vh(q)}</td>
-                  <td data-f="ox">{q.ox ? usd(q.ox) : '—'}</td>
-                  <td data-f="sp">{sp2(q.sp)}</td>
-                  <td data-f="f">{pct1(q.f)}</td>
-                  <td data-f="vol">{compactUsd(q.vol)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <p class="exh"><span>{TT.mark.label}<Fragment set:html={tip('mark')} /></span><span>{TT.vsmain.label}<Fragment set:html={tip('vsmain')} /></span></p>
         <ul class="exc num">
           {rows.map((q) => (
             <li data-sym={q.sym} data-ex={q.ex} class:list={{ head: q.sym === s.headSym }}>
               <details>
                 <summary title={venueLong(q)}>
                   <span class="exc-1"><b>{venueShort(q, lang)}</b><span data-f="px">{q.px > 0 ? usd(q.px) : '—'}</span><span class="exc-v" data-f="vh">{vh(q)}</span></span>
-                  <span class="exc-2">{ko ? '스프레드' : 'Spread'} <span data-f="sp">{sp2(q.sp)}</span> · {ko ? '펀딩' : 'Fund'} <span data-f="f">{pct1(q.f)}</span>{ko ? '/연' : '/yr'} · {ko ? '24h' : '24h'} <span data-f="vol">{compactUsd(q.vol)}</span></span>
+                  <span class="exc-2">{TT.spread.label} <span data-f="sp">{sp2(q.sp)}</span> · {TT.funding.label} <span data-f="f">{pct1(q.f)}</span>{ko ? '/년' : '/yr'} · 24h <span data-f="vol">{compactUsd(q.vol)}</span></span>
                 </summary>
-                <p class="exc-o">{ko ? '오라클가' : 'Oracle'} <span data-f="ox">{q.ox ? usd(q.ox) : '—'}</span></p>
+                <p class="exc-o">{TT.index.label} <span data-f="ox">{q.ox ? usd(q.ox) : '—'}</span></p>
               </details>
             </li>
           ))}
         </ul>
         <p class="ex-n">{ko
-          ? `가격은 거래대금 1위 거래소(${headName})의 마크가입니다. 다른 거래소 가격은 위 표에서 비교할 수 있어요.`
-          : `Price is the mark price of the top-volume venue (${headName}). Compare other venues above.`}</p>
+          ? `가격은 거래대금 1위 거래소(${headName})의 선물가입니다. 다른 거래소 가격은 위에서 비교할 수 있어요.`
+          : `Price is the mark of the top-volume venue (${headName}). Compare other venues above.`}</p>
       </details>
-    </div>
+
+      <a class="acc card" id="acc" href={`/${lang}/accuracy#${s.t}`}>
+        <span class="acc-l">{d.accuracy}</span>
+        <span class="acc-t" id="acc-t">{d.mondayCollecting}({d.mondayFirst(firstLabel)})</span>
+        <span class="acc-a" aria-hidden="true">→</span>
+      </a>
+    </aside>
   </div>
 
   <div class="sec"><AdSlot lang={lang} slot="stock-1" /></div>
-
-  <a class="acc card" id="acc" href={`/${lang}/accuracy#${s.t}`}>
-    <span class="acc-l">{d.accuracy}</span>
-    <span class="acc-t" id="acc-t">{d.mondayCollecting}({d.mondayFirst(firstLabel)})</span>
-    <span class="acc-a" aria-hidden="true">→</span>
-  </a>
 
   <section class="sec" aria-labelledby="h-faq">
     <h2 class="sec-h" id="h-faq">{d.faq}</h2>
@@ -193,7 +174,7 @@ const headName = head ? (head.ex === 'bn' ? (ko ? '바이낸스' : 'Binance') : 
       <h2 class="sec-h" id="h-rel">{d.related}</h2>
       <div class="chips" style="flex-wrap:wrap">
         {rel.map((r) => (
-          <a class="chip" href={`/${lang}/stock/${r.t}`}>{ko ? r.ko : r.en}<span class={`chg num ${dir(r.chg)}`}>{pct(r.chg)}</span></a>
+          <a class="chip" href={`/${lang}/stock/${r.t}`}>{ko ? r.ko : r.en}<span class={`chg num ${dir(r.chg)}`}>{pctArrow(r.chg)}</span></a>
         ))}
       </div>
     </section>

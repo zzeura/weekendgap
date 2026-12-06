@@ -24,18 +24,6 @@ const otherHref = `/${other}${path && path !== '/' ? path : ''}`;
     <a href={otherHref} hreflang={other}>{other === 'en' ? 'English' : '한국어'}</a>
   </nav>
   <div class="ft-s">
-    <span id="cur-us-l">{lang === 'ko' ? '미국 종목 통화' : 'US tickers'}</span>
-    <div class="tg" role="group" aria-labelledby="cur-us-l">
-      <button type="button" data-curm="us" data-cur="usd" aria-pressed="true">{lang === 'ko' ? '달러' : 'USD'}</button>
-      <button type="button" data-curm="us" data-cur="krw" aria-pressed="false">{lang === 'ko' ? '원화' : 'KRW'}</button>
-    </div>
-    <span id="cur-kr-l">{lang === 'ko' ? '한국 종목 통화' : 'Korean tickers'}</span>
-    <div class="tg" role="group" aria-labelledby="cur-kr-l">
-      <button type="button" data-curm="kr" data-cur="krw" aria-pressed="true">{lang === 'ko' ? '원화' : 'KRW'}</button>
-      <button type="button" data-curm="kr" data-cur="usd" aria-pressed="false">{lang === 'ko' ? '달러' : 'USD'}</button>
-    </div>
-  </div>
-  <div class="ft-s">
     <span id="ud-l">{d.colorRule}</span>
     <div class="tg" role="group" aria-labelledby="ud-l">
       <button type="button" data-ud="kr" aria-pressed={lang === 'ko' ? 'true' : 'false'}>{d.colorKr}</button>
