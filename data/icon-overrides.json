@@ -1,0 +1,4 @@
+{
+ "_why": "아이콘 수동 지정. fallback: 로고가 그 종목 것인지 확인되지 않아 글자 대체 아이콘으로 고정(build-icons가 매일 갱신해도 덮어쓰지 않는다)",
+ "fallback": ["BOT", "CYPH", "KSTR", "SECZ", "ZCSH", "BNC", "BSP", "BWET", "SHAZ", "FWDI", "FRHC", "USAR"]
+}

@@ -23,6 +23,9 @@ const SIZE = 64, PAD = 0.12, MAX_BYTES = 6 * 1024;
 
 const universe = JSON.parse(fs.readFileSync(new URL('../data/universe.json', import.meta.url), 'utf8')) as { stocks: { t: string }[] };
 const domains = JSON.parse(fs.readFileSync(new URL('../data/icon-domains.json', import.meta.url), 'utf8')) as Record<string, string>;
+// 수동 지정: 로고 매칭이 확인되지 않은 종목은 대체 아이콘으로 고정(매일 갱신에도 유지)
+const overrides = JSON.parse(fs.readFileSync(new URL('../data/icon-overrides.json', import.meta.url), 'utf8')) as { fallback: string[] };
+const FORCE_FALLBACK = new Set(overrides.fallback);
 fs.mkdirSync(DIR, { recursive: true });
 fs.mkdirSync(RAW, { recursive: true });
 
@@ -98,6 +101,11 @@ async function render(img: Buffer, kind: Kind): Promise<Buffer> {
 const result: Record<string, { kind: Kind | 'fallback'; hash?: string }> = {};
 for (const { t } of universe.stocks) {
   const out = new URL(`${t}.webp`, DIR);
+  if (FORCE_FALLBACK.has(t)) {
+    if (fs.existsSync(out)) fs.unlinkSync(out);
+    result[t] = { kind: 'fallback' };
+    continue;
+  }
   if (!force && fs.existsSync(out)) continue;
   try {
     const raw = await fetchRaw(t);
