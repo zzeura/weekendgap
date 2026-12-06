@@ -3,7 +3,7 @@ import { API_BASE } from '../config';
 
 export interface BaseResp {
   fx: { rate: number; src: 'interbank' | 'usdt'; date: string } | null;
-  base: Record<string, { px: number; ts: number }>;
+  base: Record<string, { px: number; ts: number; kind?: 'official' | 'provisional'; src?: string }>;
 }
 
 export async function fetchBase(): Promise<BaseResp | null> {

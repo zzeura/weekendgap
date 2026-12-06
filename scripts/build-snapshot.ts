@@ -8,7 +8,7 @@ import { lastClose, type Market } from '../src/lib/market.ts';
 import { SITE } from '../src/config.ts';
 
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number }
-interface Stock { t: string; mkt: Market; venues: Venue[] }
+interface Stock { t: string; mkt: Market; lst?: Market; venues: Venue[] }
 
 const DATA = new URL('../data/', import.meta.url);
 const universe = JSON.parse(fs.readFileSync(new URL('universe.json', DATA), 'utf8')) as { stocks: Stock[] };
@@ -66,9 +66,9 @@ async function main() {
   const prevSnap = (() => { try { return JSON.parse(fs.readFileSync(new URL('snapshot.json', DATA), 'utf8')); } catch { return null; } })();
 
   // 기준가 1순위: D1에 기록된 마지막 정규장 종가(oraclePx)
-  let d1: Record<string, { px: number; ts: number }> = {};
+  let d1: Record<string, { px: number; ts: number; kind?: string; src?: string }> = {};
   try {
-    d1 = (await getJson<{ base: Record<string, { px: number; ts: number }> }>(`${process.env.BASE_API_URL || SITE + '/api/base'}`)).base ?? {};
+    d1 = (await getJson<{ base: typeof d1 }>(`${process.env.BASE_API_URL || SITE + '/api/base'}`)).base ?? {};
   } catch { console.warn('· /api/base 없음 → 1분 캔들 종가로 대체'); }
 
   const q: Record<string, unknown> = {};
@@ -101,9 +101,12 @@ async function main() {
         };
       }
     }
-    const close = lastClose(s.mkt, now).close;
-    let base: number | null = null, baseSrc: 'd1' | 'candle' | null = null;
-    if (d1[s.t] && d1[s.t].ts === close) { base = d1[s.t].px; baseSrc = 'd1'; }
+    const close = lastClose(s.lst ?? s.mkt, now).close; // 상장 시장 기준
+    // baseKind: 'official'(공식 종가) | 'provisional'(임시: 선물 오라클·인덱스·1분봉), baseSrc: D1 src 형식 문자열
+    let base: number | null = null, baseKind: 'official' | 'provisional' | null = null, baseSrc: string | null = null;
+    if (d1[s.t] && d1[s.t].ts === close) {
+      base = d1[s.t].px; baseKind = d1[s.t].kind === 'official' ? 'official' : 'provisional'; baseSrc = d1[s.t].src ?? null;
+    }
     else {
       // 2순위: 폐장 직전 1분 캔들 종가. Binance(가벼움) → HL 순
       const bn = s.venues.find((x) => x.ex === 'bn' && v[x.sym]);
@@ -112,26 +115,31 @@ async function main() {
         if (bn && binanceOk) {
           const k = await getJson<[number, string, string, string, string][]>(
             `https://fapi.binance.com/fapi/v1/klines?symbol=${bn.sym}&interval=1m&endTime=${close - 1}&limit=1`);
-          if (k[0] && close - k[0][0] <= 10 * 60_000) base = Number(k[0][4]);
+          if (k[0] && close - k[0][0] <= 10 * 60_000) { base = Number(k[0][4]); baseSrc = `bn:kline:${bn.sym}`; }
         }
         if (base === null && h) {
           const k = await hlCandle<{ t: number; c: string }[]>({ type: 'candleSnapshot', req: { coin: h.sym, interval: '1m', startTime: close - 10 * 60_000, endTime: close } });
           const last = k.filter((c) => c.t < close).at(-1);
-          if (last) base = Number(last.c);
+          if (last) { base = Number(last.c); baseSrc = `hl:candle:${h.sym}`; }
         }
-        if (base !== null) baseSrc = 'candle';
+        if (base !== null) baseKind = 'provisional';
       } catch (e) { console.warn(`· ${s.t} 기준가 조회 실패: ${(e as Error).message}`); }
     }
-    if (base === null && prevSnap?.q?.[s.t]?.baseTs === close && prevSnap.q[s.t].base) {
-      base = prevSnap.q[s.t].base; baseSrc = prevSnap.q[s.t].baseSrc; // 같은 종가 시점이면 이전 값 재사용
+    const prevQ = prevSnap?.q?.[s.t];
+    // 임시 값끼리는 Binance 1분봉이 HL 1분봉보다 우선(2026-12-04 비교: 최대 오차 0.26% vs 1.10%). 빌드 서버가 Binance에 막혀도 이전 값 유지
+    const prevBetter = prevQ?.baseKind !== 'official' && String(prevQ?.baseSrc ?? '').startsWith('bn:') && String(baseSrc ?? '').startsWith('hl:');
+    if (prevQ?.baseTs === close && prevQ.base && (base === null || prevBetter || (prevQ.baseKind === 'official' && baseKind !== 'official'))) {
+      // 같은 종가 시점이면 이전 값 재사용(공식 값은 임시 값보다 우선)
+      base = prevQ.base; baseKind = prevQ.baseKind ?? 'provisional'; baseSrc = prevQ.baseSrc ?? null;
     }
-    q[s.t] = { v, base, baseTs: close, baseSrc };
+    q[s.t] = { v, base, baseTs: close, baseKind, baseSrc };
   });
 
   const fx = await fetchFx();
   fs.writeFileSync(new URL('snapshot.json', DATA), JSON.stringify({ ts: now, fx, q }));
   const nb = Object.values(q).filter((x: any) => x.base === null).length;
-  console.log(`snapshot: ${stocks.length} stocks · fx ${fx.rate} (${fx.src}) · 기준가 없음 ${nb}`);
+  const no = Object.values(q).filter((x: any) => x.baseKind === 'official').length;
+  console.log(`snapshot: ${stocks.length} stocks · fx ${fx.rate} (${fx.src}) · 공식 종가 ${no} · 임시 ${stocks.length - no - nb} · 기준가 없음 ${nb}`);
 }
 
 main().catch((e) => {

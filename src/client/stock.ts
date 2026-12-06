@@ -7,13 +7,14 @@ import { sparkline } from './spark';
 import { loadCandles, fallbackBase } from './candles';
 import { startFeed } from './feed';
 import { fetchBase } from './base';
+import { sourceLabel } from '../lib/eod';
 import { set } from './prefs';
 import { liveChg, lang as getLang } from './state';
 
 interface V { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number; px: number; ox: number | null; f: number | null; sp: number | null; vol: number }
 interface Q {
-  t: string; mkt: Market; kind: 'stock' | 'etf' | 'index'; ts: number;
-  base: number | null; baseTs: number | null;
+  t: string; mkt: Market; lst: Market; kind: 'stock' | 'etf' | 'index'; ts: number;
+  base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | null; baseSrc: string | null;
   venues: V[];
   fx: { rate: number; src: string; date: string };
 }
@@ -24,7 +25,7 @@ const lang = getLang();
 const ko = lang === 'ko';
 const root = el('stock')!;
 const pb = root.querySelector('.pb')!;
-const tz = marketTz(q.mkt);
+const tz = marketTz(q.lst); // 상장 시장 시간대
 const isIdx = q.kind === 'index';
 let rate = q.fx.rate;
 let base = q.base;
@@ -183,14 +184,22 @@ fetchBase().then((b) => {
       : `${ko ? '환율' : 'FX'} ${rate.toLocaleString('en-US', { maximumFractionDigits: 2 })} (${b.fx.date.slice(5).replace('-', '/')} ECB)`;
   }
   const x = b.base[q.t];
-  if (x && q.baseTs !== null && x.ts >= q.baseTs) {
+  // 더 새 종가이거나, 같은 시점이면 공식 값이 임시 값을 대체한다(임시가 공식을 덮어쓰지는 않음)
+  if (x && q.baseTs !== null && (x.ts > q.baseTs || (x.ts === q.baseTs && (x.kind === 'official' || q.baseKind !== 'official')))) {
     base = x.px;
     if (x.ts > q.baseTs) {
       const l = localParts(tz, x.ts);
-      el('basis-t')!.textContent = ko ? `${weekday(l.wd, lang)} 종가 대비` : `vs ${weekday(l.wd, lang)} close`;
-      el('basis-w')!.textContent = `${l.m}/${l.d} ${String(l.h).padStart(2, '0')}:${String(l.mi).padStart(2, '0')} ${q.mkt === 'US' ? 'ET' : 'KST'}`;
+      el('basis-t')!.textContent = ko ? `${weekday(l.wd, lang)} 종가` : `${weekday(l.wd, lang)} close`;
     }
     setPair(el('basis'), usd(x.px), krw(x.px * rate, lang));
+    const src = el('basis-s');
+    if (src) {
+      const official = x.kind === 'official';
+      src.textContent = official
+        ? `${ko ? '출처' : 'source'} ${sourceLabel(x.src, lang)}`
+        : (ko ? '임시 기준가(선물 기준)' : 'provisional (futures-based)');
+      src.classList.toggle('prov', !official);
+    }
   }
   render();
 }).then(async () => {

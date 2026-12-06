@@ -18,7 +18,8 @@ import { binanceStockContracts, getJson, metaAndAssetCtxs, perpDexs, SEC_UA } fr
 
 type Market = 'US' | 'KR';
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number }
-interface Stock { t: string; en: string; mkt: Market; kind: 'stock' | 'etf' | 'index'; theme: string; added: string; code?: string; venues: Venue[] }
+// mkt = 화면 섹션(한국/미국), lst = 상장 시장(기준가·거래 시간). lst가 없으면 mkt와 같다
+interface Stock { t: string; en: string; mkt: Market; lst?: Market; kind: 'stock' | 'etf' | 'index'; theme: string; added: string; code?: string; venues: Venue[] }
 
 const DATA = new URL('../data/', import.meta.url);
 const readJson = <T>(f: string, fallback: T): T => {
@@ -35,7 +36,7 @@ const today = new Date().toISOString().slice(0, 10);
 const baseline = prev.baseline ?? today;
 
 const EXCLUDE = new Set<string>(classify.exclude.list);
-const KR: Record<string, { en: string; hl: string[]; bn: string[]; code?: string; kind: Stock['kind'] }> =
+const KR: Record<string, { en: string; hl: string[]; bn: string[]; code?: string; kind: Stock['kind']; lst?: Market }> =
   Object.fromEntries(Object.entries(classify.kr).filter(([k]) => !k.startsWith('_'))) as any;
 const INDEX: Record<string, { t: string; en: string; mkt: Market }> =
   Object.fromEntries(Object.entries(classify.index).filter(([k]) => !k.startsWith('_'))) as any;
@@ -108,7 +109,7 @@ async function main() {
     const krT = krByBn.get(b.baseAsset);
     if (krT) {
       const k = KR[krT];
-      add(krT, { t: krT, en: k.en, mkt: 'KR', kind: k.kind, ...(k.code ? { code: k.code } : {}) }, { ex: 'bn', sym: b.symbol, fi: b.fi }, mark);
+      add(krT, { t: krT, en: k.en, mkt: 'KR', kind: k.kind, ...(k.lst ? { lst: k.lst } : {}), ...(k.code ? { code: k.code } : {}) }, { ex: 'bn', sym: b.symbol, fi: b.fi }, mark);
       continue;
     }
     if (b.underlyingType !== 'EQUITY' || EXCLUDE.has(b.baseAsset)) { skipped.add(`bn:${b.baseAsset}`); continue; }
@@ -123,7 +124,7 @@ async function main() {
     const krT = krByHl.get(h.base);
     if (krT) {
       const k = KR[krT];
-      add(krT, { t: krT, en: k.en, mkt: 'KR', kind: k.kind, ...(k.code ? { code: k.code } : {}) }, v, h.mark);
+      add(krT, { t: krT, en: k.en, mkt: 'KR', kind: k.kind, ...(k.lst ? { lst: k.lst } : {}), ...(k.code ? { code: k.code } : {}) }, v, h.mark);
       continue;
     }
     const t = h.base;

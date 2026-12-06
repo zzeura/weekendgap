@@ -24,7 +24,8 @@
      "sym": "EWYUSDT",
      "fi": 8
     }
-   ]
+   ],
+   "lst": "US"
   },
   {
    "t": "HANMI",
@@ -97,7 +98,8 @@
      "sym": "KORUUSDT",
      "fi": 8
     }
-   ]
+   ],
+   "lst": "US"
   },
   {
    "t": "KR200",
@@ -206,7 +208,8 @@
      "sym": "SKHYUSDT",
      "fi": 8
     }
-   ]
+   ],
+   "lst": "US"
   },
   {
    "t": "SMSN",

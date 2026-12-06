@@ -61,7 +61,7 @@
   }
  },
  "kr": {
-  "_why": "한국 섹션 종목. hl/bn은 거래소별 기초자산 이름, code는 KRX 종목코드(전체 검색 목록과 중복 제거용)",
+  "_why": "한국 섹션 종목. hl/bn은 거래소별 기초자산 이름, code는 KRX 종목코드(전체 검색 목록과 중복 제거용). lst=US: 미국 상장(나스닥·NYSE)이라 기준가·거래 시간은 미국 장을 따른다",
   "SMSN": {
    "en": "Samsung Electronics",
    "hl": [
@@ -92,7 +92,8 @@
    "bn": [
     "SKHY"
    ],
-   "kind": "stock"
+   "kind": "stock",
+   "lst": "US"
   },
   "HYUNDAI": {
    "en": "Hyundai Motor",
@@ -164,7 +165,8 @@
    "bn": [
     "EWY"
    ],
-   "kind": "etf"
+   "kind": "etf",
+   "lst": "US"
   },
   "KORU": {
    "en": "Direxion Daily South Korea Bull 3X",
@@ -174,7 +176,8 @@
    "bn": [
     "KORU"
    ],
-   "kind": "etf"
+   "kind": "etf",
+   "lst": "US"
   }
  },
  "alias": {

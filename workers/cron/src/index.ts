@@ -2,10 +2,13 @@
 //  1) 종가 스냅샷: 정규장 폐장 1~11분 뒤 각 종목 oraclePx → D1 closes
 //  2) 적중률: 휴장 후 첫 거래일 개장 5분 전 대표가(est), 개장 5분 후 oraclePx(open) → D1 predictions
 //  3) 환율: 10분마다 → KV 'fx'
+//  1b) 공식 종가: 폐장 30분 뒤(미국 16:30 ET)부터 다음 개장 전까지 매 실행마다 EOD 공급자에서 아직 못 받은 종목을 받아
+//      'official'로 덮어쓴다(실패하면 다음 실행에서 재시도). 끝까지 못 받으면 1)의 임시 값이 '임시 기준가'로 남는다.
 //  4) 신규 종목: 매시간 HL·Binance 주식 종목 집합을 KV의 이전 집합과 비교 → 새 종목이 있으면 Pages Deploy Hook(종목당 하루 1회)
 // 기록이 바뀌면 KV 'base'(Pages Function /api/base가 그대로 돌려주는 JSON)를 다시 만든다.
 // 거래 시간은 사이트와 같은 src/lib/market.ts로 판단한다(서머타임·휴장일·지연 개장 포함).
-import { isFirstDayAfterBreak, localParts, marketTz, sessionOn, type Market, type Session } from '../../../src/lib/market';
+import { isFirstDayAfterBreak, lastClose, localParts, marketTz, nextSession, sessionOn, type Market, type Session } from '../../../src/lib/market';
+import { officialClose, type EodProvider } from '../../../src/lib/eod';
 import { weightedMedian } from '../../../src/lib/price';
 import bundledUniverse from '../../../data/universe.json';
 
@@ -14,10 +17,12 @@ interface Env {
   KV: KVNamespace;
   SITE_ORIGIN: string;
   PAGES_DEPLOY_HOOK?: string;
+  EOD_PROVIDER?: string; // 'tiingo'
+  EOD_API_KEY?: string; // secret: wrangler secret put EOD_API_KEY
   DEV_RUN?: string; // 로컬 점검용: wrangler dev --var DEV_RUN:1 일 때만 /__run 허용
 }
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string }
-interface Stock { t: string; mkt: Market; venues: Venue[] }
+interface Stock { t: string; mkt: Market; kind?: string; venues: Venue[] }
 
 const MIN = 60_000;
 const HL = 'https://api.hyperliquid.xyz/info';
@@ -93,12 +98,49 @@ const todaySession = (mkt: Market, now: number): Session | null => {
 
 async function recordCloses(env: Env, mkt: Market, s: Session, list: Stock[]) {
   const ctx = await contexts(list);
-  const stmt = env.DB.prepare('INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src) VALUES (?, ?, ?, ?, ?, ?)');
+  // 임시 값. 이미 공식 종가가 있으면 건드리지 않는다(INSERT OR IGNORE)
+  const stmt = env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?)");
+  const now = Date.now();
   const batch = list.flatMap((x) => {
     const o = oracleOf(x, ctx);
-    return o ? [stmt.bind(x.t, mkt, s.date, s.close, o.px, o.src)] : [];
+    return o ? [stmt.bind(x.t, mkt, s.date, s.close, o.px, o.src, now)] : [];
   });
   if (batch.length) await env.DB.batch(batch);
+  return batch.length;
+}
+
+/**
+ * 공식 종가 수집(재시도 포함). Worker 무료 플랜의 하위 요청 한도(50)를 넘지 않도록 실행당 최대 40종목.
+ * 지수(나스닥100·S&P500)는 주식 EOD 공급자가 다루지 않으므로 임시 값으로 남는다.
+ */
+const OFFICIAL_PER_RUN = 40;
+async function recordOfficialCloses(env: Env, mkt: Market, s: Session, list: Stock[]) {
+  const provider = env.EOD_PROVIDER as EodProvider | undefined;
+  if (!provider || !env.EOD_API_KEY || mkt !== 'US') return 0; // 현재 공급자는 미국 상장 종목만
+  const done = await env.DB.prepare("SELECT t FROM closes WHERE date = ? AND mkt = ? AND kind = 'official'").bind(s.date, mkt).all<{ t: string }>();
+  const have = new Set(done.results.map((r) => r.t));
+  const todo = list.filter((x) => x.kind !== 'index' && !have.has(x.t)).slice(0, OFFICIAL_PER_RUN);
+  const stmt = env.DB.prepare(
+    "INSERT INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'official', ?) "
+    + "ON CONFLICT (t, date) DO UPDATE SET px = excluded.px, src = excluded.src, kind = 'official', fetched_ts = excluded.fetched_ts",
+  );
+  const now = Date.now();
+  const batch: D1PreparedStatement[] = [];
+  for (const x of todo) {
+    try {
+      const r = await officialClose(provider, env.EOD_API_KEY, x.t, s.date);
+      if (r) batch.push(stmt.bind(x.t, mkt, s.date, s.close, r.px, `eod:${provider}`, now));
+    } catch (e) {
+      console.error(`official close ${x.t}: ${(e as Error).message}`); // 다음 실행에서 재시도
+    }
+  }
+  if (batch.length) await env.DB.batch(batch);
+  // 이 거래일의 공식 종가가 다 모이면 한 번 재배포해 정적 HTML 기준가도 공식 값으로 바꾼다
+  const need = list.filter((x) => x.kind !== 'index').length;
+  if (batch.length && have.size + batch.length >= need && env.PAGES_DEPLOY_HOOK && !(await env.KV.get(`hook:official:${mkt}:${s.date}`))) {
+    await env.KV.put(`hook:official:${mkt}:${s.date}`, '1', { expirationTtl: 7 * 86_400 });
+    await fetch(env.PAGES_DEPLOY_HOOK, { method: 'POST' });
+  }
   return batch.length;
 }
 
@@ -147,9 +189,10 @@ async function refreshFx(env: Env) {
 
 /** /api/base 응답을 미리 만들어 KV에 둔다: 종목별 가장 최근 종가 + 환율 */
 async function rebuildBase(env: Env) {
-  const rows = await env.DB.prepare('SELECT t, px, ts FROM closes c WHERE ts = (SELECT MAX(ts) FROM closes WHERE t = c.t)').all<{ t: string; px: number; ts: number }>();
+  const rows = await env.DB.prepare('SELECT t, px, ts, kind, src FROM closes c WHERE ts = (SELECT MAX(ts) FROM closes WHERE t = c.t)')
+    .all<{ t: string; px: number; ts: number; kind: string; src: string }>();
   const fx = await env.KV.get('fx', 'json');
-  const base = Object.fromEntries(rows.results.map((r) => [r.t, { px: r.px, ts: r.ts }]));
+  const base = Object.fromEntries(rows.results.map((r) => [r.t, { px: r.px, ts: r.ts, kind: r.kind, src: r.src }]));
   await env.KV.put('base', JSON.stringify({ fx, base, updated: Date.now() }));
 }
 
@@ -194,9 +237,14 @@ async function run(env: Env, now: number) {
   const all = await stocks(env);
 
   for (const mkt of ['US', 'KR'] as Market[]) {
+    const list = all.filter((x) => x.mkt === mkt);
+    // 공식 종가: 마지막 정규장 폐장 30분 뒤 ~ 다음 개장 전(주말 포함)
+    const lc = lastClose(mkt, now);
+    if (now >= lc.close + 30 * MIN && now < nextSession(mkt, lc.close).open) {
+      jobs.push(recordOfficialCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
+    }
     const s = todaySession(mkt, now);
     if (!s) continue;
-    const list = all.filter((x) => x.mkt === mkt);
     if (now >= s.close + MIN && now < s.close + 11 * MIN) {
       jobs.push(recordCloses(env, mkt, s, list).then(() => { dirty = true; }));
     }

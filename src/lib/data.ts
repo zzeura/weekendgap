@@ -11,11 +11,11 @@ import type { Market } from './market';
 export type Exchange = 'hl' | 'bn';
 export interface Venue { ex: Exchange; dex?: string; sym: string; fi?: number }
 export interface Stock {
-  t: string; en: string; mkt: Market; kind: 'stock' | 'etf' | 'index';
+  t: string; en: string; mkt: Market; lst?: Market; kind: 'stock' | 'etf' | 'index';
   theme: string; added: string; code?: string; venues: Venue[];
 }
 export interface VenueSnap { px: number; ox: number | null; f: number | null; sp: number | null; vol: number }
-interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseSrc: 'd1' | 'candle' | null }
+interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseKind?: 'official' | 'provisional' | null; baseSrc: string | null }
 export interface Fx { rate: number; src: 'interbank' | 'usdt'; date: string; ts: number }
 interface Snapshot { ts: number; fx: Fx; q: Record<string, Quote> }
 
@@ -25,7 +25,9 @@ export interface StockVM extends Stock {
   quotes: VenueQuote[];
   rep: number | null; chg: number | null; vol: number;
   gap: number | null; funding: number | null; spread: number | null; thin: boolean;
-  base: number | null; baseTs: number | null; baseSrc: Quote['baseSrc'];
+  base: number | null; baseTs: number | null; baseSrc: string | null;
+  /** 'official' = 공식 정규장 종가, 'provisional' = 임시 기준가(선물 기준) */
+  baseKind: 'official' | 'provisional' | null;
   liq: Liquidity; diverge: boolean;
   isNew: boolean;
   retired: string | null; // YYYY-MM-DD
@@ -58,6 +60,7 @@ function vm(s: Stock): StockVM {
     chg: a.rep !== null && base !== null ? change(a.rep, base) : null,
     vol: a.vol, gap: a.gap, funding: a.funding, spread: a.spread, thin: a.thin,
     base, baseTs: q?.baseTs ?? null, baseSrc: q?.baseSrc ?? null,
+    baseKind: q?.base == null ? null : q.baseKind === 'official' ? 'official' : 'provisional',
     liq: liquidity(a.vol),
     diverge: a.diverge,
     // 처음 universe를 만든 날(baseline)에 잡힌 종목은 신규가 아니다
@@ -66,6 +69,9 @@ function vm(s: Stock): StockVM {
     retiredNoindex: ret !== null && NOW - Date.parse(ret) > RETIRED_NOINDEX_DAYS * DAY,
   };
 }
+
+/** 상장 시장(기준가·거래 시간 기준). EWY·KORU·SKHY는 한국 섹션이지만 미국 상장 */
+export const listing = (s: { mkt: Market; lst?: Market }): Market => s.lst ?? s.mkt;
 
 export const stocks: StockVM[] = universe.stocks.map(vm);
 export const byTicker = new Map(stocks.map((s) => [s.t, s]));
@@ -89,9 +95,9 @@ export function related(s: StockVM, n = 6): StockVM[] {
 /** 클라이언트에 넘길 시세 정보(종목 페이지 하이드레이션용) */
 export function clientQuote(s: StockVM) {
   return {
-    t: s.t, mkt: s.mkt, kind: s.kind,
+    t: s.t, mkt: s.mkt, lst: listing(s), kind: s.kind,
     venues: s.quotes.map(({ ex, dex, sym, fi, px, ox, f, sp, vol }) => ({ ex, dex, sym, fi, px, ox, f, sp, vol })),
-    base: s.base, baseTs: s.baseTs, ts: snapshot.ts,
+    base: s.base, baseTs: s.baseTs, baseKind: s.baseKind, baseSrc: s.baseSrc, ts: snapshot.ts,
     fx: snapshot.fx,
   };
 }

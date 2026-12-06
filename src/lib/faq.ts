@@ -4,7 +4,7 @@ import type { Lang } from './format';
 export interface QA { q: string; a: string }
 
 export function stockFaq(s: StockVM, lang: Lang): QA[] {
-  const kr = s.mkt === 'KR';
+  const kr = (s.lst ?? s.mkt) === 'KR';
   const close = kr ? '한국 정규장 종가(15:30 KST)' : '미국 정규장 종가(16:00 ET)';
   const venues = [...new Set(s.quotes.map((q) => (q.ex === 'hl' ? 'Hyperliquid' : 'Binance')))].join('·');
   if (lang === 'en') {
