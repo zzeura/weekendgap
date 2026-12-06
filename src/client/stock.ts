@@ -165,16 +165,6 @@ function render() {
     setPair(ca, sign(d) + (isIdx ? pts(Math.abs(d)) : usdLike(Math.abs(d), base)), sign(d) + krw(Math.abs(d) * rate, lang));
     if (ca) ca.className = `bvc ${dir(c)}`;
   }
-  // 지표 줄: 헤드라인 거래소 값 + 끝에 출처
-  const g = el('mx-gap');
-  const gap = v.ox ? rep / v.ox - 1 : null;
-  if (g) { g.textContent = pct(gap); g.className = dir(gap); }
-  const f = el('mx-f');
-  if (f) f.textContent = pct1(v.f);
-  const sp = el('mx-sp');
-  if (sp) sp.textContent = sp2(v.sp);
-  const thin = el('thin');
-  if (thin) thin.dataset.on = v.sp != null && v.sp > THIN_SPREAD ? '1' : '0'; // visibility만 바뀐다(자리 고정)
   venueText = `${venueShort(v, lang)}${provisional ? (ko ? '(임시)' : ' (temp)') : ''}`;
   writeCaption();
   const divb = el('divb');
@@ -189,6 +179,8 @@ function render() {
       cell(row, 'vh', x.sym === v.sym ? (ko ? '메인' : 'main') : pct(vsHead(x.px, rep), 2), fl);
       cell(row, 'ox', x.ox ? (isKRX ? krw(x.ox * rate, lang) : usd(x.ox)) : '—', fl);
       cell(row, 'sp', sp2(x.sp), fl);
+      row.querySelector('[data-f=sp]')?.classList.toggle('w', x.sp != null && x.sp > THIN_SPREAD);
+      cell(row, 'gap', x.ox && x.px > 0 ? pct(x.px / x.ox - 1) : '—', fl);
       cell(row, 'f', pct1(x.f), fl);
       cell(row, 'vol', compactUsd(x.vol), fl);
       row.classList.toggle('head', x.sym === v.sym);

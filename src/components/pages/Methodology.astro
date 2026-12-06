@@ -89,16 +89,16 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
         <tr><td>Nasdaq·Yahoo 공개 페이지</td><td>비공식 API로 약관상 자동 수집·재게시 불가(실험 비교용으로만 조회, 저장·표시하지 않음)</td></tr>
       </tbody></table></div>
 
-      <h2 id="metrics">지표: 지수 대비·펀딩비·호가 차이</h2>
+      <h2 id="metrics">거래소별 가격 표: 호가 차이·펀딩비·지수 대비</h2>
+      <p>종목 페이지의 거래소별 가격 표는 거래소마다 아래 값을 따로 보여 줍니다(합치거나 평균하지 않음).</p>
       <ul>
         <li><b>지수 대비</b>(Mark vs Index) = 선물가 ÷ 지수가 − 1 (지수가: Hyperliquid는 오라클가, Binance는 인덱스가). 선물이 기초자산 기준값보다 얼마나 앞서 움직였는지 보여 줍니다.</li>
         <li><b>펀딩비</b>(Funding rate, 1년 환산): Hyperliquid는 1시간 펀딩 × 8,760, Binance는 펀딩 × (24 ÷ 정산 주기) × 365. 정산 주기는 종목마다 다릅니다(예: 4시간·8시간).</li>
-        <li><b>호가 차이</b>(Bid-ask spread) = (최우선 매도 − 최우선 매수) ÷ 중간가. {(THIN_SPREAD * 100).toFixed(1)}%를 넘으면 "호가 얇음" 배지를 답니다.</li>
-        <li>여러 거래소 값은 24시간 거래대금으로 가중 평균합니다.</li>
+        <li><b>호가 차이</b>(Bid-ask spread) = (최우선 매도 − 최우선 매수) ÷ 중간가. {(THIN_SPREAD * 100).toFixed(1)}%를 넘으면 주황색으로 표시합니다.</li>
       </ul>
 
       <h2 id="liquidity">거래 적음 표시</h2>
-      <p>24시간 거래대금 합계가 ${(LIQ_LOW_USD / 1e3).toFixed(0)}K 미만이면 지표 줄 끝에 "거래 적음"을 붙입니다.</p>
+      <p>24시간 거래대금 합계가 ${(LIQ_LOW_USD / 1e3).toFixed(0)}K 미만이면 종목 이름 옆에 "거래 적음"을 붙입니다.</p>
 
       <h2 id="fx">원화 환산</h2>
       <p>ECB 기준환율(Frankfurter, 은행 간 기준)을 10분마다 확인해 씁니다. <b>주말에는 외환시장도 닫혀 있으므로 금요일 환율이 맞는 값</b>입니다. 조회에 실패하면 Upbit KRW-USDT로 대체하고 "USDT 기준(김프 포함)"이라고 표시합니다. 한국 종목도 거래소 가격은 달러 기준이며 이를 환산합니다.</p>
@@ -122,8 +122,8 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <p>Hyperliquid HIP-3 dexes ({dexList}) and Binance USDⓈ-M contracts with <code>contractType = TRADIFI_PERPETUAL</code> and <code>underlyingType</code> EQUITY or KR_EQUITY. {nUS} US and {nKR} Korean tickers.</p>
       <h2 id="formula">Formula</h2>
       <p>Representative price = 24h-volume-weighted median of marks. Change = representative / base − 1, where base is the last regular-session close (DST and holidays applied). Indices are shown in points.</p>
-      <h2 id="metrics">Metrics</h2>
-      <p>Gap = mark / oracle − 1. Funding annualized (HL hourly × 8,760; Binance × 24/interval × 365). Spread = (ask − bid) / mid; above {(THIN_SPREAD * 100).toFixed(1)}% shows "Thin book".</p>
+      <h2 id="metrics">Exchange table</h2>
+      <p>The exchange table on each stock page shows these per venue (not combined). vs Index = mark / oracle − 1. Funding annualized (HL hourly × 8,760; Binance × 24/interval × 365). Spread = (ask − bid) / mid; above {(THIN_SPREAD * 100).toFixed(1)}% is shown in orange.</p>
       <h2 id="realtime">Realtime</h2>
       <p>Your browser connects directly to the exchanges; no server relay. If Binance is unreachable, its prices are dropped silently.</p>
       <h2 id="limits">Limitations</h2>

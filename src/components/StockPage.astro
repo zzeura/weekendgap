@@ -11,7 +11,7 @@ import { TERMS, type TermKey } from '../lib/terms';
 import { dexLabel, venueShort } from '../lib/venues';
 import { vsHead } from '../lib/price';
 import { t } from '../lib/i18n';
-import { ADS_STOCK_SLOT2 } from '../config';
+import { ADS_STOCK_SLOT2, THIN_SPREAD } from '../config';
 import { sourceLabel } from '../lib/eod';
 
 interface Props { s: StockVM; lang: Lang }
@@ -133,15 +133,10 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
     </div>
 
     <aside class="sc">
-      <div class="mx num" id="mx">
-        <div class="mt"><span class="lb">{TT.gap.label}<Fragment set:html={tip('gap')} /></span><b id="mx-gap" class={dir(s.gap)}>{pct(s.gap)}</b></div>
-        <div class="mt"><span class="lb">{TT.funding.label}<Fragment set:html={tip('funding')} /></span><b><span id="mx-f">{pct1(s.funding)}</span><small>{ko ? '/년' : '/yr'}</small></b></div>
-        <div class="mt"><span class="lb">{TT.spread.label}<Fragment set:html={tip('spread')} /></span><b id="mx-sp">{sp2(s.spread)}</b></div>
-      </div>
-
       <details class="card exd" id="exd" open>
         <summary>{d.exchanges}<span class="bg w exdv" id="divb" hidden={!s.diverge}>⚠︎{d.diverge}</span></summary>
         <p class="exh"><span>{TT.mark.label}<Fragment set:html={tip('mark')} /></span><span>{TT.vsmain.label}<Fragment set:html={tip('vsmain')} /></span></p>
+        <p class="exh exh2"><span>{TT.spread.label}<Fragment set:html={tip('spread')} /></span><span>{TT.funding.label}<Fragment set:html={tip('funding')} /></span><span>{TT.gap.label}<Fragment set:html={tip('gap')} /></span></p>
         <ul class="exc num">
           {rows.map((q) => (
             <li data-sym={q.sym} data-ex={q.ex} class:list={{ head: q.sym === s.headSym }}>
@@ -150,7 +145,7 @@ const tip = (k: TermKey) => `<button class="ti" type="button" data-tip="${k}" ar
                   <span class="exc-1"><b>{venueShort(q, lang)}</b>{isKR
                     ? <span class="exp"><span data-f="px">{q.px > 0 ? krw(q.px * rate, lang) : '—'}</span><small data-f="pxu">{q.px > 0 ? usd(q.px) : ''}</small></span>
                     : <span data-f="px">{q.px > 0 ? usd(q.px) : '—'}</span>}<span class="exc-v" data-f="vh">{vh(q)}</span></span>
-                  <span class="exc-2">{TT.spread.label} <span data-f="sp">{sp2(q.sp)}</span> · {TT.funding.label} <span data-f="f">{pct1(q.f)}</span>{ko ? '/년' : '/yr'} · 24h <span data-f="vol">{compactUsd(q.vol)}</span></span>
+                  <span class="exc-2"><span>{TT.spread.label} <span data-f="sp" class:list={{ w: q.sp !== null && q.sp > THIN_SPREAD }}>{sp2(q.sp)}</span> · {TT.funding.label} <span data-f="f">{pct1(q.f)}</span>{ko ? '/년' : '/yr'} ·</span><span>{TT.gap.label} <span data-f="gap">{q.ox ? pct(q.px / q.ox - 1) : '—'}</span> · 24h <span data-f="vol">{compactUsd(q.vol)}</span></span></span>
                 </summary>
                 <p class="exc-o">{TT.index.label} <span data-f="ox">{q.ox ? (isKR ? krw(q.ox * rate, lang) : usd(q.ox)) : '—'}</span></p>
               </details>

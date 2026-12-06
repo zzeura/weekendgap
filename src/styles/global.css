@@ -180,14 +180,6 @@ html[data-kr=usd] .m-KR .c-krw,html[data-kr=krw] .m-KR .c-usd{display:none}
 .acc-a{color:var(--ac);font-weight:700}
 .acc:hover .acc-t{color:var(--tx)}
 
-/* 지표 줄: 갭·펀딩·스프레드 */
-.mx{display:flex;align-items:center;gap:6px 14px;min-height:36px;padding:0 4px;font-size:12px;color:var(--mu);white-space:nowrap;overflow-x:auto;scrollbar-width:none}
-.mx::-webkit-scrollbar{display:none}
-.mx b{color:var(--tx);font-weight:650;display:inline-block;min-width:6.5ch;text-align:right}
-.mx b.up{color:var(--up)}.mx b.down{color:var(--down)}
-.mx-w{color:var(--warn);font-size:11px}
-.mx-s{margin-left:auto;color:var(--fa);font-size:11px}
-.mx-i{color:var(--fa)}
 .thin[data-on="0"]{visibility:hidden}
 
 details.card>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:0 16px;cursor:pointer;font-weight:650;font-size:15px}
@@ -331,19 +323,13 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .sp-cap{margin:4px 0 0;text-align:right;font-size:11px;color:var(--fa)}
 /* 한국 종목은 원화만 */
 .m-KR .c-usd{display:none!important}.m-KR .c-krw{display:inline!important}
-/* 지표: 모바일은 한 줄(라벨 앞·숫자 뒤, 넘치면 가로 스크롤), 데스크톱은 스탯 타일(라벨 위·숫자 아래) */
-.mx{display:flex;align-items:center;gap:0;padding:2px 4px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;min-height:40px;font-size:13px}
-.mx::-webkit-scrollbar{display:none}
-.mt{display:flex;align-items:baseline;gap:6px;padding:0 12px;border-left:1px solid var(--bd)}
-.mt:first-child{padding-left:0;border-left:0}
-.mt .lb{font-size:12px;color:var(--fa);display:inline-flex;align-items:center}
-.mt b{font-weight:650;color:var(--tx)}.mt b.up{color:var(--up)}.mt b.down{color:var(--down)}
-.mt b small{font-size:11px;font-weight:500;color:var(--fa)}
-.mt-w .lb,.mt-w b{color:var(--warn)}
 .ti{display:inline-grid;place-items:center;width:28px;height:28px;margin:-8px -6px -8px -2px;color:var(--fa);font-size:12px}
 .tipbox{position:absolute;z-index:50;background:var(--sf2);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;color:var(--tx);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 .tipbox span{color:var(--mu);font-size:11.5px}.tipbox p{margin:4px 0 0;color:var(--mu)}
 .exh{display:flex;justify-content:space-between;margin:0;padding:0 16px 6px;font-size:11px;color:var(--fa)}
+.exh2{justify-content:flex-start;gap:14px;margin-top:-4px}
+.exc-2>span{display:block;overflow:hidden;text-overflow:ellipsis}
+.exc-2 [data-f=gap]{min-width:4.4em}.exc-2 [data-f=sp].w{color:var(--warn)}
 .sc .acc{margin-top:0}
 .exc-2 [data-f=f]{min-width:5em}
 
@@ -358,16 +344,6 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 .pp{gap:2px 12px}
 .lqb{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--bd);border-radius:5px;font-size:10.5px;font-weight:600;line-height:16px;color:var(--fa);vertical-align:1px}
 .th h1 .lqb{font-size:11px;line-height:18px;vertical-align:3px}
-/* 지표 줄(모바일): 세 칸 같은 너비, 라벨 위·숫자 아래, 칸 사이 얇은 세로선. 가로 스크롤 없음 */
-@media (max-width:899px){
-  .mx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;overflow:visible;white-space:normal;padding:4px 0}
-  .mt{flex-direction:column;align-items:flex-start;gap:2px;padding:2px 12px;border-left:1px solid var(--bd);min-width:0;text-align:left}
-  .mt:first-child{padding-left:4px;border-left:0}
-  .mt .lb{white-space:nowrap}
-  .mt b{font-size:15px;white-space:nowrap}
-  /* 펀딩 숫자 폭이 바뀌어도 "/년"이 밀리지 않게 자리 고정(왼쪽 정렬) */
-  #mx-f{display:inline-block;min-width:6ch}
-}
 /* 카드 안 제목 줄: 아이콘 36px · 이름 · 티커 · ☆(오른쪽 끝) */
 .pc .th{display:flex;align-items:center;gap:10px;min-height:44px;margin:-6px 0 6px}
 .pc .th h1{font-size:19px}
@@ -383,11 +359,6 @@ html[data-wlv=card] #wlt,html:not([data-wlv=card]) #wl{display:none}
 @media (min-width:900px){
   .sg{grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
   .mc,.sc{gap:12px}
-  .mx{display:block;padding:4px 16px;background:var(--sf);border:1px solid var(--bd);border-radius:var(--r);overflow:visible;white-space:normal;min-height:0}
-  .mt{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0;border-left:0;border-top:1px solid var(--bd)}
-  .mt:first-child{padding-left:0;border-top:0}
-  .mt b{font-size:15px;white-space:nowrap;text-align:right}
-  .mt b#mx-gap,.mt b#mx-sp,#mx-f{display:inline-block;min-width:7ch;text-align:right}
   .sc .card{border-radius:var(--r)}
   .exd>summary,.exh,.exc summary,.exc-o,.ex-n,.acc{padding-left:16px;padding-right:16px}
   .sp-c{height:260px}
