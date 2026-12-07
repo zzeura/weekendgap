@@ -33,7 +33,12 @@ export function toggleWatch(t: string): boolean {
   const list = watchlist();
   const i = list.indexOf(t);
   if (i >= 0) list.splice(i, 1);
-  else list.unshift(t);
+  else {
+    list.unshift(t);
+    // 직접 추가 기록(추천 기본값이 섞여 저장된 것과 구분: src/lib/watchlist.ts)
+    const added = get<string[]>('wg:wadd', []);
+    if (!added.includes(t)) set('wg:wadd', [...added, t]);
+  }
   set('wg:watch', list);
   applyWatchStyle(list);
   syncStars();

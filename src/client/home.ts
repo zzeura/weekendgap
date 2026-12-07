@@ -4,6 +4,7 @@ import { lastClose } from '../lib/market';
 import { LEVERAGED_RE } from '../config';
 import { iconHtml } from '../lib/icon-color';
 import { onPage, bag } from './page';
+import { watchlist, toggleWatch } from './prefs';
 import * as clock from './clock';
 import { readHv, startRows, type Hv } from './rows';
 import { markArrOnce } from './store';
@@ -41,7 +42,7 @@ onPage('home', () => {
   b.add(clock.minute(status)); // 분 경계에 맞춘 공용 타이머(숨김 중 멈춤)
 
   // ── 실시간 행(지수 타일·관심종목·움직임 목록)
-  const rows = startRows(hv, () => document.querySelectorAll<HTMLElement>('#home .ix-i[data-t], #wl .wr[data-t], #mv .wr[data-t]'));
+  const rows = startRows(hv, () => document.querySelectorAll<HTMLElement>('#home .ix-i[data-t], #wl .wr[data-t], #rec .wr[data-t], #mv .wr[data-t]'));
   b.add(rows.dispose);
   // 56px 스파크라인(캔들 요청 코드)은 첫 가격 뒤 유휴 시간에 불러온다
   let spark: { observe(): void; dispose(): void } | null = null;
@@ -57,11 +58,55 @@ onPage('home', () => {
       return { v: { ex: r[5].slice(0, i) as 'hl' | 'bn', sym: r[5].slice(i + 1) }, baseTs: lastClose(r[1], Date.now()).close, base: rows.base(t) };
     });
   }));
-  const rerender = () => { (window as any).__wgRenderWL?.(); rows.rescan(); spark?.observe(); if (editing) document.getElementById('wl')?.classList.add('edit'); };
+  const rerender = () => {
+    (window as any).__wgRenderWL?.();
+    rows.rescan(); spark?.observe();
+    // 편집 중 마지막 종목을 지웠으면 편집을 끝낸다(추천은 편집 대상이 아님)
+    if (editing && !watchlist().length) setEditing(false);
+    else if (editing) document.getElementById('wl')?.classList.add('edit');
+    observeRows();
+  };
   b.on(document, 'wg:watch', rerender);
 
+  // 추천 행의 +: 관심종목에 추가(페이지 이동 없음). 추천 4개 중 누른 종목만 저장된다
+  b.on(document, 'click', ((e: Event) => {
+    const add = (e.target as Element).closest<HTMLButtonElement>('#rec [data-add]');
+    if (!add) return;
+    e.preventDefault();
+    if (!watchlist().includes(add.dataset.add!)) toggleWatch(add.dataset.add!);
+  }) as EventListener);
+
+  // ── 행 폭 우선순위: 가격·등락% > "TICKER · 기준 값" > 이름 > 스파크라인. CSS로 이름이 먼저 말줄임되고 스파크라인은 40px까지 준다.
+  //    그래도 겹치면 스파크라인을 숨긴다(.nosp). 폭·글자가 바뀔 때마다(ResizeObserver) 다시 계산
+  let fitRaf = 0;
+  function fitRows() {
+    cancelAnimationFrame(fitRaf);
+    fitRaf = requestAnimationFrame(() => {
+      document.querySelectorAll<HTMLElement>('#wl .wr, #rec .wr').forEach((li) => {
+        li.classList.remove('nosp', 'nosm');
+        const a = li.querySelector('.wr-a'), sm = li.querySelector('.wr-n small'), sp = li.querySelector('.wsp'), p = li.querySelector('.wr-p');
+        if (!a || !sm || !sp || !p) return;
+        // 가격 칸이 행 밖으로 밀리거나 스파크라인이 글자와 겹치면 → 스파크라인 숨김
+        const over = () => p.getBoundingClientRect().right > a.getBoundingClientRect().right - 2;
+        const z = sp.getBoundingClientRect();
+        if (z.width < 39.5 || sm.getBoundingClientRect().right + 8 > z.left || z.right + 8 > p.getBoundingClientRect().left || over()) li.classList.add('nosp');
+        // 그래도 가격이 밀리면 "TICKER · 기준 값"도 말줄임(가격·등락%가 최우선)
+        if (over()) li.classList.add('nosm');
+      });
+    });
+  }
+  // 목록 폭·"기준 값" 글자 폭·가격 칸 폭이 바뀔 때만 다시 계산(가격 틱마다가 아니라 크기가 바뀔 때)
+  const ro = new ResizeObserver(fitRows);
+  function observeRows() {
+    ro.disconnect();
+    ['wl', 'rec'].forEach((id) => { const el = document.getElementById(id); if (el) ro.observe(el); });
+    document.querySelectorAll('#wl .wr-n small, #rec .wr-n small, #wl .wr-p, #rec .wr-p').forEach((x) => ro.observe(x));
+  }
+  observeRows();
+  b.add(() => { ro.disconnect(); cancelAnimationFrame(fitRaf); });
+
   // ── 관심종목 행 기준가: 서버 값·이 브라우저 캐시가 없는 행만 직접 계산(첫 실시간 가격 표시 뒤 유휴 시간에, 코드는 동적 import)
-  const wlTickers = () => [...document.querySelectorAll<HTMLElement>('#wl .wr[data-t]')].map((e) => e.dataset.t!);
+  const wlTickers = () => [...document.querySelectorAll<HTMLElement>('#wl .wr[data-t], #rec .wr[data-t]')].map((e) => e.dataset.t!);
   Promise.all([rows.ready, rows.firstShown]).then(() => idle(() => {
     if (gone || !wlTickers().some((t) => rows.base(t) === null)) return;
     import('./wl-base').then((m) => m.startWlBase(hv.q, wlTickers, rows, () => !gone));
@@ -70,12 +115,16 @@ onPage('home', () => {
   // ── 관심종목 편집: "편집" → 길게 눌러(모바일)·끌어(데스크톱) 순서 변경, − 로 삭제. 편집 코드는 누를 때 불러온다
   let editing = false;
   const edBtn = document.getElementById('wledit');
-  if (edBtn) b.on(edBtn, 'click', () => {
-    editing = !editing;
-    edBtn.setAttribute('aria-pressed', String(editing));
-    edBtn.textContent = editing ? (ko ? '완료' : 'Done') : (ko ? '편집' : 'Edit');
+  function setEditing(on: boolean) {
+    editing = on && watchlist().length > 0; // 저장된 관심종목에만
+    if (edBtn) {
+      edBtn.setAttribute('aria-pressed', String(editing));
+      edBtn.textContent = editing ? (ko ? '완료' : 'Done') : (ko ? '편집' : 'Edit');
+    }
+    if (!editing) document.getElementById('wl')?.classList.remove('edit');
     import('./wl-edit').then((m) => (editing ? m.startEdit(document.getElementById('wl')!) : m.stopEdit()));
-  });
+  }
+  if (edBtn) b.on(edBtn, 'click', () => setEditing(!editing));
   b.add(() => { if (editing) import('./wl-edit').then((m) => m.stopEdit()); });
 
   // ── 주말에 많이 움직인 종목: 본장이 닫힌 주말·휴장일에만. Binance !markPrice@arr@1s 스냅샷(나눠 오는 메시지를 모아 합침)으로

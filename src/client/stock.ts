@@ -5,7 +5,7 @@
 // - 메인 거래소 값 없음·점검: 다음 거래대금 순위 거래소로 헤드라인 전환(상태 줄 거래소명·차트도 전환).
 // - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
 import { usd as usdF, krw as krwF, krwTick, krxRound, pts, pctArrow, dir, compactUsd, type Lang } from '../lib/format';
-import { stockStatusText, countdownText, marketStatus, segLabels, usDayNote, basisWord } from '../lib/market-session';
+import { stockStatusText, marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
 import { lastClose, type Market } from '../lib/market';
 import { venueShort } from '../lib/venues';
 import { API_BASE } from '../config';
@@ -270,21 +270,41 @@ onPage('stock', (root) => {
     w.hidden = false;
   }
 
-  // ── 다음 거래 카드(1분마다)
+  // ── 거래 시간 카드(분 경계마다): 진행 중 구간 = 앰버 채움 + "지금", 닫혀 있으면 다음 구간 = 앰버 테두리 + "다음"(동시에 나오지 않음)
   function nextCard() {
     const now = Date.now();
     const st = marketStatus(q.lst, now, lang);
+    const tc = tradeCard(q.lst, now);
     const nb = el('nxb');
     if (nb) {
       const ls = segLabels(q.lst, st.day);
-      const hot = st.current ?? st.next;
-      nb.style.gridTemplateColumns = `repeat(${ls.length},minmax(0,1fr))`;
-      nb.innerHTML = ls.map((x) => `<span${x.start === hot.start && x.name === hot.name ? ' class="cur"' : ''}>${x.text}</span>`).join('');
+      const html2 = ls.map((x) => {
+        const hot = x.start === tc.seg.start && x.name === tc.seg.name;
+        const cls = hot ? (tc.mode === 'now' ? ' class="cur"' : ' class="nxt"') : '';
+        const tag = hot ? (tc.mode === 'now' ? (ko ? '지금' : 'Now') : (ko ? '다음' : 'Next')) : '&nbsp;';
+        return `<span${cls}><i>${tag}</i><b>${x.text}</b></span>`;
+      }).join('');
+      if (nb.dataset.v !== html2) {
+        nb.dataset.v = html2;
+        nb.innerHTML = html2;
+        nb.classList.remove('tight');
+        nb.style.gridTemplateColumns = `repeat(${ls.length},minmax(0,1fr))`;
+        // 칸 안 글자 잘림 방지: 넘치면 글자 한 단계 축소, 그래도 넘치면 글자 길이에 맞춰 칸 폭 재분배
+        const bs = [...nb.querySelectorAll('b')];
+        const over = () => bs.some((x) => x.scrollWidth > (x.parentElement as HTMLElement).clientWidth - 2);
+        if (over()) {
+          nb.classList.add('tight');
+          // 실제 글자 폭 + 여유 4px를 최소로 두고 남는 폭은 고르게
+          if (over()) nb.style.gridTemplateColumns = bs.map((x) => `minmax(${x.scrollWidth + 4}px,1fr)`).join(' ');
+        }
+      }
     }
     const c = el('nxc');
-    if (c) c.textContent = st.current ? `${ko ? '지금' : 'Now'}: ${st.label.split(' · ')[1]} · ${countdownText(q.lst, now, lang)}` : countdownText(q.lst, now, lang);
+    if (c && c.textContent !== tc.line) c.textContent = tc.line;
     const n = el('nxn');
     if (n) n.textContent = usDayNote(st.day);
+    const k = el('nxk');
+    if (k) k.textContent = tc.close;
     const nl = lastClose(q.lst, now);
     if (nl.close !== lc.close) { lc = nl; base = null; loadBase(); }
     const bt = el('basis-t');

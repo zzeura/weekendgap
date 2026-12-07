@@ -115,11 +115,17 @@ export function untilText(ms: number, lang: 'ko' | 'en' = 'ko'): string {
   if (lang === 'en') return d ? `${d}d ${h}h` : h ? `${h}h ${mi}m` : `${mi}m`;
   return d ? `${d}일 ${h}시간` : h ? (mi ? `${h}시간 ${mi}분` : `${h}시간`) : `${mi}분`;
 }
-/** 다시 열리는 시각 문구: 24시간 이내면 "3시간 12분 뒤", 아니면 "월 10:00"(KST) */
+/** 날짜 단어(KST): 같은 날 "오늘", 다음 날 "내일", 그 밖은 요일("월") */
+export function dayWord(now: number, at: number, lang: 'ko' | 'en' = 'ko'): string {
+  const a = localParts('Asia/Seoul', now), b = localParts('Asia/Seoul', at);
+  const diff = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / DAY);
+  if (lang === 'en') return diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : WD_EN[b.wd];
+  return diff === 0 ? '오늘' : diff === 1 ? '내일' : WD_KO[b.wd];
+}
+/** 다시 열리는 시각 문구: 1시간 이내면 "59분 뒤", 아니면 "오늘/내일/요일 HH:MM"(KST) */
 export function whenText(now: number, at: number, lang: 'ko' | 'en' = 'ko'): string {
-  if (at - now <= DAY) return lang === 'ko' ? `${untilText(at - now)} 뒤` : `in ${untilText(at - now, 'en')}`;
-  const wd = localParts('Asia/Seoul', at).wd;
-  return `${(lang === 'ko' ? WD_KO : WD_EN)[wd]} ${kstHM(at)}`;
+  if (at - now <= 3_600_000) return lang === 'ko' ? `${untilText(at - now)} 뒤` : `in ${untilText(at - now, 'en')}`;
+  return `${dayWord(now, at, lang)} ${kstHM(at)}`;
 }
 
 export function marketStatus(mkt: Market, now: number, lang: 'ko' | 'en' = 'ko'): MarketStatus {
@@ -201,10 +207,34 @@ export function countdownText(mkt: Market, now: number, lang: 'ko' | 'en' = 'ko'
 
 /** 다음 거래 카드 막대 라벨: 미국 "주간 10:00 / 프리 18:00 / 정규 23:30 / 애프터 06:00", 한국 애프터는 "15:40~20:00" */
 export function segLabels(mkt: Market, td: TradingDay): { name: SessionName; text: string; start: number; end: number }[] {
+  // 한국: "프리(NXT) 08:00 / 정규 09:00 / 애프터 15:40"(마감 시각은 카드 아래 "20:00 마감"으로)
   return td.segs.map((s) => ({
     name: s.name, start: s.start, end: s.end,
-    text: `${sessionShort(s.name)} ${kstHM(s.start)}${mkt === 'KR' && s.name === 'after' ? `~${kstHM(s.end)}` : ''}`,
+    text: `${mkt === 'KR' && s.name === 'pre' ? '프리(NXT)' : sessionShort(s.name)} ${kstHM(s.start)}`,
   }));
+}
+
+/**
+ * 거래 시간 카드: 강조 칸과 아래 한 줄.
+ *  - 열림: 진행 중 구간 = 'now'. "지금 프리마켓 · 정규장까지 3시간 12분", 그날 마지막 구간이면 "지금 애프터마켓 · 10:00에 마감"
+ *  - 닫힘(틈 포함): 다음 구간 = 'next'. "장 마감 · 내일 08:00 프리마켓 시작 (12시간 뒤)", 공휴일이면 "휴장 · …", 같은 날 틈이면 "곧 시작 · …"
+ */
+export function tradeCard(mkt: Market, now: number): { mode: 'now' | 'next'; seg: Seg; line: string; close: string } {
+  const s = marketStatus(mkt, now);
+  const last = s.day.segs[s.day.segs.length - 1];
+  const close = `${kstHM(last.end)} 마감`;
+  if (s.current) {
+    const i = s.day.segs.findIndex((x) => x.start === s.current!.start && x.name === s.current!.name);
+    const nx = s.day.segs[i + 1];
+    // 다음 구간이 바로 이어지지 않거나(틈) 마지막이면 그 구간의 끝을 기준으로
+    const line = nx && nx.start === s.current.end
+      ? `지금 ${sessionName(s.current.name)} · ${sessionName(nx.name)}까지 ${untilText(nx.start - now)}`
+      : `지금 ${sessionName(s.current.name)} · ${kstHM(s.current.end)}에 마감`;
+    return { mode: 'now', seg: s.current, line, close };
+  }
+  const head = s.session === 'break' ? '곧 시작' : s.holiday ? '휴장' : '장 마감';
+  const line = `${head} · ${dayWord(now, s.next.start)} ${kstHM(s.next.start)} ${sessionName(s.next.name)} 시작 (${untilText(s.next.start - now)} 뒤)`;
+  return { mode: 'next', seg: s.next, line, close };
 }
 
 /** 미국 주간거래 안내 작은 글씨: "10:00 증권사 주간거래(대체거래소) · 11:00부터 거래소 야간 세션"(서머타임 자동) */

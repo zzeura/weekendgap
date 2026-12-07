@@ -296,9 +296,41 @@ body,main{overflow-x:clip}
 .wl .wr-n{flex:1 1 0}
 .wl .wr-n small{overflow:visible;text-overflow:clip}
 .wl .wr-a{padding-right:12px}
-@media (max-width:374px){.wl .wsp{display:none}}
 /* 토스트·홈 화면 추가 안내: 테마 토큰(다크에서 흰 띠 금지), 하단 안전 영역 */
 .toast{background:var(--card);color:var(--tx);border:1px solid var(--line);bottom:calc(16px + env(safe-area-inset-bottom));font-weight:500;font-size:14px}
 .toast button[data-a=i]{color:var(--brand);font-weight:700}
 html[data-theme=light] .toast button[data-a=i]{color:var(--link)}
 .toast.pwa{border-color:var(--brand)}
+
+/* ── 2026-12 화면 수정 묶음 ── */
+/* 관심종목·추천 행 폭 우선순위: 가격·등락% > "TICKER · 기준 값" > 이름 > 스파크라인(40px까지 줄고, 그래도 겹치면 숨김) */
+.wl .wr-a,.rec .wr-a{gap:8px;padding-right:8px}
+.wl .wr-n,.rec .wr-n{flex:1 1 0;min-width:min-content}
+.wl .wr-n b,.rec .wr-n b{width:0;min-width:100%}
+.wl .wr-n small,.rec .wr-n small{overflow:visible;text-overflow:clip;white-space:nowrap}
+.wl .wsp,.rec .wsp{flex:0 1 56px;min-width:40px}
+.wr.nosp .wsp{display:none}
+.wl .wr-p,.rec .wr-p{flex:none;min-width:0}
+/* 추천: 제목 옆 라벨, 행 오른쪽 + */
+.rec-lb{display:inline-block;margin-left:8px;padding:0 8px;border-radius:var(--rc);border:1px solid var(--line);font-size:12px;font-weight:600;line-height:22px;color:var(--mu);vertical-align:2px}
+.wadd{display:grid;place-items:center;width:44px;height:64px;flex:none;color:var(--brand);font-size:22px;font-weight:600}
+html[data-theme=light] .wadd{color:var(--link)}
+.rec .wh,.rec .wdel{display:none!important}
+/* 홈 장 상태 칩: 한 줄, 넘치면 시장명 뒤 말줄임 */
+.mb-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto}
+/* 거래 시간 카드: 지금 = 앰버 채움, 다음 = 앰버 테두리, 칸 위 작은 표식 */
+.nx-bar span{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;overflow:hidden;padding:4px 2px}
+.nx-bar span i{font-style:normal;font-size:10px;line-height:12px;height:12px;color:var(--lb)}
+.nx-bar span b{font-weight:600;white-space:nowrap}
+.nx-bar span.cur{background:var(--brand);border-color:var(--brand);color:var(--ink)}
+html[data-theme=light] .nx-bar span.cur{color:#16181C}
+.nx-bar span.cur i{color:var(--ink);font-weight:700}
+html[data-theme=light] .nx-bar span.cur i{color:#16181C}
+.nx-bar span.nxt{border-color:var(--brand);background:none;color:var(--tx)}
+.nx-bar span.nxt i{color:var(--brand);font-weight:700}
+html[data-theme=light] .nx-bar span.nxt i{color:var(--link)}
+.nx-bar.tight span b{font-size:11px}
+.wr.nosm .wr-n{min-width:0}
+.wr.nosm .wr-n small{overflow:hidden;text-overflow:ellipsis}
+.nx-bar.tight span{padding:4px 1px}
+.nx-bar.tight{gap:3px}

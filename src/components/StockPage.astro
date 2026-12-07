@@ -1,5 +1,5 @@
 ---
-// 종목·지수 페이지(모바일 기준, 데스크톱 2단: 오른쪽 360px = 거래소별 가격 · 다음 거래 · 정확도).
+// 종목·지수 페이지(모바일 기준, 데스크톱 2단: 오른쪽 360px = 거래소별 가격 · 거래 시간 · 정확도).
 // 넣지 않는 것: 재무·공시·뉴스·수급·기술적 지표·투자 의견.
 import Base from '../layouts/Base.astro';
 import AdSlot from './AdSlot.astro';
@@ -8,7 +8,7 @@ import { related, clientQuote, snapshot, listing, hvRow, headOf, type StockVM } 
 import { stockFaq, faqJsonLd } from '../lib/faq';
 import { usd as usdF, krw as krwF, krwTick, pts, mask, compactUsd, type Lang } from '../lib/format';
 import { localParts, marketTz } from '../lib/market';
-import { marketStatus, segLabels, usDayNote, basisWord } from '../lib/market-session';
+import { marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
 import { venueShort } from '../lib/venues';
 import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
@@ -36,7 +36,7 @@ const baseWhen = (() => {
   return ko ? `${p.m}월 ${p.d}일 ${hm}(${lst === 'US' ? '미국 동부' : '한국'} 시각) 정규장 마감` : `${p.m}/${p.d} ${hm} ${lst === 'US' ? 'ET' : 'KST'} regular-session close`;
 })();
 const desc = ko
-  ? `${s.ko}(${s.t}) 주말·야간 선물가를 실시간으로. 해외 거래소 중 거래대금 1위 거래소의 무기한선물 가격을 페이지를 열면 바로 보여 줍니다.${baseWhen ? ` 등락 기준: ${baseWhen}.` : ''} 거래소별 가격·펀딩비·다음 거래 시간도 함께.`
+  ? `${s.ko}(${s.t}) 주말·야간 선물가를 실시간으로. 해외 거래소 중 거래대금 1위 거래소의 무기한선물 가격을 페이지를 열면 바로 보여 줍니다.${baseWhen ? ` 등락 기준: ${baseWhen}.` : ''} 거래소별 가격·펀딩비·거래 시간도 함께.`
   : `Live weekend & overnight futures price for ${s.en} (${s.t}) from the top-volume venue.${baseWhen ? ` Change vs the ${baseWhen}.` : ''}`;
 const baseDate = s.baseTs ? (() => { const p = localParts(marketTz(lst), s.baseTs!); return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; })() : null;
 const now = Date.now();
@@ -156,13 +156,13 @@ const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
       )}
 
       <section class="card" aria-labelledby="h-nx">
-        <h2 class="ct" id="h-nx">{ko ? '다음 거래' : 'Next session'}</h2>
+        <h2 class="ct" id="h-nx">{ko ? '거래 시간' : 'Trading hours'}</h2>
         <div class="nx" id="nx" data-mkt={lst}>
           <div class="nx-bar" id="nxb" style={`grid-template-columns:repeat(${segs.length},minmax(0,1fr))`}>
-            {segs.map((x) => <span>{x.text}</span>)}
+            {segs.map((x) => <span><i>&nbsp;</i><b>{x.text}</b></span>)}
           </div>
           <p class="nx-c" id="nxc">&nbsp;</p>
-          {lst === 'US' && <p class="nx-n" id="nxn">{usDayNote(st.day)}</p>}
+          {lst === 'US' ? <p class="nx-n" id="nxn">{usDayNote(st.day)}</p> : <p class="nx-n" id="nxk">{tradeCard(lst, now).close}</p>}
         </div>
       </section>
 

@@ -1,6 +1,6 @@
 // [필수 테스트] 장 상태·다음 개장 계산(src/lib/market-session.ts). 시각은 KST로 적고 UTC로 바꿔 넣는다.
 import { describe, expect, it } from 'vitest';
-import { marketStatus, stockStatusText, countdownText, segLabels } from '../src/lib/market-session';
+import { marketStatus, stockStatusText, countdownText, segLabels, tradeCard } from '../src/lib/market-session';
 
 /** 'YYYY-MM-DD HH:MM' (KST) → UTC ms */
 const kst = (s: string) => Date.parse(s.replace(' ', 'T') + ':00+09:00');
@@ -19,11 +19,11 @@ describe('미국 · 겨울(EST) 주말 경계', () => {
     expect(iso(b.nextOpen)).toBe('2026-12-07 10:00');
     expect(b.label).toBe('미국 · 마감 · 월 10:00 열림');
   });
-  it('일 23:59 KST: 24시간 이내라 상대 시간', () => {
+  it('일 23:59 KST: 1시간 넘게 남으면 "내일 HH:MM"', () => {
     const s = st('US', '2026-12-06 23:59');
     expect(s.open).toBe(false);
     expect(iso(s.nextOpen)).toBe('2026-12-07 10:00');
-    expect(s.label).toBe('미국 · 마감 · 10시간 1분 뒤 열림');
+    expect(s.label).toBe('미국 · 마감 · 내일 10:00 열림');
   });
   it('월 09:59 KST 마감, 10:00 KST 주간거래(= 일 20:00 ET, 월요일 거래일)', () => {
     const a = st('US', '2026-12-07 09:59');
@@ -93,7 +93,7 @@ describe('미국 · 휴장', () => {
     expect(st('US', '2027-01-18 10:00').open).toBe(false);
     const mon = st('US', '2027-01-18 12:00');
     expect(mon.holiday).toBe(true);
-    expect(mon.label).toBe('미국 · 휴장 · 22시간 뒤 열림');
+    expect(mon.label).toBe('미국 · 휴장 · 내일 10:00 열림');
     expect(iso(mon.nextOpen)).toBe('2027-01-19 10:00');
     const tue = st('US', '2027-01-19 10:00');
     expect(tue.session).toBe('day');
@@ -136,10 +136,11 @@ describe('한국 · 평일', () => {
     const c = st('KR', `${d} 20:00`);
     expect(c.open).toBe(false);
     expect(iso(c.nextOpen)).toBe('2026-12-09 08:00');
-    expect(c.label).toBe('한국 · 마감 · 12시간 뒤 열림');
+    expect(c.label).toBe('한국 · 마감 · 내일 08:00 열림');
   });
   it('다음 거래 카드 라벨', () => {
-    expect(segLabels('KR', st('KR', `${d} 07:00`).day).map((x) => x.text)).toEqual(['프리 08:00', '정규 09:00', '애프터 15:40~20:00']);
+    expect(segLabels('KR', st('KR', `${d} 07:00`).day).map((x) => x.text)).toEqual(['프리(NXT) 08:00', '정규 09:00', '애프터 15:40']);
+    expect(tradeCard('KR', kst(`${d} 07:00`)).close).toBe('20:00 마감');
   });
 });
 
@@ -158,7 +159,7 @@ describe('한국 · 연휴·수능일', () => {
     const a = st('KR', '2026-11-19 08:00');
     expect(a.open).toBe(false);
     expect(iso(a.nextOpen)).toBe('2026-11-19 10:00');
-    expect(a.label).toBe('한국 · 마감 · 2시간 뒤 열림');
+    expect(a.label).toBe('한국 · 마감 · 오늘 10:00 열림');
     expect(st('KR', '2026-11-19 10:00').session).toBe('regular');
     expect(st('KR', '2026-11-19 16:29').session).toBe('regular');
     expect(st('KR', '2026-11-19 16:30').label).toBe('한국 · 곧 애프터(16:40)');
@@ -192,5 +193,57 @@ describe('미국 · 크리스마스이브 조기 폐장(2026-12-24 목)', () => 
     const mon = st('US', '2026-12-28 10:00');
     expect(mon.session).toBe('day');
     expect(mon.day.date).toBe('2026-12-28');
+  });
+});
+
+describe('홈 장 상태 문구(1시간 이내만 상대 시간)', () => {
+  it('개장 59분 전 "59분 뒤 열림", 61분 전 "오늘 HH:MM 열림"', () => {
+    expect(st('KR', '2026-12-08 07:01').label).toBe('한국 · 마감 · 59분 뒤 열림');
+    expect(st('KR', '2026-12-08 06:59').label).toBe('한국 · 마감 · 오늘 08:00 열림');
+    expect(st('US', '2026-12-07 09:01').label).toBe('미국 · 마감 · 59분 뒤 열림');
+    expect(st('US', '2026-12-07 08:59').label).toBe('미국 · 마감 · 오늘 10:00 열림');
+  });
+  it('자정 넘김: 23:30에는 "내일 08:00", 00:30에는 "오늘 08:00"', () => {
+    expect(st('KR', '2026-12-08 23:30').label).toBe('한국 · 마감 · 내일 08:00 열림');
+    expect(st('KR', '2026-12-09 00:30').label).toBe('한국 · 마감 · 오늘 08:00 열림');
+  });
+  it('주말: 요일로', () => {
+    expect(st('KR', '2026-12-05 12:00').label).toBe('한국 · 마감 · 월 08:00 열림');
+    expect(st('US', '2026-12-05 12:00').label).toBe('미국 · 마감 · 월 10:00 열림');
+  });
+});
+
+describe('거래 시간 카드', () => {
+  it('미국 프리 진행 중: "지금" 프리, 정규장까지 남은 시간', () => {
+    const c = tradeCard('US', kst('2026-12-07 20:00'));
+    expect(c.mode).toBe('now');
+    expect(c.seg.name).toBe('pre');
+    expect(c.line).toBe('지금 프리마켓 · 정규장까지 3시간 30분');
+  });
+  it('미국 애프터(그날 마지막 구간): "HH:MM에 마감"', () => {
+    const c = tradeCard('US', kst('2026-12-08 07:00'));
+    expect(c.mode).toBe('now');
+    expect(c.seg.name).toBe('after');
+    expect(c.line).toBe('지금 애프터마켓 · 10:00에 마감');
+  });
+  it('한국 마감 후: "다음" 프리, 내일 08:00', () => {
+    const c = tradeCard('KR', kst('2026-12-08 20:30'));
+    expect(c.mode).toBe('next');
+    expect(c.seg.name).toBe('pre');
+    expect(c.line).toBe('장 마감 · 내일 08:00 프리마켓 시작 (11시간 30분 뒤)');
+  });
+  it('한국 휴장 전날 밤(추석 전 2026-09-23 21:00): 다음은 월 08:00', () => {
+    const c = tradeCard('KR', kst('2026-09-23 21:00'));
+    expect(c.mode).toBe('next');
+    expect(c.line).toBe('장 마감 · 월 08:00 프리마켓 시작 (4일 11시간 뒤)');
+  });
+  it('한국 휴장일 당일은 "휴장 · …"', () => {
+    expect(tradeCard('KR', kst('2026-09-24 12:00')).line.startsWith('휴장 · 월 08:00 프리마켓 시작')).toBe(true);
+  });
+  it('주말: 미국 다음은 월 10:00 주간거래', () => {
+    const c = tradeCard('US', kst('2026-12-05 12:00'));
+    expect(c.mode).toBe('next');
+    expect(c.seg.name).toBe('day');
+    expect(c.line).toBe('장 마감 · 월 10:00 주간거래 시작 (1일 22시간 뒤)');
   });
 });

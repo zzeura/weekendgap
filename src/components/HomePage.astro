@@ -49,21 +49,29 @@ const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥10
     </section>
 
     <section class="sec" aria-labelledby="h-wl">
-      <div class="sec-h"><h2 id="h-wl" style="font-size:inherit">{d.watch}</h2><button type="button" class="lk wl-ed" id="wledit" aria-pressed="false" hidden>{ko ? '편집' : 'Edit'}</button></div>
+      <div class="sec-h"><h2 id="h-wl" style="font-size:inherit">{d.watch}<span class="rec-lb" id="reclb" hidden>{ko ? '추천' : 'Suggested'}</span></h2><button type="button" class="lk wl-ed" id="wledit" aria-pressed="false" hidden>{ko ? '편집' : 'Edit'}</button></div>
       <div class="card">
-        <p class="wl-hint" id="wlhint" hidden>{ko ? '관심종목에 추가해 보세요. 종목 페이지 위쪽 ☆를 누르면 여기에 모여요.' : 'Tap ☆ to add to your watchlist.'}</p>
+        <p class="wl-hint" id="wlhint" hidden>{ko ? '☆를 누르면 관심종목에 모여요' : 'Tap ☆ to add to your watchlist'}</p>
         <ul class="list wl" id="wl"></ul>
+        <ul class="list rec" id="rec"></ul>
       </div>
       <script type="application/json" id="wld" set:html={JSON.stringify(wld)} />
-      {/* 첫 페인트 전에 관심종목 행을 만든다(레이아웃 이동 없음). 사이트 내 이동으로 돌아와도 다시 실행(data-astro-rerun) */}
+      {/* 첫 페인트 전에 행을 만든다(레이아웃 이동 없음). 저장된 관심종목이 0개일 때만 추천(+ 버튼). 사이트 내 이동으로 돌아와도 다시 실행.
+          저장소 정리(src/lib/watchlist.ts wlMigrate와 같은 규칙): 직접 추가 기록(wg:wadd) 없는 기본값은 뺀다 */}
       <script is:inline data-astro-rerun define:vars={{ L: lang, DEF: DEFAULT_WATCH, BW: ko ? '기준' : 'Base', ADD: d.watchAdd, DEL: ko ? '삭제' : 'Remove' }}>
-(function(){var D=JSON.parse(document.getElementById('wld').textContent);
+(function(){var D=JSON.parse(document.getElementById('wld').textContent),S=localStorage;
 function e(s){return String(s).replace(/[&<>"]/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
 function ic(t,l){var C=['#1D4ED8','#6D28D9','#BE185D','#B91C1C','#C2410C','#8A5A00','#15803D','#0F766E','#0E7490','#4338CA'],h=0;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;
 return l?'<span class="ic ic36" aria-hidden="true"><img src="/icons/'+t+'.webp" width="36" height="36" alt="" decoding="async"></span>':'<span class="ic ic36 icf" style="background:'+C[h%10]+'" aria-hidden="true">'+((t.match(/[A-Z]/)||[t[0]])[0])+'</span>'}
-function R(){var w=[];try{w=JSON.parse(localStorage.getItem('wg:watch')||'[]')}catch(x){}w=w.filter(function(t){return D[t]});var def=!w.length;if(def)w=DEF.filter(function(t){return D[t]});
-var h='';w.forEach(function(t){var x=D[t];h+='<li class="wr m-'+x[1]+'" data-t="'+t+'"><a class="wr-a" href="/'+L+'/stock/'+t+'"'+(x[5]?' data-h="'+x[5]+'"':'')+'>'+ic(t,x[4])+'<span class="wr-n"><b>'+e(x[0])+'</b><small>'+t+' · '+BW+' <span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span></small></span><span class="wsp sk" data-t="'+t+'" aria-hidden="true"></span><span class="wr-p"><span class="px sk"><span class="c-usd">'+x[6]+'</span><span class="c-krw">'+x[7]+'</span></span><span class="chg sk">▲0.00%</span></span></a><span class="wh" aria-hidden="true">≡</span><button class="wdel" type="button" data-del="'+t+'" aria-label="'+DEL+' '+e(x[0])+'">−</button></li>'});
-document.getElementById('wl').innerHTML=h;document.getElementById('wlhint').hidden=!def;document.getElementById('wledit').hidden=def}
+function row(t,rec){var x=D[t];return '<li class="wr m-'+x[1]+'" data-t="'+t+'"><a class="wr-a" href="/'+L+'/stock/'+t+'"'+(x[5]?' data-h="'+x[5]+'"':'')+'>'+ic(t,x[4])+'<span class="wr-n"><b>'+e(x[0])+'</b><small>'+t+' · '+BW+' <span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span></small></span><span class="wsp sk" data-t="'+t+'" aria-hidden="true"></span><span class="wr-p"><span class="px sk"><span class="c-usd">'+x[6]+'</span><span class="c-krw">'+x[7]+'</span></span><span class="chg sk">▲0.00%</span></span></a>'+(rec?'<button class="wadd" type="button" data-add="'+t+'" aria-label="'+ADD+': '+e(x[0])+'">+</button>':'<span class="wh" aria-hidden="true">≡</span><button class="wdel" type="button" data-del="'+t+'" aria-label="'+DEL+' '+e(x[0])+'">−</button>')+'</li>'}
+function R(){var w=[],A=null;try{w=JSON.parse(S.getItem('wg:watch')||'[]');A=JSON.parse(S.getItem('wg:wadd')||'null')}catch(x){}
+if(!Array.isArray(w))w=[];
+if(A===null){if(DEF.every(function(t){return w.indexOf(t)>=0}))w=w.filter(function(t){return DEF.indexOf(t)<0});A=w.slice()}else w=w.filter(function(t){return DEF.indexOf(t)<0||A.indexOf(t)>=0});
+try{S.setItem('wg:watch',JSON.stringify(w));S.setItem('wg:wadd',JSON.stringify(A))}catch(x){}
+var v=w.filter(function(t){return D[t]}),rec=!v.length,h='',r='';
+if(rec)DEF.filter(function(t){return D[t]}).forEach(function(t){r+=row(t,1)});else v.forEach(function(t){h+=row(t,0)});
+document.getElementById('wl').innerHTML=h;document.getElementById('rec').innerHTML=r;
+document.getElementById('wlhint').hidden=!rec;document.getElementById('reclb').hidden=!rec;document.getElementById('wledit').hidden=rec}
 window.__wgRenderWL=R;R()})();
       </script>
     </section>
