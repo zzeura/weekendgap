@@ -4,7 +4,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 const DIST = 'dist';
-const JS_BUDGET = 30 * 1024;
+// 2026-12: 첫 가격과 무관한 코드는 동적 import로 지연 로드하고 예산을 26KB로 낮췄다(페이지에 직접 실린 스크립트 + 정적 import만 합산)
+const JS_BUDGET = 26 * 1024;
+const SHOW = (process.argv.find((a) => a.startsWith('--pages=')) ?? '').slice(8).split(',').filter(Boolean);
 const CSS_BUDGET = 15 * 1024;
 const gz = (buf) => zlib.gzipSync(buf, { level: 9 }).length;
 
@@ -51,9 +53,10 @@ for (const f of html) {
   let css = 0;
   for (const m of s.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) css += gz(Buffer.from(m[1]));
   for (const m of s.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="\/([^"]+)"/g)) css += gz(fs.readFileSync(path.join(DIST, m[1])));
+  if (SHOW.some((p) => f === path.join(DIST, p))) console.log(`page ${f.slice(DIST.length + 1)}: JS ${(js / 1024).toFixed(1)}KB`);
   if (js > worst.js) worst = { ...worst, js, jsPage: f };
   if (css > worst.css) worst = { ...worst, css, cssPage: f };
-  if (js > JS_BUDGET) { console.error(`✗ JS ${(js / 1024).toFixed(1)}KB > 30KB: ${f}`); fail = true; }
+  if (js > JS_BUDGET) { console.error(`✗ JS ${(js / 1024).toFixed(1)}KB > 26KB: ${f}`); fail = true; }
   if (css > CSS_BUDGET) { console.error(`✗ CSS ${(css / 1024).toFixed(1)}KB > 15KB: ${f}`); fail = true; }
 }
 // 홈 첫 화면 이미지: 서버가 그린 즉시 로드(<img> without loading=lazy) + 관심종목 즉시 로드 6개(가장 큰 아이콘 기준)

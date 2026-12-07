@@ -2,9 +2,9 @@
 //  (2026-12: 서버가 HTML 가격을 바꾸던 D1 live 기록은 없앴다. 가격은 브라우저가 WebSocket으로만 받는다)
 //  1) 기준가 추정: 실험(data/base-experiment.json)으로 채택한 HL 1분봉(미국 16:00, 한국 15:35) → D1 closes(provisional).
 //     Binance 인덱스 방식 종목은 서버가 Binance에 막혀(403/451) 기록하지 않고 방문자 브라우저가 계산한다
-//  2) 정확도: 휴장 후 첫 거래일의 "월요일 첫 거래" 5분 전 헤드라인 마크가(est), 5분 후 oraclePx(open) → D1 predictions
-//     미국 = 주간거래 시작(일 20:00 ET, 월 10:00 KST·서머타임 09:00) 기준 basis='day', 한국 = 정규장 개장(09:00) 기준 basis='regular'
-//     비교 값은 기존과 같은 Hyperliquid oraclePx(라이선스상 쓸 수 있는 값). 공식 체결가가 아니다
+//  2) 정확도: 휴장 후 첫 거래일 정규장 개장 5분 전 헤드라인 마크가(est), 개장 5분 후 oraclePx(open) → D1 predictions(basis='regular')
+//     미국·한국 모두 정규장 개장 기준(미국 09:35 ET = 23:35 KST·서머타임 22:35). 2026-12-07에 잠시 쓴 '주간거래 시작 5분 후'(basis='day')는
+//     HIP-3 오라클의 야간 반영 여부를 종목별로 확인하기 전까지 중단(기록이 있으면 별도 표시·평균 제외). 비교 값은 공식 체결가가 아니다
 //  3) 환율: 10분마다 → KV 'fx'
 //  1b) 공식 종가: 폐장 30분 뒤(미국 16:30 ET)부터 다음 개장 전까지 매 실행마다 EOD 공급자에서 아직 못 받은 종목을 받아
 //      'official'로 덮어쓴다(실패하면 다음 실행에서 재시도). 끝까지 못 받으면 1)의 임시 값이 '임시 기준가'로 남는다.
@@ -14,7 +14,6 @@
 // 기록이 바뀌면 KV 'base'(Pages Function /api/base가 그대로 돌려주는 JSON)를 다시 만든다.
 // 거래 시간은 사이트와 같은 src/lib/market.ts로 판단한다(서머타임·휴장일·지연 개장 포함).
 import { isFirstDayAfterBreak, lastClose, localParts, marketTz, nextSession, sessionOn, type Market, type Session } from '../../../src/lib/market';
-import { tradingDay } from '../../../src/lib/market-session';
 import classify from '../../../data/classify.json';
 import { officialClose, type EodProvider } from '../../../src/lib/eod';
 import { fetchBaseApprox, baseAt, type BaseMethod } from '../../../src/lib/base';
@@ -292,15 +291,13 @@ async function run(env: Env, now: number) {
     // 기준가 추정: 근사 시각(미국 16:00, 한국 15:30)의 1분봉이 확정된 뒤 15분 동안 매 분 시도(남은 종목만)
     const at = baseAt(mkt, 'hl', lc.close);
     if (now >= at + 2 * MIN && now < at + 17 * MIN) jobs.push(recordCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
-    // 미국 주간거래는 전날 20:00 ET에 시작하므로 다음 날 거래일도 본다
-    const cands = [todaySession(mkt, now), mkt === 'US' ? todaySession(mkt, now + 6 * 3_600_000) : null].filter((x): x is Session => !!x);
-    for (const s of cands.filter((x, i) => cands.findIndex((y) => y.date === x.date) === i)) {
+    const cands = [todaySession(mkt, now)].filter((x): x is Session => !!x);
+    for (const s of cands) {
     if (isFirstDayAfterBreak(mkt, s)) {
-      // 월요일 첫 거래: 미국은 주간거래 시작(전날 20:00 ET), 한국은 정규장 개장
-      const [y, mo, d] = s.date.split('-').map(Number);
-      const first = mkt === 'US' ? tradingDay('US', y, mo, d)?.segs.find((x) => x.name === 'day')?.start ?? s.open : s.open;
+      // 정규장 개장 기준(미국·한국). 주간거래 기준('day')은 오라클 검증 전까지 쓰지 않는다
+      const first = s.open;
       const est = first - 5 * MIN, open = first + 5 * MIN;
-      const basis = mkt === 'US' ? 'day' : 'regular';
+      const basis = 'regular';
       if (now >= est && now < est + 3 * MIN) jobs.push(recordEstimates(env, mkt, s, list, basis));
       if (now >= open && now < open + 5 * MIN) jobs.push(recordOpens(env, mkt, s, list));
     }

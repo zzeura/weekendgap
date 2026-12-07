@@ -7,7 +7,6 @@ import { onPage, bag } from './page';
 import { readHv, startRows, type Hv } from './rows';
 import { markArrOnce } from './store';
 import { fetchBase } from './base';
-import { startWlSpark } from './wl-spark';
 import { lang as getLang } from './state';
 
 onPage('home', () => {
@@ -43,15 +42,33 @@ onPage('home', () => {
   // ── 실시간 행(지수 타일·관심종목·움직임 목록)
   const rows = startRows(hv, () => document.querySelectorAll<HTMLElement>('#home .ix-i[data-t], #wl .wr[data-t], #mv .wr[data-t]'));
   b.add(rows.dispose);
-  const spark = startWlSpark((t) => {
-    const r = hv.q[t];
-    if (!r || !r[5]) return null;
-    const i = r[5].indexOf(':');
-    return { v: { ex: r[5].slice(0, i) as 'hl' | 'bn', sym: r[5].slice(i + 1) }, baseTs: r[4], base: rows.base(t) };
-  });
-  b.add(spark.dispose);
-  const rerender = () => { (window as any).__wgRenderWL?.(); rows.rescan(); spark.observe(); };
+  // 56px 스파크라인(캔들 요청 코드)은 첫 가격 뒤 유휴 시간에 불러온다
+  let spark: { observe(): void; dispose(): void } | null = null;
+  let gone = false;
+  b.add(() => { gone = true; spark?.dispose(); });
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 2500 }) : setTimeout(f, 800));
+  idle(() => import('./wl-spark').then((m) => {
+    if (gone) return;
+    spark = m.startWlSpark((t) => {
+      const r = hv.q[t];
+      if (!r || !r[5]) return null;
+      const i = r[5].indexOf(':');
+      return { v: { ex: r[5].slice(0, i) as 'hl' | 'bn', sym: r[5].slice(i + 1) }, baseTs: r[4], base: rows.base(t) };
+    });
+  }));
+  const rerender = () => { (window as any).__wgRenderWL?.(); rows.rescan(); spark?.observe(); if (editing) document.getElementById('wl')?.classList.add('edit'); };
   b.on(document, 'wg:watch', rerender);
+
+  // ── 관심종목 편집: "편집" → 길게 눌러(모바일)·끌어(데스크톱) 순서 변경, − 로 삭제. 편집 코드는 누를 때 불러온다
+  let editing = false;
+  const edBtn = document.getElementById('wledit');
+  if (edBtn) b.on(edBtn, 'click', () => {
+    editing = !editing;
+    edBtn.setAttribute('aria-pressed', String(editing));
+    edBtn.textContent = editing ? (ko ? '완료' : 'Done') : (ko ? '편집' : 'Edit');
+    import('./wl-edit').then((m) => (editing ? m.startEdit(document.getElementById('wl')!) : m.stopEdit()));
+  });
+  b.add(() => { if (editing) import('./wl-edit').then((m) => m.stopEdit()); });
 
   // ── 주말에 많이 움직인 종목: Binance !markPrice@arr@1s를 한 번 받아 계산하고 즉시 해제(이후 5개만 개별 구독)
   const mvH = document.getElementById('h-mv');

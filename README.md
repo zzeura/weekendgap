@@ -43,9 +43,9 @@
 | 출처 | 용도 | 확인 결과 |
 |---|---|---|
 | SEC company_tickers(_exchange) | 미국 종목 이름·티커·거래소 | sec.gov 정보는 공공 정보로 허락 없이 복사·재배포 가능(출처 표기 요청) → 사용 |
-| KRX KIND 상장법인목록 | 한국 종목 이름·코드 | KIND 이용약관 원문을 확인하지 못함(약관 페이지 404). 이름·코드·시장 구분만 사용(가격 미사용), **추가 확인 필요** |
+| KRX KIND 상장법인목록 | (2026-12까지 사용) | 이용약관 원문을 확인하지 못해 **사용 중단**, OpenDART로 전환 |
 | 공공데이터포털 금융위원회_KRX상장종목정보 | (후보) | 공공누리 제4유형(상업적 이용 금지·변경 금지) → **사용하지 않음** |
-| OpenDART corpCode | 한국 영문명(키 있을 때) | 약관에 상업 이용·재가공 명시 조항 없음(저작권은 금감원, 공공데이터법 준용). 이름만 사용 |
+| OpenDART corpCode + 기업개황 | 한국 종목 이름·코드·영문명(현재 상장: corp_cls Y·K) | 약관에 상업 이용·재가공 금지 조항 없음(저작권 금감원, 공공데이터법 준용). 이름·코드만 사용, 출처 표기. 키는 `DART_API_KEY`(.env·GitHub Secrets) |
 | Nasdaq Trader 상장 파일 | (ETF 후보) | 사용하지 않음(ETF는 SEC company_tickers_mf로 충분) |
 | Hyperliquid·Binance 공개 API/WS | 선물 가격 | 기존 방식 유지(브라우저 직결) |
 | logo.dev | 로고 | 기존(푸터 "Logos provided by Logo.dev") |
@@ -84,13 +84,14 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 | 시세 | Binance USDⓈ-M: `contractType=TRADIFI_PERPETUAL` + `underlyingType ∈ {EQUITY, KR_EQUITY}` | WS는 `/market/stream`(markPrice·ticker)과 `/public/stream`(bookTicker)로 나뉨. 레거시 `/stream`은 markPrice를 보내지 않음 |
 | 환율 | ECB 기준환율(Frankfurter) → 실패 시 Upbit KRW-USDT("USDT 기준(김프 포함)") | 주말엔 금요일 환율이 맞음 |
 | 미국 전체 종목 | SEC `company_tickers_exchange.json` (User-Agent 필수, `SEC_USER_AGENT`로 변경 가능) | Nasdaq/NYSE/CBOE/TXSE |
-| 한국 전체 종목 | KRX KIND 상장법인목록(현재 상장사) + DART `corpCode.xml`(영문명, `DART_API_KEY` 필요) | 아래 참고 |
+| 한국 전체 종목 | OpenDART `corpCode.xml` + `company.json`(corp_cls Y·K = 현재 유가·코스닥 상장), `DART_API_KEY` 필요 | 출처: 금융감독원 OpenDART |
 
 실시간 가격은 **방문자 브라우저 → 거래소 직접 연결**입니다(서버 중계 없음). Binance에 연결할 수 없으면 Binance 값만 조용히 빼고 Hyperliquid로 계산합니다.
 
 ### 한국 전체 목록과 상장폐지
-- `DART_API_KEY`가 없으면 KIND 목록만으로 한글명·종목코드를 만들고 영문명은 비웁니다.
-- DART corpCode는 공시 대상 법인 목록이라 상장폐지 뒤에도 `stock_code`가 남을 수 있습니다. **키가 없어 이번 작업에서는 실데이터로 확인하지 못했습니다.** 그래서 어느 경우든 한국 종목은 항상 **KIND 현재 상장 목록과의 교집합**만 남깁니다. 키를 넣고 `npm run symbols`를 돌리면 "DART에만 남은 상폐 코드 N개 제외"가 로그에 찍히므로 그 수로 확인할 수 있습니다.
+- `DART_API_KEY`가 없으면 `npm run symbols`가 실패하고 이전 파일을 그대로 둡니다(한국 목록은 OpenDART만 사용).
+- corpCode에는 상장폐지 뒤에도 종목코드가 남을 수 있어, 회사마다 기업개황의 `corp_cls`가 Y(유가)·K(코스닥)인 것만 남깁니다. 전환 직후 차이는 `node scripts/compare-kr-names.ts`로 확인.
+- 키는 로그·오류 메시지에서 가립니다(`***`).
 
 ### 가격 = 헤드라인 단일 거래소
 종목마다 universe 빌드 시점 24h 거래대금 1위 거래소(`head`)의 마크가만 크게 보여 줍니다. 차트·등락·목록·관심종목도 같은 거래소(섞지 않음). 메인 거래소 값이 없거나 접속 불가면 다음 거래대금 순위 거래소로 전환하고 상태 줄 거래소명·차트도 바꿉니다.
@@ -190,9 +191,22 @@ npm run refresh    # universe + 전체 검색 목록 + 스냅샷 재생성(네�
 - `ADS_ENABLED` + `ADSENSE_CLIENT`: AdSense 승인 후. 슬롯은 홈 1개, 종목 1개(고정 높이 → CLS 0). 종목 FAQ 아래 두 번째 자리는 `ADS_STOCK_SLOT2`. `public/ads.txt`에 pub-ID 한 줄 추가.
 - `CF_ANALYTICS_TOKEN`: Cloudflare Web Analytics(외부 스크립트는 이것만 허용).
 
+## 확인할 일(TODO)
+- [ ] **수능일 NXT 애프터 시작**: 2026 보도가 16:30/16:40으로 엇갈려 16:40으로 둠 → **2027년 수능(11/18) 전** 거래소 공지로 재확인, `holidays.ts`·테스트 반영
+- [ ] **새해 첫 거래일 NXT 프리마켓**: 운영 여부 미확인이라 '열지 않음'으로 둠 → **2027-01-04 전** 확인
+- [ ] **2028년 휴장일·특수일**(NYSE·KRX·수능일): **2027년 12월**에 추가
+- [ ] 2026 조기 폐장일 Nasdaq 개별 공지 확인(현재 2025 공지·NYSE 2026 공지 기준 애프터 17:00 ET)
+- [ ] 정확도 10:05(주간거래) 방식 재적용 여부: 오라클 검증 결과(아래) 보고 결정
+- [ ] 선물 없는 종목 페이지의 "같은 업종" 칩: 라이선스 확인된 업종 데이터 출처 찾기
+
 ## 휴장일·세션 예외
 `src/lib/holidays.ts` 한 곳에 2026~2027년 NYSE·KRX 휴장일, 조기 폐장(+애프터 종료), 지연 개장(새해 첫 거래일·수능일, NXT 프리 없음)을 적었습니다. **2028년은 2027년 12월에 거래소 공지로 추가**(TODO). 확인하지 못한 값은 holidays.ts 주석의 TODO 참고.
 
 ## 상장폐지(거래 중단) 처리
 - 선물이 사라진 지원 종목은 `data/retired.json`에 날짜가 기록되고, 페이지는 "현재 주말 거래 중단(YYYY-MM-DD부터)" 배너와 과거 적중률만 보여 줍니다. 30일 뒤 sitemap에서 빠지고 noindex가 됩니다.
 - SEC/KIND 목록에서 사라진 종목은 다음 갱신 때 전체 검색 목록에서 빠집니다.
+
+## 정확도 비교 시점과 HIP-3 오라클(2026-12-07 확인)
+- 비교: 정규장 개장 5분 전 메인 거래소 선물가 vs 개장 5분 후 Hyperliquid oraclePx(미국 09:35 ET = 23:35 KST·서머타임 22:35, 한국 09:05). 2026-12-07에 바꿨던 "주간거래 시작 5분 후(10:05 KST)"는 되돌렸고, 그 방식 기록(basis='day')은 0건이며 생기면 별도 표시·평균 제외.
+- trade.xyz(xyz) 공식 문서(docs.trade.xyz, Specification Index·US Stocks): 미국 주식 중 "24/5, Sunday 8:05 PM ET ~ Friday 8:00 PM ET" 외부 가격(프리·정규·애프터·**야간 8:05 PM~4:00 AM ET**)인 종목은 야간에도 외부 가격 반영, "Monday 9:30 AM ~ Friday 4:00 PM ET" 종목은 정규장만. 사이트의 xyz 미국 종목 중 76개가 24/5, 10개가 정규장만, 9개는 표에서 확인 불가. 야간 데이터의 원천(대체거래소 이름)은 문서에 없음.
+- io(EntropyIO)·para(Paragon): 배포자 공식 문서를 찾지 못해 **불명**.

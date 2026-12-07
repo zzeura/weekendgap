@@ -13,14 +13,14 @@ onPage('accpage', () => {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const p2 = (r: number) => `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(2)}%`;
   const num = (v: number) => (v >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : v.toFixed(v < 1 ? 4 : 2));
-  const legacy = (r: Row) => r.mkt === 'US' && r.basis !== 'day';
+  const trial = (r: Row) => r.basis === 'day';
   fetch(`${API_BASE}/accuracy`, { signal: AbortSignal.timeout(6000) })
     .then((r) => (r.ok ? r.json() : null))
-    .then((d: { overall: Sum; legacy?: Sum; tickers: Record<string, Sum>; rows: Row[] } | null) => {
+    .then((d: { overall: Sum; trial?: Sum; tickers: Record<string, Sum>; rows: Row[] } | null) => {
       if (!d || !d.rows?.length) return;
       const o = d.overall;
       let h = o.n ? `<p><b>${ko ? '전체' : 'Overall'}</b>: ${ko ? '평균 차이' : 'MAE'} ±${(o.mae * 100).toFixed(2)}% · ${ko ? '방향 적중' : 'direction'} ${o.hit}/${o.nDir ?? o.n} (${o.n}${ko ? '건' : ''})</p>` : '';
-      if (d.legacy?.n) h += `<p class="note">${ko ? '이전 기준(미국 정규장 개장 5분 후)' : 'Legacy (US regular open)'}: ±${(d.legacy.mae * 100).toFixed(2)}% (${d.legacy.n}${ko ? '건' : ''})</p>`;
+      if (d.trial?.n) h += `<p class="note">${ko ? '주간거래 시작 직후(10:05) 시험 기록 · 평균에서 제외' : 'Day-session trial records (excluded)'}: ±${(d.trial.mae * 100).toFixed(2)}% (${d.trial.n}${ko ? '건' : ''})</p>`;
       const sum = Object.entries(d.tickers).sort((a, z) => z[1].n - a[1].n || a[1].mae - z[1].mae);
       if (sum.length) {
         h += `<h2>${ko ? '종목별' : 'By ticker'}</h2><div class="ex-w card"><table class="ex num"><thead><tr><th>${ko ? '종목' : 'Ticker'}</th><th>${ko ? '횟수' : 'N'}</th><th>${ko ? '평균 차이' : 'MAE'}</th><th>${ko ? '방향 적중' : 'Dir.'}</th></tr></thead><tbody>`;
@@ -31,7 +31,7 @@ onPage('accpage', () => {
       for (const r of d.rows) byDate.set(r.date, [...(byDate.get(r.date) ?? []), r]);
       for (const [date, rows] of byDate) {
         h += `<h2>${esc(date)}</h2><div class="ex-w card"><table class="ex num"><thead><tr><th>${ko ? '종목' : 'Ticker'}</th><th>${ko ? '기준가' : 'Base'}</th><th>${ko ? '주말 선물가' : 'Weekend'}</th><th>${ko ? '비교값' : 'Ref.'}</th><th>${ko ? '차이' : 'Error'}</th></tr></thead><tbody>`;
-        for (const r of rows) h += `<tr><td>${esc(names[r.t] ?? r.t)}${legacy(r) ? ` <small>${ko ? '이전 기준' : 'legacy'}</small>` : ''}</td><td>${r.base ? num(r.base) : '—'}</td><td>${num(r.est)}</td><td>${num(r.open)}</td><td>${p2(r.est / r.open - 1)}</td></tr>`;
+        for (const r of rows) h += `<tr><td>${esc(names[r.t] ?? r.t)}${trial(r) ? ` <small>${ko ? '10:05 시험·평균 제외' : 'trial, excluded'}</small>` : ''}</td><td>${r.base ? num(r.base) : '—'}</td><td>${num(r.est)}</td><td>${num(r.open)}</td><td>${p2(r.est / r.open - 1)}</td></tr>`;
         h += '</tbody></table></div>';
       }
       root.innerHTML = h;

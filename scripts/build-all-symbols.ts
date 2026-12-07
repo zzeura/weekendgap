@@ -5,11 +5,7 @@
 // 소스
 //  - 미국: SEC company_tickers_exchange.json (User-Agent 필수). Nasdaq/NYSE/CBOE/TXSE만, OTC 제외.
 //    SEC 목록에서 사라진 티커는 다음 실행 때 자연히 빠진다(매번 전체를 새로 만든다).
-//  - 한국: KRX KIND 상장법인목록(키 없음, 현재 상장사만, 코스피·코스닥) = 상장 여부의 기준.
-//    DART_API_KEY가 있으면 DART corpCode.xml에서 영문명을 붙인다.
-//    DART corpCode는 공시 대상 "법인" 목록이라 상장폐지 뒤에도 stock_code가 남을 수 있다.
-//    (키가 없어 이번 작업에서 실데이터로 확인하지 못했다. README 참고) 어느 쪽이든 안전하도록
-//    한국 종목은 항상 KIND 상장 목록과의 교집합만 남긴다 → DART에 남은 상폐 종목은 걸러진다.
+//  - 한국: OpenDART 고유번호 파일 + 기업개황 corp_cls(Y·K)로 현재 상장사만(아래 kr() 참고). KIND는 쓰지 않는다.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { fetchRetry, getJson, SEC_UA } from './lib/net.ts';
@@ -53,57 +49,61 @@ async function us(): Promise<Row[]> {
   return rows;
 }
 
-/** KRX KIND 상장법인목록(EUC-KR HTML 표) → { 종목코드: 회사명 } */
-async function kindListed(): Promise<Map<string, string>> {
-  const buf = Buffer.from(await (await fetchRetry('https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13')).arrayBuffer());
-  const html = new TextDecoder('euc-kr').decode(buf);
-  const map = new Map<string, string>();
-  for (const tr of html.split(/<tr>/i).slice(2)) {
-    const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1].replace(/<[^>]+>/g, '').trim());
-    const [name, market, code] = td;
-    if (!name || !/^[0-9A-Z]{6}$/.test(code ?? '')) continue;
-    if (market !== '유가' && market !== '유가증권' && market !== '코스닥') continue; // 코넥스 제외
-    map.set(code, name);
-  }
-  return map;
-}
+// ── 한국: OpenDART만 사용(KIND 의존 제거, 2026-12). 이름·종목코드만 쓰고 가격은 쓰지 않는다. 출처: 금융감독원 OpenDART
+//  1) corpCode.xml(고유번호 파일): 고유번호·정식 회사명·영문명·종목코드
+//  2) 종목코드가 있는 회사마다 company.json(기업개황)의 corp_cls로 현재 상장 시장 확인: Y=유가증권, K=코스닥만 남긴다(N 코넥스·E 기타 제외)
+//     corpCode에는 상장폐지 뒤에도 종목코드가 남을 수 있어 2)로 거른다.
+//  키: 환경변수 DART_API_KEY(로컬 .env, GitHub Secrets). 키는 로그·오류 메시지에 남기지 않는다(redact).
+//  하루 호출 한도(20,000) 안: corpCode 1회 + 상장사 수(약 2,800)회.
+const redact = (e: unknown, key: string) => String((e as Error)?.message ?? e).split(key).join('***').replace(/crtfc_key=[^&\s]+/g, 'crtfc_key=***');
 
-/** DART corpCode.xml(zip) → { 종목코드: 영문명 } */
-async function dartEnglish(key: string): Promise<Map<string, string>> {
+async function dartCorpCodes(key: string): Promise<{ code: string; corp: string; name: string; en: string }[]> {
   const zip = Buffer.from(await (await fetchRetry(`https://opendart.fss.or.kr/api/corpCode.xml?crtfc_key=${encodeURIComponent(key)}`)).arrayBuffer());
-  // zip 안의 단일 파일(CORPCODE.xml)을 의존성 없이 푼다: 로컬 파일 헤더 → deflate 데이터
-  if (zip.readUInt32LE(0) !== 0x04034b50) throw new Error(`DART 응답이 zip이 아님: ${zip.subarray(0, 200).toString()}`);
+  // zip 안의 단일 파일(CORPCODE.xml)을 의존성 없이 푼다
+  if (zip.readUInt32LE(0) !== 0x04034b50) throw new Error(`DART 응답이 zip이 아님(키·한도 확인): ${zip.subarray(0, 120).toString().replace(/[^\x20-\x7e가-힣]/g, '')}`);
   const method = zip.readUInt16LE(8), nameLen = zip.readUInt16LE(26), extraLen = zip.readUInt16LE(28);
   let size = zip.readUInt32LE(18);
   const start = 30 + nameLen + extraLen;
-  if (size === 0) { // 데이터 디스크립터 사용 시 중앙 디렉터리에서 크기를 읽는다
-    const cd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
-    size = zip.readUInt32LE(cd + 20);
-  }
+  if (size === 0) { const cd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); size = zip.readUInt32LE(cd + 20); }
   const raw = zip.subarray(start, start + size);
   const xml = (method === 8 ? zlib.inflateRawSync(raw) : raw).toString('utf8');
-  const map = new Map<string, string>();
+  const out: { code: string; corp: string; name: string; en: string }[] = [];
   for (const m of xml.matchAll(/<list>([\s\S]*?)<\/list>/g)) {
     const code = m[1].match(/<stock_code>\s*([0-9A-Z]{6})\s*<\/stock_code>/)?.[1];
-    const en = m[1].match(/<corp_eng_name>([^<]*)<\/corp_eng_name>/)?.[1]?.trim();
-    if (code && en) map.set(code, en);
+    if (!code) continue;
+    out.push({
+      code,
+      corp: m[1].match(/<corp_code>\s*(\d{8})\s*<\/corp_code>/)?.[1] ?? '',
+      name: m[1].match(/<corp_name>([^<]*)<\/corp_name>/)?.[1]?.trim() ?? '',
+      en: m[1].match(/<corp_eng_name>([^<]*)<\/corp_eng_name>/)?.[1]?.trim() ?? '',
+    });
   }
-  return map;
+  return out;
 }
 
-async function kr(): Promise<{ rows: Row[]; dart: boolean; dartOnlyDelisted: number }> {
-  const listed = await kindListed();
-  if (listed.size < 2000) throw new Error(`KIND 상장 목록이 너무 작음: ${listed.size}`);
+async function kr(): Promise<{ rows: Row[]; dropped: number }> {
   const key = process.env.DART_API_KEY;
-  let en = new Map<string, string>();
-  let dartOnlyDelisted = 0;
-  if (key) {
-    en = await dartEnglish(key);
-    // 근거 기록: DART에는 stock_code가 있는데 KIND 상장 목록에 없는 코드 수(= 상폐 등으로 남은 코드)
-    dartOnlyDelisted = [...en.keys()].filter((c) => !listed.has(c)).length;
+  if (!key) throw new Error('DART_API_KEY가 없습니다(.env 또는 GitHub Secrets). 한국 목록은 OpenDART만 사용합니다');
+  try {
+    const all = await dartCorpCodes(key);
+    if (all.length < 2000) throw new Error(`DART 종목코드 보유 회사가 너무 적음: ${all.length}`);
+    const rows: Row[] = [];
+    let i = 0, dropped = 0;
+    const worker = async () => {
+      while (i < all.length) {
+        const c = all[i++];
+        const j = await getJson<{ status: string; corp_cls?: string }>(`https://opendart.fss.or.kr/api/company.json?crtfc_key=${encodeURIComponent(key)}&corp_code=${c.corp}`).catch(() => null);
+        if (j?.status === '020') throw new Error('DART 일일 호출 한도 초과');
+        if (j?.status === '000' && (j.corp_cls === 'Y' || j.corp_cls === 'K')) rows.push([c.code, c.name, prettyName(c.en), 'KR']);
+        else dropped++;
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    rows.sort((a, z) => a[0].localeCompare(z[0]));
+    return { rows, dropped };
+  } catch (e) {
+    throw new Error(redact(e, key));
   }
-  const rows: Row[] = [...listed].map(([code, name]) => [code, name, prettyName(en.get(code) ?? ''), 'KR']);
-  return { rows, dart: !!key, dartOnlyDelisted };
 }
 
 async function main() {
@@ -111,6 +111,7 @@ async function main() {
   const u = await us();
   const k = await kr();
   if (u.length < 4000) throw new Error(`SEC 목록이 너무 작음: ${u.length}`);
+  if (k.rows.length < 2000) throw new Error(`한국 상장사가 너무 적음: ${k.rows.length}`);
   const rows = [...u, ...k.rows];
 
   const prevValid = Array.isArray(prev[0]) ? prev.length : 0; // 목업(객체 형식)은 비교 대상 아님
@@ -122,7 +123,7 @@ async function main() {
   const gz = zlib.gzipSync(json, { level: 9 }).length;
   if (gz > GZIP_BUDGET) throw new Error(`all-symbols gzip ${(gz / 1024).toFixed(0)}KB > 150KB`);
   fs.writeFileSync(OUT, json);
-  console.log(`all-symbols: US ${u.length} · KR ${k.rows.length} (영문명 ${k.dart ? 'DART' : '없음: DART_API_KEY 미설정'}${k.dart ? ` · DART에만 남은 상폐 코드 ${k.dartOnlyDelisted}개 제외` : ''}) · gzip ${(gz / 1024).toFixed(0)}KB`);
+  console.log(`all-symbols: US ${u.length} · KR ${k.rows.length}(OpenDART, 종목코드는 있으나 유가·코스닥이 아닌 ${k.dropped}개 제외) · gzip ${(gz / 1024).toFixed(0)}KB`);
 }
 
 main().catch((e) => { console.error('✗ build-all-symbols 실패:', e?.message ?? e); process.exit(1); });

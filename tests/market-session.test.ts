@@ -165,3 +165,32 @@ describe('한국 · 연휴·수능일', () => {
     expect(st('KR', '2026-11-19 16:40').session).toBe('after');
   });
 });
+
+describe('미국 · 크리스마스이브 조기 폐장(2026-12-24 목)', () => {
+  // 정규 13:00 ET 종료(NYSE·Nasdaq), 애프터 17:00 ET 종료(NYSE Arca·Nasdaq Extended Session 공지)
+  it('정규장은 13:00 ET(= 12/25 03:00 KST)에 끝나고 애프터로', () => {
+    expect(st('US', '2026-12-25 02:59').session).toBe('regular');
+    expect(st('US', '2026-12-25 03:00').session).toBe('after');
+  });
+  it('애프터는 17:00 ET(= 12/25 07:00 KST)에 끝남', () => {
+    expect(st('US', '2026-12-25 06:59').session).toBe('after');
+    expect(st('US', '2026-12-25 07:00').open).toBe(false);
+  });
+  it('같은 날 20:00 ET 이후 구간은 12/25 휴장 거래일 소속이라 닫힘(휴장 표시)', () => {
+    const s = st('US', '2026-12-25 10:30'); // 12/24 20:30 ET
+    expect(s.open).toBe(false);
+    expect(s.holiday).toBe(true);
+    expect(s.label.startsWith('미국 · 휴장')).toBe(true);
+  });
+  it('12/25 20:00 ET(금 밤)는 토요일 소속이라 닫힘. 다음 개장은 12/27 일 20:00 ET = 12/28 월 10:00 KST(12/28 거래일 주간거래)', () => {
+    const fri = st('US', '2026-12-26 10:30'); // 12/25 20:30 ET
+    expect(fri.open).toBe(false);
+    for (const s of [st('US', '2026-12-25 07:00'), fri]) {
+      expect(iso(s.nextOpen)).toBe('2026-12-28 10:00');
+      expect(s.next.name).toBe('day');
+    }
+    const mon = st('US', '2026-12-28 10:00');
+    expect(mon.session).toBe('day');
+    expect(mon.day.date).toBe('2026-12-28');
+  });
+});

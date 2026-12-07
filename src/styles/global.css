@@ -264,3 +264,11 @@ html[data-theme=light] .tabs button[aria-pressed=true]{color:var(--badge-tx)}
 }
 @media (prefers-reduced-motion:reduce){.dot.pl,.sk,.skr [data-f],.fdu,.fdd{animation:none}}
 html[data-theme=light] .star[aria-pressed=true]{color:var(--link)}
+/* 관심종목 편집 모드: 손잡이·삭제 버튼, 별·가격·스파크라인 숨김 */
+.wl-ed{font-size:14px;font-weight:600;min-height:32px;padding:0 4px}
+.wh,.wdel{display:none}
+.wl.edit .wh{display:grid;place-items:center;width:40px;height:64px;color:var(--lb);font-size:18px;flex:none;cursor:grab;touch-action:none}
+.wl.edit .wdel{display:grid;place-items:center;width:44px;height:64px;color:var(--up);font-size:22px;font-weight:700;flex:none}
+.wl.edit .star,.wl.edit .wsp,.wl.edit .wr-p{display:none}
+.wl.edit .wr{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.wr.drag{opacity:.6;background:var(--line)}

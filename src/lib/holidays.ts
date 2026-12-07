@@ -1,7 +1,9 @@
 // NYSE·KRX 휴장일·조기 폐장·지연 개장(2026~2027, 직접 작성). 새 연도는 여기에 추가한다.
 // 세션 예외(src/lib/market-session.ts가 읽는다):
-//  - US afterEnd: 조기 폐장일 애프터 종료. NYSE 공지 "NYSE Arca Equities ... late trading sessions will close at 5:00 p.m."로 확인한 값(17:00 ET).
-//    TODO: Nasdaq의 조기 폐장일 애프터 종료 시각은 공지로 확인하지 못했다(확인되면 다르면 여기 반영).
+//  - US afterEnd: 조기 폐장일(13:00 ET) 애프터 종료 17:00 ET.
+//    NYSE 공지(nyse.com/markets/hours-calendars, 2026): "NYSE Arca Equities ... late trading sessions will close at 5:00 p.m."
+//    Nasdaq 공지(nasdaqtrader.com Trader News ETA2025-99): 조기 폐장일 "Nasdaq Day Session 1:00 p.m. / Nasdaq Extended Session 5:00 p.m."
+//    (2026년 조기 폐장일 개별 공지가 나오면 같은지 다시 확인)
 //  - KR noPre: NXT 프리마켓(08:00~08:50)을 열지 않는 날. 수능일은 보도(2026-11, 뉴닉 등)로 확인.
 //    TODO: 새해 첫 거래일(지연 개장) NXT 프리마켓 운영 여부는 확인하지 못해 '열지 않음'으로 둔다(열림으로 잘못 표시하지 않도록).
 //  - KR 애프터 시작 = 정규장 종료 + 10분(평소 15:40). TODO: 수능일 NXT 애프터 시작은 보도마다 16:30/16:40으로 달라,

@@ -1,9 +1,16 @@
 // 모든 페이지 공통(한 번만 실행, 사이트 내 이동에도 유지): 테마, 관심 별, 통화 토글, 검색, 뒤로/검색 버튼,
 // 종목 링크 미리 구독(pointerdown·hover), 용어 ⓘ, PWA(서비스워커·홈 화면 추가 안내).
 import { get, set, syncStars, toggleWatch } from './prefs';
-import { initSearch } from './search-ui';
-import { TERMS, type TermKey } from '../lib/terms';
 import { watch, type Ex } from './store';
+// 첫 가격과 무관한 기능은 필요할 때 불러온다(동적 import): 검색(포커스·첫 입력·'/' 키), 용어 ⓘ, PWA 안내
+const initSearch = () => {
+  const q = document.getElementById('q') as HTMLInputElement | null;
+  if (!q || q.dataset.lazy) return;
+  q.dataset.lazy = '1';
+  const load = () => import('./search-ui').then((m) => { m.initSearch(); if (document.activeElement === q) q.dispatchEvent(new Event('focus')); if (q.value) q.dispatchEvent(new Event('input')); });
+  q.addEventListener('focus', load, { once: true });
+  q.addEventListener('pointerdown', () => { import('./search-ui'); }, { once: true });
+};
 
 const root = document.documentElement;
 const w = window as any;
@@ -68,33 +75,11 @@ function prefetch(e: Event) {
 document.addEventListener('pointerdown', prefetch, { passive: true });
 document.addEventListener('mouseover', prefetch, { passive: true });
 
-// ── 용어 ⓘ 팝오버(문서 위에 겹쳐 띄움, 레이아웃 이동 없음)
-let tipBox: HTMLDivElement | null = null;
-const closeTip = () => { tipBox?.remove(); tipBox = null; };
+// ── 용어 ⓘ 팝오버(문서 위에 겹쳐 띄움, 레이아웃 이동 없음) — 처음 누를 때 불러온다
 document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>('button[data-tip]');
-  if (!b) { if (tipBox && !tipBox.contains(e.target as Node)) closeTip(); return; }
-  e.preventDefault();
-  e.stopPropagation();
-  const same = tipBox?.dataset.k === b.dataset.tip;
-  closeTip();
-  if (same) return;
-  const ts = b.dataset.tip!.split(',').map((k) => TERMS[root.lang === 'en' ? 'en' : 'ko'][k as TermKey]).filter(Boolean);
-  if (!ts.length) return;
-  tipBox = document.createElement('div');
-  tipBox.className = 'tipbox';
-  tipBox.dataset.k = b.dataset.tip!;
-  tipBox.setAttribute('role', 'dialog');
-  tipBox.innerHTML = ts.map((t) => `<div><b>${t.label}</b> <span>${t.orig}</span><p>${t.desc}</p></div>`).join('');
-  document.body.appendChild(tipBox);
-  const r = b.getBoundingClientRect();
-  const wd = Math.min(300, window.innerWidth - 32);
-  tipBox.style.width = `${wd}px`;
-  tipBox.style.left = `${Math.max(16, Math.min(window.innerWidth - wd - 16, r.left + r.width / 2 - wd / 2)) + window.scrollX}px`;
-  tipBox.style.top = `${r.bottom + window.scrollY + 6}px`;
-});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTip(); });
-document.addEventListener('astro:before-swap', closeTip);
+  if (b) { e.preventDefault(); e.stopPropagation(); import('./tip').then((m) => m.openTip(b)); }
+}, true);
 
 /** 하단 토스트(레이아웃 이동 없음) */
 export function toast(text: string, ms = 2500) {
@@ -108,36 +93,14 @@ export function toast(text: string, ms = 2500) {
 }
 w.__wgToast = toast;
 
-// ── PWA: 최소 서비스워커(정적 자산만 캐시) + 두 번째 방문부터 1회만 "홈 화면에 추가" 안내
+// ── PWA: 최소 서비스워커(정적 자산만 캐시) + 두 번째 방문부터 1회만 "홈 화면에 추가" 안내(안내 코드는 나중에 불러온다)
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 const visits = get<number>('wg:visits', 0) + 1;
 set('wg:visits', visits);
-let installEvt: any = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; showInstall(); });
-function showInstall() {
-  if (visits < 2 || get<number>('wg:pwa', 0) || matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone) return;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && /safari/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
-  if (!installEvt && !ios) return;
-  if (document.querySelector('.toast.pwa')) return;
-  const ko = root.lang !== 'en';
-  const bar = document.createElement('div');
-  bar.className = 'toast pwa';
-  bar.setAttribute('role', 'dialog');
-  bar.innerHTML = installEvt
-    ? `<span>${ko ? '홈 화면에 WeekendGap 추가' : 'Add WeekendGap to home screen'}</span><button type="button" data-a="i" style="width:auto;padding:0 12px">${ko ? '설치' : 'Install'}</button><button type="button" data-a="x" aria-label="${ko ? '닫기' : 'Close'}">✕</button>`
-    : `<span>${ko ? '공유 → 홈 화면에 추가로 앱처럼 쓸 수 있어요' : 'Share → Add to Home Screen'}</span><button type="button" data-a="x" aria-label="${ko ? '닫기' : 'Close'}">✕</button>`;
-  bar.addEventListener('click', async (e) => {
-    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;
-    if (!a) return;
-    set('wg:pwa', 1); // 한 번 닫으면(또는 설치하면) 다시 띄우지 않는다
-    bar.remove();
-    if (a === 'i' && installEvt) { installEvt.prompt(); installEvt = null; }
-  });
-  document.body.appendChild(bar);
-}
-setTimeout(showInstall, 4000);
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); w.__wgInstall = e; if (visits >= 2) import('./pwa').then((m) => m.showInstall()); });
+if (visits >= 2 && !get<number>('wg:pwa', 0)) setTimeout(() => import('./pwa').then((m) => m.showInstall()), 4000);
 
 syncStars();
 syncCur();

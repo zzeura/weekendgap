@@ -10,12 +10,10 @@ import { lastClose, type Market } from '../lib/market';
 import { venueShort } from '../lib/venues';
 import { API_BASE } from '../config';
 import type { BaseMethod } from '../lib/base';
-import { sparkline } from './spark';
-import { getRange, type Tab } from './candles';
+import type { Tab } from './candles';
 import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, type Val } from './store';
-import { fetchBase, estimateBase, submitBase } from './base';
+import { fetchBase } from './base';
 import { setDigits } from './flash';
-import { blockedUntil } from '../lib/exrest';
 import { onPage, bag, entryMode, pageStart } from './page';
 import { readHv, startRows } from './rows';
 import { liveChg, lang as getLang } from './state';
@@ -69,7 +67,7 @@ onPage('stock', (root) => {
     paintVenue(sym);
     if (sym === headSym) {
       const v = get(sym);
-      if (v) { spark.push(Date.now(), v.px); weekRange(); }
+      if (v) { spark?.push(Date.now(), v.px); weekRange(); }
     }
   }
 
@@ -183,7 +181,7 @@ onPage('stock', (root) => {
       btn?.click();
     });
   }
-  b.on(document, 'wg:cur', () => { spark.redraw(); weekRange(); const v = get(headSym); if (v) mini(v.px); });
+  b.on(document, 'wg:cur', () => { spark?.redraw(); weekRange(); const v = get(headSym); if (v) mini(v.px); });
 
   // ── aria-label: 5초에 한 번 최신 값
   b.interval(() => {
@@ -195,7 +193,10 @@ onPage('stock', (root) => {
 
   // ── 차트: 1일/1주/1개월 탭, 기준가 점선 + 라벨. 첫 가격 표시 후 로드. 주말엔 1주가 기본(주말 전체가 보이게)
   const ch = el('ch');
-  const spark = sparkline({
+  // 차트 코드(canvas·캔들)는 첫 가격 뒤에 불러온다(동적 import)
+  let spark: ReturnType<typeof import('./spark').sparkline> | null = null;
+  const chartMods = () => Promise.all([import('./spark'), import('./candles'), import('../lib/exrest')]);
+  const makeSpark = (m: typeof import('./spark')) => (spark ??= m.sparkline({
     canvas: el('spark') as HTMLCanvasElement,
     tip: el('sptip')!,
     base: () => base,
@@ -206,8 +207,8 @@ onPage('stock', (root) => {
       const c = base ? p / base - 1 : null;
       return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} · ${fmt(p)}${c !== null ? ` · ${pctArrow(c)}` : ''}`;
     },
-  });
-  b.add(spark.dispose);
+  }));
+  b.add(() => spark?.dispose());
   const weekend = stockStatusText(q.lst, Date.now(), 'ko').startsWith('주말');
   let tab: Tab = weekend ? '1w' : '1d';
   const tabs = root.querySelectorAll<HTMLButtonElement>('button[data-iv]');
@@ -221,15 +222,18 @@ onPage('stock', (root) => {
     chartOn = true;
     const v = vOf(headSym);
     const cap = el('spsrc');
-    if (blockedUntil(v.ex) > Date.now()) { ch?.classList.add('wait'); return; }
-    getRange(v, tab).then((c) => {
-      if (vOf(headSym).sym !== v.sym) return;
-      spark.set(c);
-      const lv = get(v.sym);
-      if (lv) spark.push(Date.now(), lv.px);
-      ch?.classList.remove('wait');
-      if (cap) cap.textContent = `${v.ex === 'bn' ? (ko ? '바이낸스 선물' : 'Binance futures') : `${ko ? '하이퍼리퀴드' : 'Hyperliquid'} ${v.dex ?? ''}`.trim()} · ${ko ? IVK[c.src] ?? c.src : c.src}`;
-      weekRange();
+    chartMods().then(([sm, cm, ex]) => {
+      if (ex.blockedUntil(v.ex) > Date.now()) { ch?.classList.add('wait'); return; }
+      const sp = makeSpark(sm);
+      return cm.getRange(v, tab).then((c) => {
+        if (vOf(headSym).sym !== v.sym) return;
+        sp.set(c);
+        const lv = get(v.sym);
+        if (lv) sp.push(Date.now(), lv.px);
+        ch?.classList.remove('wait');
+        if (cap) cap.textContent = `${v.ex === 'bn' ? (ko ? '바이낸스 선물' : 'Binance futures') : `${ko ? '하이퍼리퀴드' : 'Hyperliquid'} ${v.dex ?? ''}`.trim()} · ${ko ? IVK[c.src] ?? c.src : c.src}`;
+        weekRange();
+      });
     }).catch(() => { ch?.classList.add('wait'); if (cap) cap.textContent = ' '; });
   }
   // 첫 틱이 늦으면 4초 뒤에라도
@@ -240,8 +244,9 @@ onPage('stock', (root) => {
   function weekRange() {
     const w = el('wrg');
     if (!w) return;
-    const d = spark.data();
+    const d = spark?.data();
     const bt = q.baseTs ?? 0;
+    if (!d) { w.hidden = true; return; }
     if (!weekend || !d.px.length || !bt || d.t0 > bt) { w.hidden = true; return; }
     const from = Math.max(0, Math.ceil((bt - d.t0) / d.step));
     const xs = d.px.slice(from);
@@ -276,7 +281,7 @@ onPage('stock', (root) => {
   function showBase(px: number) {
     base = px;
     pairSet(el('basis-v'), fmtU(px), fmtK(px));
-    spark.redraw();
+    spark?.redraw();
     paint();
   }
   fetchBase().then(async (x) => {
@@ -285,8 +290,9 @@ onPage('stock', (root) => {
     const y = x?.base[q.t];
     if (y && y.ts === closeTs) return showBase(y.px);
     if (base === null) {
-      const e = await estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
-      if (e) { showBase(e.px); if (q.bm === 'bn' && e.src.startsWith('bn:')) submitBase(q.t, closeTs, e.px); }
+      const m = await import('./base-est');
+      const e = await m.estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
+      if (e) { showBase(e.px); if (q.bm === 'bn' && e.src.startsWith('bn:')) m.submitBase(q.t, closeTs, e.px); }
     } else paint();
   });
 
@@ -298,14 +304,7 @@ onPage('stock', (root) => {
 
   // ── 공유: navigator.share, 미지원이면 링크 복사(가격 파라미터 없음)
   const share = el('share');
-  if (share) b.on(share, 'click', async () => {
-    const url = location.origin + location.pathname;
-    const title = ko ? `${q.name} 주말 선물가` : `${q.name} weekend futures price`;
-    try {
-      if (navigator.share) { await navigator.share({ title, url }); return; }
-    } catch (e) { if ((e as Error).name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(url); (window as any).__wgToast?.(ko ? '링크를 복사했어요' : 'Link copied'); } catch { /* 무시 */ }
-  });
+  if (share) b.on(share, 'click', () => { import('./share').then((m) => m.share(q.name, ko)); });
 
   // ── 정확도 한 줄: 종목 기록 → 없으면 전체 평균 → 없으면 숨김
   fetch(`${API_BASE}/accuracy?t=${encodeURIComponent(q.t)}`, { signal: AbortSignal.timeout(4000) })
@@ -315,8 +314,8 @@ onPage('stock', (root) => {
       const a = el('accl'), t = el('acct');
       if (!s || !a || !t) return;
       t.textContent = ko
-        ? `지난 주말 선물가는 월요일 첫 거래와 평균 ${(s.mae * 100).toFixed(2)}% 차이났어요${d?.summary?.n ? '' : '(전체 평균)'}`
-        : `Weekend futures differed from Monday's first trade by ${(s.mae * 100).toFixed(2)}% on average`;
+        ? `지난 주말 선물가는 월요일 정규장 개장 직후 대비 평균 ${(s.mae * 100).toFixed(2)}% 차이났어요${d?.summary?.n ? '' : '(전체 평균)'}`
+        : `Weekend futures differed from Monday's regular open by ${(s.mae * 100).toFixed(2)}% on average`;
       a.hidden = false;
     })
     .catch(() => {});

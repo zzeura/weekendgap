@@ -3,8 +3,8 @@
 //  오차 = 주말 예상가 / 실제 시초가 − 1, 방향 적중 = sign(예상가 − 기준가) === sign(시초가 − 기준가)
 interface Env { DB: D1Database }
 interface Row { t: string; mkt: string; date: string; base: number | null; est: number; open: number; basis?: string }
-// 현재 비교 기준: 미국 = 주간거래 시작 5분 후('day', 2026-12 이후), 한국 = 정규장 개장 5분 후('regular'). 옛 미국 기록('regular')은 rows에 basis로 구분해 돌려준다
-const CUR = "((mkt = 'US' AND basis = 'day') OR (mkt = 'KR' AND basis = 'regular'))";
+// 현재 비교 기준: 미국·한국 모두 정규장 개장 5분 후('regular'). 2026-12-07에 잠시 쓴 주간거래 기준('day') 기록은 rows에 basis로 남기고 평균에서 뺀다
+const CUR = "basis = 'regular'";
 
 function summarize(rows: Row[]) {
   const ok = rows.filter((r) => r.est > 0 && r.open > 0);
@@ -49,9 +49,9 @@ const handle: PagesFunction<Env> = async ({ env, request }) => {
   const { results } = await env.DB.prepare(
     "SELECT t, mkt, date, base, est, open, basis FROM predictions WHERE est IS NOT NULL AND open IS NOT NULL AND date >= date('now', '-84 days') ORDER BY date DESC, t",
   ).all<Row>();
-  const cur = results.filter((r) => (r.mkt === 'US' ? r.basis === 'day' : r.basis !== 'day'));
+  const cur = results.filter((r) => r.basis !== 'day');
   const byT = new Map<string, Row[]>();
   for (const r of cur) byT.set(r.t, [...(byT.get(r.t) ?? []), r]);
   const tickers = Object.fromEntries([...byT].map(([k, v]) => [k, summarize(v)]));
-  return new Response(JSON.stringify({ overall: summarize(cur), legacy: summarize(results.filter((r) => !cur.includes(r))), tickers, rows: results }), { headers });
+  return new Response(JSON.stringify({ overall: summarize(cur), trial: summarize(results.filter((r) => r.basis === 'day')), tickers, rows: results }), { headers });
 };
