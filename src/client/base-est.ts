@@ -28,11 +28,15 @@ export function estimateBase(t: string, mkt: Market, bm: BaseMethod, venues: Bas
  * Binance 방식 기준가를 서버에 제출(크라우드). 서로 다른 IP 2건 이상이 0.01% 이내로 일치하면 서버가 확정해 모두에게 준다.
  * 같은 종목·마감 시각은 이 브라우저에서 1회만 보낸다.
  */
-export function submitBase(t: string, closeTs: number, px: number) {
+export function submitBase(t: string, closeTs: number, px: number): Promise<number | null> {
   const k = `wg:bs:${t}`;
-  if (get<number>(k, 0) === closeTs) return;
-  fetch('/api/base/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: t, closeTime: closeTs, price: px }), keepalive: true })
-    // 서버가 아직 이 마감을 모르면(409) 다음 방문에 다시 보낸다
-    .then((r) => { if (r.status !== 409) set(k, closeTs); })
-    .catch(() => {});
+  if (get<number>(k, 0) === closeTs) return Promise.resolve(null);
+  // fire-and-forget: 화면은 응답을 기다리지 않는다. 확정(2곳 이상 일치)되면 그 값을 돌려준다
+  return fetch('/api/base/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbol: t, closeTime: closeTs, price: px }), keepalive: true, signal: AbortSignal.timeout(5000) })
+    .then(async (r) => {
+      if (r.status !== 409) set(k, closeTs); // 서버가 아직 이 마감을 모르면(409) 다음에 다시
+      const j = (await r.json().catch(() => null)) as { status?: string; px?: number } | null;
+      return j?.status === 'confirmed' && j.px ? j.px : null;
+    })
+    .catch(() => null);
 }

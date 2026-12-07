@@ -263,14 +263,13 @@ async function checkListings(env: Env, all: Stock[]) {
 
 /** WebSocket 연결 실패율(오늘, UTC): 5%를 넘으면 경고 로그 → README "중계 서버 전환 검토" 참고 */
 async function checkWsHealth(env: Env, now: number) {
+  // ws_daily: 방문 10% 표본의 합계(하루 1행). 표본 시도 10회 이상일 때만 판단
   const date = new Date(now).toISOString().slice(0, 10);
-  const { results } = await env.DB.prepare('SELECT ex, metric, n FROM telemetry_daily WHERE date = ?').bind(date).all<{ ex: string; metric: string; n: number }>();
+  const r = await env.DB.prepare('SELECT * FROM ws_daily WHERE date = ?').bind(date).first<Record<string, number>>().catch(() => null);
+  if (!r) return;
   for (const ex of ['hl', 'bn']) {
-    const get = (m: string) => results.find((r) => r.ex === ex && r.metric === m)?.n ?? 0;
-    const a = get('attempt'), f = get('fail');
-    if (a >= 100 && f / a > 0.05) {
-      console.warn(`⚠ WS 연결 실패율 ${ex} ${(f / a * 100).toFixed(1)}% (${f}/${a}, ${date}) > 5% → README "중계 서버 전환 검토" 참고`);
-    }
+    const a = r[`${ex}_attempt`] ?? 0, f = r[`${ex}_fail`] ?? 0;
+    if (a >= 10 && f / a > 0.05) console.warn(`⚠ WS 연결 실패율 ${ex} ${(f / a * 100).toFixed(1)}% (${f}/${a}, 10% 표본, ${date}) > 5% → README "중계 서버 전환 검토" 참고`);
   }
 }
 
@@ -280,7 +279,7 @@ async function pruneSubmissions(env: Env, now: number) {
   // IP 해시가 든 기록은 14일 뒤 삭제, 집계 테이블은 180일 보관
   await env.DB.prepare('DELETE FROM listing_reports WHERE ts < ?').bind(now - 14 * 86_400_000).run().catch(() => {});
   const old = new Date(now - 180 * 86_400_000).toISOString().slice(0, 10);
-  for (const tb of ['search_miss', 'nofut_visits', 'fp_daily']) await env.DB.prepare(`DELETE FROM ${tb} WHERE date < ?`).bind(old).run().catch(() => {});
+  for (const tb of ['search_miss', 'nofut_visits', 'fp_daily', 'ws_daily', 'telemetry_daily']) await env.DB.prepare(`DELETE FROM ${tb} WHERE date < ?`).bind(old).run().catch(() => {});
 }
 
 async function run(env: Env, now: number) {

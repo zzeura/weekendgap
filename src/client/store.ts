@@ -319,18 +319,21 @@ export function markArrOnce(want?: Set<string>, timeoutMs = 5000, collectMs = 22
   });
 }
 
-// ── 텔레메트리: 연결 통계(페이지를 떠날 때) + 첫 가격까지 시간(10% 샘플)
-let beaconSent = false;
-addEventListener('pagehide', () => {
-  if (beaconSent || !(stats.hl.attempt + stats.bn.attempt)) return;
-  beaconSent = true;
-  navigator.sendBeacon?.('/api/telemetry', JSON.stringify(stats));
-});
+// ── 텔레메트리(개인정보 없음, 공개 페이지 노출 없음): 방문의 10%만 표본. 표본 방문이면 연결 통계와 첫 가격 시간을 모두,
+//    아니면 아무것도 보내지 않는다. 페이지를 떠날 때(pagehide) sendBeacon 1회로 묶어 보낸다(fire-and-forget, 응답을 기다리지 않음)
 const SAMPLE = Math.random() < 0.1;
-/** 첫 가격 표시 시각 기록(거래소·첫 스트림 종류·진입 방식). 공개 페이지에는 노출하지 않는다 */
+const fps: { ex: Ex; kind: string; mode: string; ms: number }[] = [];
+/** 첫 가격 표시까지 시간(거래소·첫 스트림 종류·진입 방식) */
 export function reportFirstPrice(ms: number, ex: Ex, kind: Val['kind'] | 'memory', mode: 'entry' | 'nav') {
-  if (!SAMPLE || !(ms >= 0) || ms > 60_000) return;
-  navigator.sendBeacon?.('/api/telemetry/fp', JSON.stringify({ ex, kind, mode, ms: Math.round(ms) }));
+  if (!SAMPLE || !(ms >= 0) || ms > 60_000 || fps.length >= 20) return;
+  fps.push({ ex, kind, mode, ms: Math.round(ms) });
 }
+addEventListener('pagehide', () => {
+  if (!SAMPLE || !(stats.hl.attempt + stats.bn.attempt + fps.length)) return;
+  try { navigator.sendBeacon?.('/api/telemetry', JSON.stringify({ v: 2, ws: stats, fp: fps })); } catch { /* 무시 */ }
+  // bfcache로 돌아오면 이어서 새로 센다
+  for (const x of Object.values(stats)) x.attempt = x.fail = x.reconnect = 0;
+  fps.length = 0;
+});
 
 (window as any).__wgS = 1; // <head> 인라인 스크립트: 이미 스토어가 있으면(사이트 내 이동) 새 연결을 열지 않는다

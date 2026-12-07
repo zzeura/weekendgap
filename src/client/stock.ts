@@ -289,24 +289,47 @@ onPage('stock', (root) => {
     spark?.redraw();
     paint();
   }
+  // 기준가 출처: 'server' = /api/base(서버 기록·크라우드 확정), 'own' = 이 브라우저가 같은 방식으로 계산한 추정값
+  //  - 서버 값이 아직 없으면(마감 직후, 바이낸스 전용 종목의 크라우드 확정 전 등) 이 브라우저 값을 바로 기준가로 쓰고 "추정"으로 둔다
+  //  - 1분봉이 아직 안 나왔으면 1분 간격으로 다시 계산(최대 10회). 계산할 수 없을 때만 "—"
+  //  - 서버 확정값이 오면(제출 응답 또는 2분마다 /api/base 재확인) 조용히 교체
+  let baseSrc: 'server' | 'own' | null = base !== null ? 'server' : null;
+  let ownTry = 0, ownT = 0, recheckT = 0;
+  b.add(() => { clearTimeout(ownT); clearInterval(recheckT); });
+  function useServer(x: Awaited<ReturnType<typeof fetchBase>>, closeTs: number) {
+    const y = x?.base[q.t];
+    if (!y || y.ts !== closeTs || closeTs !== lc.close) return false;
+    if (baseSrc !== 'server' || base !== y.px) { baseSrc = 'server'; showBase(y.px); }
+    clearInterval(recheckT);
+    return true;
+  }
+  const isServer = () => baseSrc === 'server';
+  async function own(closeTs: number) {
+    if (closeTs !== lc.close || baseSrc === 'server') return;
+    const m = await import('./base-est');
+    const e = await m.estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
+    if (closeTs !== lc.close || isServer()) return; // 계산하는 사이 서버 값이 왔으면 그대로
+    if (e) {
+      if (base === null) { baseSrc = 'own'; showBase(e.px); }
+      if (q.bm === 'bn' && e.src.startsWith('bn:')) m.submitBase(q.t, closeTs, e.px).then((px) => { if (px && closeTs === lc.close) { baseSrc = 'server'; showBase(px); } });
+    } else if (++ownTry < 10) ownT = window.setTimeout(() => own(closeTs), 60_000);
+  }
   function loadBase() {
     const closeTs = lc.close;
     if (base === null) {
-      // 기준가가 정해지기 전에는 기준 숫자·변화액을 비워 둔다(지난 마감 값을 보여 주지 않음)
+      // 값이 정해지기 전(서버 확인·브라우저 계산 중)에만 비워 둔다. 지난 마감 값은 보여 주지 않는다
       pairSet(el('basis-v'), '—', '—');
       const c = el('chg'); if (c && shown) { c.textContent = '—'; c.className = 'pchg flat'; }
     }
-    fetchBase().then(async (x) => {
+    baseSrc = base !== null ? baseSrc : null;
+    ownTry = 0;
+    fetchBase().then((x) => {
       if (x?.fx?.rate) rate = x.fx.rate;
-      if (closeTs !== lc.close) return;
-      const y = x?.base[q.t];
-      if (y && y.ts === closeTs) return showBase(y.px);
-      if (base === null) {
-        const m = await import('./base-est');
-        // 서버 기록(HL 1분봉)·크라우드 확정이 아직 없으면 이 브라우저가 같은 방식으로 구하고, Binance 방식이면 서버에 제출(2곳 이상 일치 시 확정)
-        const e = await m.estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
-        if (e && closeTs === lc.close) { showBase(e.px); if (q.bm === 'bn' && e.src.startsWith('bn:')) m.submitBase(q.t, closeTs, e.px); }
-      } else paint();
+      if (useServer(x, closeTs)) return;
+      if (base === null || baseSrc !== 'server') own(closeTs);
+      // 서버 확정 전이면 2분마다 다시 확인(엣지 캐시 60초)
+      clearInterval(recheckT);
+      recheckT = window.setInterval(() => fetchBase().then((y) => useServer(y, closeTs)), 120_000);
     });
   }
   loadBase();
