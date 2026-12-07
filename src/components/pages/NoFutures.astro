@@ -1,0 +1,59 @@
+---
+// 선물 없는 종목 페이지의 템플릿(/ko/nofutures). 정적 파일을 종목마다 만들지 않는다(Cloudflare Pages 무료 파일 수 한도).
+// functions/_middleware.ts가 /ko/stock/<없는 종목>을 이 템플릿으로 서버 렌더링한다(HTMLRewriter로 이름·티커·데이터 교체, 짧은 엣지 캐시).
+// 기본 noindex. data/nofut-index.json에 있는 종목만 색인 허용. 선물이 생기면(하이퍼리퀴드 cron 감지·바이낸스 크라우드 확인) 실시간 모드로 동작.
+import Base from '../../layouts/Base.astro';
+import { byTicker, liveStocks, snapshot, hvRow, headOf } from '../../lib/data';
+import { hasIcon } from '../../lib/icons';
+import { t as tr } from '../../lib/i18n';
+import type { Lang } from '../../lib/format';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const ko = lang === 'ko';
+const idx = { US: byTicker.get('NDX'), KR: byTicker.get('KR200') };
+// TODO(업종): 선물 없는 종목의 업종 데이터(무료·라이선스 확인된 출처)가 없어 "같은 시장에서 선물 있는 인기 종목"으로 대신한다
+const pick = (m: 'US' | 'KR') => liveStocks.filter((s) => s.kind !== 'index' && (s.lst ?? s.mkt) === m).sort((a, b) => b.vol - a.vol).slice(0, 8);
+const chips = { US: pick('US'), KR: pick('KR') };
+const all = [idx.US, idx.KR, ...chips.US, ...chips.KR].filter(Boolean) as typeof liveStocks;
+const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(all.map((s) => { const r = [...hvRow(s, lang)]; r[7] = hasIcon(s.t) ? 1 : 0; return [s.t, r]; })) };
+---
+<Base lang={lang} title="__TITLE__" description="__DESC__" path={null} noindex stock={{ t: '' }}>
+  <div id="nf" class="nf">
+    <section>
+      <div class="nm">
+        <span class="ic ic40 icf" id="nf-ic" style="background:#0E7490" aria-hidden="true">?</span>
+        <div class="nm-t"><h1 id="nf-name">__NAME__</h1><p class="nm-s" id="nf-sub">__SUB__</p></div>
+      </div>
+      <div id="nf-live" hidden>
+        <p class="stl" id="stl"><span class="dot pl"></span><span id="stx">&nbsp;</span><span class="ven" id="svn"></span></p>
+        <div class="pp"><span class="px num sk" id="px">$00.00</span></div>
+        <p class="note" id="nf-lnote">{ko ? '새로 상장된 선물이에요. 기준가·차트는 다음 갱신 때 추가돼요.' : 'Newly listed futures. Base price and chart come with the next update.'}</p>
+      </div>
+      <div class="card" id="nf-msg" style="margin-top:16px;padding:16px">
+        <p style="font-size:15px;font-weight:600">{ko ? '아직 해외 거래소에 주말 선물이 없어요' : 'No offshore weekend futures for this stock yet'}</p>
+        <p class="note" style="margin:8px 0 0">{ko ? '선물이 상장되면 이 페이지가 자동으로 실시간 페이지로 바뀌어요.' : 'When futures list, this page turns into a live page automatically.'}</p>
+      </div>
+    </section>
+    {(['US', 'KR'] as const).map((m) => (
+      <section class="sec" data-m={m}>
+        <h2 class="sec-h">{ko ? '대신 볼 수 있는 것' : 'Instead'}</h2>
+        {idx[m] && (
+          <a class="ix-i card" href={`/${lang}/stock/${idx[m]!.t}`} data-t={idx[m]!.t} data-h={headOf(idx[m]!)} style="max-width:240px">
+            <span class="ix-n">{m === 'US' ? (ko ? '나스닥100 선물' : 'Nasdaq 100 futures') : (ko ? '코스피200 선물' : 'KOSPI 200 futures')}</span>
+            <span class="px num sk">0,000.00</span><span class="chg num sk">▲0.00%</span>
+          </a>
+        )}
+        <h3 class="sec-h" style="font-size:15px;margin-top:16px">{ko ? '선물 있는 인기 종목' : 'Popular with futures'}</h3>
+        <div class="chips">
+          {chips[m].map((s) => <a class="chip" href={`/${lang}/stock/${s.t}`} data-t={s.t} data-h={headOf(s)}>{ko ? s.ko : s.en}<span class="chg num sk">▲0.00%</span></a>)}
+        </div>
+      </section>
+    ))}
+    <p class="disc">{tr(lang).disclaimer}</p>
+  </div>
+  <script type="application/json" id="nfd" set:html="__DATA__" />
+  <script type="application/json" id="hv" set:html={JSON.stringify(hv)} />
+  <script>
+    import '../../client/nofut';
+  </script>
+</Base>

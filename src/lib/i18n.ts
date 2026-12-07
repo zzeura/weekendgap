@@ -3,7 +3,7 @@ import type { Lang } from './format';
 
 const ko = {
   siteDesc: '미국 개별주와 한국 주요 종목의 주말·야간 참고 시세를 가장 빠르고 정직하게.',
-  search: '종목 검색 (삼전, ㅇㅇㅋ)',
+  search: '종목 검색 (아이온큐, ㅇㅇㅋ)',
   searchLabel: '종목 검색',
   themeToggle: '테마 전환',
   watch: '관심종목',

@@ -1,25 +1,27 @@
+// 종목·지수 페이지 FAQ(검색 유입용 정적 HTML). 화면 문구와 FAQPage 구조화 데이터가 같은 글을 쓴다.
 import type { StockVM } from './data';
 import type { Lang } from './format';
+import { mondayOpenSentence } from './market-session';
 
 export interface QA { q: string; a: string }
 
 export function stockFaq(s: StockVM, lang: Lang): QA[] {
   const kr = (s.lst ?? s.mkt) === 'KR';
-  const close = kr ? '한국 정규장 종가(15:30 KST)' : '미국 정규장 종가(16:00 ET)';
-  const venues = [...new Set(s.quotes.map((q) => (q.ex === 'hl' ? 'Hyperliquid' : 'Binance')))].join('·');
+  const name = lang === 'ko' ? s.ko : s.en;
   if (lang === 'en') {
     return [
-      { q: `Where does the ${s.t} weekend price come from?`, a: `It is the 24h-volume-weighted median of mark prices of ${s.t} perpetual futures on ${venues}. It is a reference price, not an official exchange quote.` },
-      { q: 'What is the reference (base) price?', a: `The last regular-session close (${kr ? '15:30 KST' : '16:00 ET'}). Change = representative price / base − 1.` },
-      { q: 'How close is it to the Monday open?', a: 'We record the pre-open estimate and the actual open every first trading day after a break and publish the error on the Accuracy page.' },
-      { q: 'Why does the price move when the market is closed?', a: 'Perpetual futures trade 24/7. While the stock market is closed they are tied to it only through the oracle and funding, so gaps can grow.' },
+      { q: `How can I see the ${name} weekend price?`, a: `This page shows, live, the mark price of the ${s.t} perpetual future on the offshore venue with the largest 24h volume. It is a reference price, not an official exchange quote.` },
+      { q: 'How different is it from the actual stock price?', a: `The base price is estimated from futures at the regular-session close, and futures can drift from the stock while the market is closed. See the <a href="/en/accuracy">accuracy record</a>.` },
+      { q: 'When can I trade on Monday?', a: mondayOpenSentence(kr ? 'KR' : 'US') },
+      { q: 'What is the funding rate?', a: 'A rate exchanged between longs and shorts each funding interval to keep the perpetual close to the index price.' },
     ];
   }
+  const close = kr ? '한국 정규장 마감' : '미국 정규장 마감';
   return [
-    { q: `${s.ko} 주말 시세는 어디서 나오나요?`, a: `${venues}에 상장된 ${s.t} 무기한선물 중 24시간 거래대금이 가장 큰 거래소(메인)의 선물가(마크 가격)를 그대로 보여 줍니다. 공식 거래소 시세가 아닌 참고가입니다.` },
-    { q: '기준가는 무엇인가요?', a: `직전 ${close}입니다. 공식 종가 데이터는 거래소 정보이용계약이 필요해, 정규장 종료 시점의 선물 가격으로 추정하고 오차 범위를 함께 표시합니다. 등락률은 "선물가 ÷ 기준가 − 1"입니다.` },
-    { q: '월요일 시초가와 얼마나 맞나요?', a: '휴장 후 첫 거래일마다 개장 5분 전 선물가(주말 예상가)와 개장 5분 후 지수가(실제 시초가)를 기록해 적중률 페이지에 오차와 방향 적중률을 공개합니다.' },
-    { q: '장이 닫혔는데 왜 가격이 움직이나요?', a: '무기한선물은 24시간 거래됩니다. 현물 시장이 닫힌 동안에는 지수가와 펀딩비로만 현물과 묶여 있어 실제 시초가와 차이가 날 수 있습니다.' },
+    { q: `${name} 주말 가격은 어떻게 알 수 있나요?`, a: `해외 거래소(바이낸스·하이퍼리퀴드)에 상장된 ${s.t} 무기한선물 중 24시간 거래대금이 가장 큰 거래소(메인)의 선물가를 이 페이지에서 실시간으로 보여 줍니다. 주말·휴장 중에도 선물은 24시간 거래되기 때문입니다. 공식 거래소 시세가 아닌 참고가입니다.` },
+    { q: '표시된 가격은 실제 주가와 얼마나 다른가요?', a: `등락의 기준가는 ${close} 시점의 선물 가격으로 추정한 값이라 공식 종가와 조금 다를 수 있습니다(공식 종가 데이터는 거래소 정보이용계약이 필요합니다). 또 장이 닫힌 동안 선물은 수요에 따라 움직여 월요일 첫 거래와 차이가 날 수 있습니다. 실제 차이는 <a href="/ko/accuracy">정확도 기록</a>에서 확인할 수 있어요.` },
+    { q: '월요일 몇 시부터 거래할 수 있나요?', a: mondayOpenSentence(kr ? 'KR' : 'US') },
+    { q: '펀딩비는 무엇인가요?', a: '무기한선물 가격을 지수가(현물 기준 가격) 가까이 붙잡기 위해 롱과 숏이 정산 주기마다 주고받는 비율입니다. 양수면 롱이 숏에게, 음수면 숏이 롱에게 냅니다. 바이낸스는 종목별 4·8시간, 하이퍼리퀴드는 1시간마다 정산합니다.' },
   ];
 }
 

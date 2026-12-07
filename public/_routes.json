@@ -1,6 +1,8 @@
 {
   "version": 1,
-  "include": ["/*"],
+  "include": [
+    "/*"
+  ],
   "exclude": [
     "/_astro/*",
     "/icons/*",
@@ -14,6 +16,7 @@
     "/ads.txt",
     "/search-index.json",
     "/all-symbols.json",
-    "/venues.json"
+    "/venues.json",
+    "/sw.js"
   ]
 }

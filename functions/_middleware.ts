@@ -1,111 +1,111 @@
-// 첫 화면 가격 깜빡임 줄이기: Hyperliquid가 헤드라인인 종목은 cron Worker가 1분마다 D1 live에 쓴 최신 마크가로
-// 정적 HTML의 가격 텍스트와 페이지 JSON을 바꿔 보낸다(HTMLRewriter). 엣지 캐시 60초.
-// Binance가 헤드라인인 종목은 서버가 Binance에 막혀(403/451) 값을 쓰지 않는다(브라우저가 로드 즉시 채움).
-// D1 조회가 실패하거나 값이 5분보다 오래되면 정적 HTML을 그대로 보낸다.
-import { usd, usdLike, krw, pts, pctArrow, dir } from '../src/lib/format';
+// Pages 미들웨어
+//  1) 정식 주소 301: www.weekendgap.com · weekendgap.pages.dev → https://weekendgap.com(미리보기 배포는 그대로)
+//  2) 옛 주소 301: /ko/unsupported?s=RXRX → /ko/stock/RXRX
+//  3) 동적 라우트 하나: /ko/stock/<정적 페이지가 없는 종목>을 템플릿(/ko/nofutures)으로 서버 렌더링(짧은 엣지 캐시).
+//     - 전체 종목 목록(SEC·KIND)에 있는 티커/종목코드만. 한국 종목코드가 지원 종목이면 그 페이지로 301(005930 → SMSN)
+//     - 기본 noindex, data/nofut-index.json에 있는 종목만 색인 허용. 방문 수는 D1 일별 집계
+//     - 신규 상장: 하이퍼리퀴드(cron이 KV 'hl:new'에 기록) 또는 바이낸스(크라우드 확인 listings_confirmed)면 실시간 모드
+// 가격은 넣지 않는다(가격은 브라우저가 거래소 WebSocket으로만 받는다).
 import { BUILD_ID } from './_build';
+import allowIndex from '../data/nofut-index.json';
 
-interface Env { DB: D1Database }
-type Live = Record<string, [number, number | null]>;
+interface Env { DB: D1Database; KV: KVNamespace; ASSETS: Fetcher }
+type Ctx = Parameters<PagesFunction<Env>>[0];
 
-const PAGE = /^\/(ko|en)(\/stock\/[A-Z0-9.]+)?$/;
-const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
-
-function texts(px: number, kind: string, rate: number, lang: 'ko' | 'en') {
-  const idx = kind === 'index';
-  return { u: idx ? pts(px) : usd(px), k: idx ? pts(px) : krw(px * rate, lang) };
-}
-
-// 정식 주소는 https://weekendgap.com 하나. www와 pages.dev 기본 주소는 같은 경로로 301(미리보기 배포 <hash>.weekendgap.pages.dev는 그대로)
 const CANONICAL = 'weekendgap.com';
 const ALIASES = new Set(['www.weekendgap.com', 'weekendgap.pages.dev']);
+const STOCK = /^\/(ko|en)\/stock\/([A-Za-z0-9.]{1,12})$/;
+const SITE = 'https://weekendgap.com';
 
 export const onRequest: PagesFunction<Env> = async (ctx) => {
   const url = new URL(ctx.request.url);
   if (ALIASES.has(url.hostname)) {
     return new Response(null, { status: 301, headers: { location: `https://${CANONICAL}${url.pathname}${url.search}`, 'cache-control': 'public, max-age=86400' } });
   }
-  return ctx.request.method === 'GET' ? rewrite(ctx, url) : ctx.next();
+  const un = url.pathname.match(/^\/(ko|en)\/unsupported$/);
+  if (un) {
+    const s = (url.searchParams.get('s') ?? '').toUpperCase().replace(/[^A-Z0-9.]/g, '').slice(0, 12);
+    return new Response(null, { status: 301, headers: { location: s ? `/${un[1]}/stock/${s}` : `/${un[1]}/stocks`, 'cache-control': 'public, max-age=86400' } });
+  }
+  const m = ctx.request.method === 'GET' ? url.pathname.match(STOCK) : null;
+  if (!m) return ctx.next();
+  const res = await ctx.next();
+  if (res.status !== 404) return res;
+  return dynamicStock(ctx, url, m[1] as 'ko' | 'en', m[2].toUpperCase());
 };
 
-async function rewrite(ctx: Parameters<PagesFunction<Env>>[0], url: URL): Promise<Response> {
-  const m = url.pathname.match(PAGE);
-  if (!m) return ctx.next();
-  const lang = m[1] as 'ko' | 'en';
-  const res = await ctx.next();
-  if (!res.ok || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;
-  // 캐시 키에 빌드 ID를 넣는다: 새로 배포되면 이전 HTML(이전 JS를 가리킴)이 캐시에서 나가지 않는다
-  const cache = (caches as unknown as { default: Cache }).default;
-  const key = new Request(`${url.origin}${url.pathname}?__v=${BUILD_ID}`, { method: 'GET' });
-  const hit = await cache.match(key);
-  if (hit) { await res.body?.cancel(); return hit; }
-  let live: Live | null = null;
-  try {
-    const row = await ctx.env.DB.prepare('SELECT ts, json FROM live WHERE id = 1').first<{ ts: number; json: string }>();
-    // 확실히 신선할 때만(30초 이내) 숫자로 보낸다. 엣지 캐시 30초와 합쳐 화면에 보이는 값은 최대 60초 전 값.
-    // 그 밖(오래됐거나 Binance 헤드라인)은 스켈레톤 그대로 → 브라우저가 WebSocket 첫 값으로 채운다
-    if (row && Date.now() - row.ts < 30_000) live = JSON.parse(row.json) as Live;
-  } catch { /* 정적 값 유지 */ }
-  if (!live || !Object.keys(live).length) return res;
-
-  // 문서 순서대로 호출되므로 상위 요소에서 읽은 값(티커·기준가·환율)을 이어 쓴다
-  let rate = 0, t = '', base = 0, kind = 'stock';
-  const cur = () => (t && live![t] ? live![t][0] : null);
-  // plain: 목록의 지수 행처럼 span 없이 숫자만 있는 요소. 그 외에는 클라이언트가 쓰는 USD/KRW span 구조를 유지한다
-  const pair = (el: Element, pre = '', plain = false) => {
-    const p = cur(); if (p === null) return;
-    const x = texts(p, kind, rate, lang);
-    el.setInnerContent(plain ? x.u : `<span class="c-usd">${pre}${pre ? x.k : x.u}</span><span class="c-krw">${pre}${pre ? x.u : x.k}</span>`, { html: true });
-    unSk(el);
-  };
-  const unSk = (el: Element) => { const c = el.getAttribute('class'); if (c) el.setAttribute('class', c.replace(/\s*\bsk\b/g, '')); };
-  const rewritten = new HTMLRewriter()
-    .on('#stock', { element(el) { t = el.getAttribute('data-t') ?? ''; base = Number(el.getAttribute('data-base')) || 0; rate = Number(el.getAttribute('data-rate')) || 0; kind = el.getAttribute('data-kind') ?? 'stock'; } })
-    .on('.home', { element(el) { rate = Number(el.getAttribute('data-rate')) || 0; } })
-    .on('[data-lp$="|px"]', { element(el) { pair(el); } })
-    .on('[data-lp$="|sub"]', { element(el) { pair(el, '≈ '); } })
-    .on('[data-lp$="|chg"]', { element(el) { const p = cur(); if (p !== null && base) { el.setInnerContent(pctArrow(p / base - 1)); el.setAttribute('class', `pchg ${dir(p / base - 1)}`); } } })
-    .on('[data-lp$="|chgw"]', { element(el) { const p = cur(); if (p !== null && base) el.setAttribute('class', `pb-c ${dir(p / base - 1)}`); } })
-    .on('[data-lp$="|chga"]', { element(el) {
-      const p = cur(); if (p === null || !base) return;
-      const d = p - base; const x = texts(Math.abs(d), kind, rate, lang);
-      if (kind !== 'index') x.u = usdLike(Math.abs(d), base);
-      el.setInnerContent(`<span class="c-usd">${sign(d)}${x.u}</span><span class="c-krw">${sign(d)}${x.k}</span>`, { html: true });
-      el.setAttribute('class', `bvc num ${dir(p / base - 1)}`);
-    } })
-    // 목록 행: <li data-lp="T|row" data-base data-kind> 안의 .px·.chg
-    .on('li.row', { element(el) {
-      const lp = el.getAttribute('data-lp');
-      t = lp ? lp.split('|')[0] : ''; // HL 헤드라인 행만 data-lp가 있다
-      base = Number(el.getAttribute('data-base')) || 0; kind = el.getAttribute('data-kind') ?? 'stock';
-    } })
-    .on('li.row .px', { element(el) { if (cur() !== null && t) pair(el, '', kind === 'index'); } })
-    .on('li.row .chg', { element(el) { const p = cur(); if (p !== null && base) { el.setInnerContent(pctArrow(p / base - 1)); el.setAttribute('class', `chg num ${dir(p / base - 1)}`); } } })
-    // 종목 페이지 JSON: 헤드라인 거래소 마크·오라클을 최신으로(클라이언트가 첫 렌더에 그대로 쓴다)
-    .on('script#qd', { text: jsonPatch((q: any) => {
-      const p = live![q.t]; if (!p) return q;
-      for (const v of q.venues) if (v.sym === q.head) { v.px = p[0]; if (p[1]) v.ox = p[1]; }
-      return q;
-    }) })
-    .on('script#hv', { text: jsonPatch((h: any) => {
-      for (const [tk, r] of Object.entries<any>(h.q)) { const p = live![tk]; if (p) for (const v of r[3]) if (v[1] === r[4]) v[4] = p[0]; }
-      return h;
-    }) })
-    .transform(res);
-
-  const out = new Response(rewritten.body, rewritten);
-  out.headers.set('cache-control', 'public, max-age=0, s-maxage=30');
-  ctx.waitUntil(cache.put(key, out.clone()));
-  return out;
+let symbols: Promise<{ all: Map<string, [string, string, string, string]>; codes: Map<string, string>; sup: Set<string> }> | null = null;
+function lists(ctx: Ctx, origin: string) {
+  return (symbols ??= Promise.all([
+    ctx.env.ASSETS.fetch(`${origin}/all-symbols.json`).then((r) => r.json() as Promise<[string, string, string, string][]>),
+    ctx.env.ASSETS.fetch(`${origin}/search-index.json`).then((r) => r.json() as Promise<{ t: string; c?: string }[]>),
+  ]).then(([all, sup]) => ({
+    all: new Map(all.map((r) => [r[0], r])),
+    codes: new Map(sup.filter((x) => x.c).map((x) => [x.c!, x.t])),
+    sup: new Set(sup.map((x) => x.t)),
+  })).catch((e) => { symbols = null; throw e; }));
 }
 
-/** <script type="application/json"> 본문을 모아 JSON으로 고쳐 다시 쓴다 */
-function jsonPatch(fn: (x: unknown) => unknown) {
-  let buf = '';
-  return (text: Text) => {
-    buf += text.text;
-    if (!text.lastInTextNode) { text.remove(); return; }
-    try { text.replace(JSON.stringify(fn(JSON.parse(buf))).replace(/</g, '\\u003c')); } catch { text.replace(buf); }
-    buf = '';
-  };
+async function dynamicStock(ctx: Ctx, url: URL, lang: 'ko' | 'en', t: string): Promise<Response> {
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(`${url.origin}/__nf/${lang}/${t}?v=${BUILD_ID}`);
+  const L = await lists(ctx, url.origin);
+  const code = L.codes.get(t);
+  if (code) return new Response(null, { status: 301, headers: { location: `/${lang}/stock/${code}`, 'cache-control': 'public, max-age=86400' } });
+  if (url.pathname !== `/${lang}/stock/${t}`) return new Response(null, { status: 301, headers: { location: `/${lang}/stock/${t}` } });
+  const row = L.all.get(t);
+  // 방문 수(일별, 개인정보 없음). 캐시 적중이어도 센다
+  if (row) ctx.waitUntil(ctx.env.DB.prepare('INSERT INTO nofut_visits (date, t, n) VALUES (?, ?, 1) ON CONFLICT (date, t) DO UPDATE SET n = n + 1')
+    .bind(new Date().toISOString().slice(0, 10), t).run().catch(() => {}));
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  if (!row) return notFound(ctx, url, lang);
+
+  const [ticker, ko, en, mkt] = row;
+  const name = (lang === 'ko' ? ko || en : en || ko) || ticker;
+  // 신규 상장(실시간 모드)
+  let live: { ex: string; sym: string; dex?: string }[] | null = null;
+  try {
+    const hn = await ctx.env.KV.get<Record<string, { dex: string; sym: string }[]>>('hl:new', 'json');
+    if (hn?.[t]?.length) live = hn[t].map((x) => ({ ex: 'hl', sym: x.sym, dex: x.dex }));
+    if (!live) {
+      const c = await ctx.env.DB.prepare('SELECT ex, sym FROM listings_confirmed WHERE t = ?').bind(t).first<{ ex: string; sym: string }>();
+      if (c) live = [{ ex: c.ex, sym: c.sym }];
+    }
+  } catch { /* 저장소 오류: 선물 없음 화면 */ }
+  const indexable = live !== null || (allowIndex as string[]).includes(t);
+  const ko2 = lang === 'ko';
+  const title = live
+    ? (ko2 ? `${name}(${ticker}) 주말 선물가 실시간 | WeekendGap` : `${name} (${ticker}) weekend futures, live | WeekendGap`)
+    : (ko2 ? `${name}(${ticker}) 주말 가격 | WeekendGap` : `${name} (${ticker}) weekend price | WeekendGap`);
+  const desc = live
+    ? (ko2 ? `${name}(${ticker})의 해외 주식 선물이 새로 상장됐어요. 주말·야간 선물가를 실시간으로 보여 줍니다.` : `New offshore futures for ${name} (${ticker}), live.`)
+    : (ko2 ? `${name}(${ticker})은 아직 해외 거래소에 주말 선물이 없어요. 시장 지수 선물과 선물 있는 종목을 대신 보여 주고, 선물이 상장되면 자동으로 실시간 페이지로 바뀝니다.` : `No weekend futures for ${name} (${ticker}) yet.`);
+  const sub = `${/^\d{6}$/.test(ticker) ? ticker : ticker} · ${mkt === 'KR' ? (ko2 ? '한국 상장' : 'Korea') : (ko2 ? '미국 상장' : 'US')}`;
+  const data = JSON.stringify({ t: ticker, name, m: mkt, live }).replace(/</g, '\\u003c');
+
+  const tpl = await ctx.env.ASSETS.fetch(`${url.origin}/${lang}/nofutures`);
+  if (!tpl.ok) return notFound(ctx, url, lang);
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const letter = (ticker.match(/[A-Z]/)?.[0] ?? ticker[0]);
+  const out = new HTMLRewriter()
+    .on('title', { element(e) { e.setInnerContent(title); } })
+    .on('meta[name="description"], meta[property="og:description"]', { element(e) { e.setAttribute('content', desc); } })
+    .on('meta[property="og:title"]', { element(e) { e.setAttribute('content', title); } })
+    .on('meta[name="robots"]', { element(e) { if (indexable) e.remove(); } })
+    .on('head', { element(e) { if (indexable) e.append(`<link rel="canonical" href="${SITE}/${lang}/stock/${esc(ticker)}">`, { html: true }); } })
+    .on('#nf-name', { element(e) { e.setInnerContent(name); } })
+    .on('#nf-sub', { element(e) { e.setInnerContent(sub); } })
+    .on('#nf-ic', { element(e) { e.setInnerContent(letter); } })
+    .on('.hd .star', { element(e) { e.setAttribute('data-t', ticker); } })
+    .on('script#nfd', { element(e) { e.setInnerContent(data, { html: true }); } })
+    .transform(tpl);
+  const r = new Response(out.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=0, s-maxage=300' } });
+  ctx.waitUntil(cache.put(key, r.clone()));
+  return r;
+}
+
+async function notFound(ctx: Ctx, url: URL, lang: string) {
+  const r = await ctx.env.ASSETS.fetch(`${url.origin}/404`).catch(() => null);
+  return new Response(r?.ok ? r.body : `<p>Not found</p><a href="/${lang}">WeekendGap</a>`, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
 }

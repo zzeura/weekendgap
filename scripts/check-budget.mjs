@@ -19,20 +19,18 @@ function walk(dir, out = []) {
 
 const files = walk(DIST);
 const html = files.filter((f) => f.endsWith('.html'));
-const jsCache = new Map();
-const jsSize = (rel) => {
-  if (!jsCache.has(rel)) {
-    const f = path.join(DIST, rel);
-    // 모듈이 import하는 청크까지 재귀로 합산
-    const src = fs.readFileSync(f);
-    let total = gz(src);
-    jsCache.set(rel, total);
-    const deps = [...src.toString().matchAll(/from"\.\/([^"]+\.js)"|import"\.\/([^"]+\.js)"/g)].map((m) => m[1] || m[2]);
-    for (const d of deps) total += jsSize(path.posix.join(path.posix.dirname(rel), d));
-    jsCache.set(rel, total);
+// 모듈 그래프: 파일 → 직접 import하는 청크. 페이지별로 모든 파일을 한 번씩만 합산한다(공유 청크 중복 계산 없음)
+const depCache = new Map();
+const depsOf = (rel) => {
+  if (!depCache.has(rel)) {
+    const src = fs.readFileSync(path.join(DIST, rel)).toString();
+    depCache.set(rel, [...src.matchAll(/from"\.\/([^"]+\.js)"|import"\.\/([^"]+\.js)"/g)].map((m) => path.posix.join(path.posix.dirname(rel), m[1] || m[2])));
   }
-  return jsCache.get(rel);
+  return depCache.get(rel);
 };
+const sizeCache = new Map();
+const fileSize = (rel) => { if (!sizeCache.has(rel)) sizeCache.set(rel, gz(fs.readFileSync(path.join(DIST, rel)))); return sizeCache.get(rel); };
+const collect = (rel, seen) => { if (seen.has(rel)) return; seen.add(rel); for (const d of depsOf(rel)) collect(d, seen); };
 
 let fail = false;
 let worst = { js: 0, css: 0, jsPage: '', cssPage: '' };
@@ -45,12 +43,11 @@ for (const f of html) {
     if (/type="application\/(ld\+)?json"/.test(attrs)) continue;
     const src = attrs.match(/src="\/([^"]+)"/);
     if (src) {
-      if (/^https?:/.test(src[1]) || seen.has(src[1])) continue;
-      seen.add(src[1]);
-      // 모듈 그래프 중복 제거를 위해 단순 합산(공유 청크는 페이지당 1회만 계산)
-      js += jsSize(src[1]);
+      if (/^https?:/.test(src[1])) continue;
+      collect(src[1], seen);
     } else js += gz(Buffer.from(m[2]));
   }
+  for (const f2 of seen) js += fileSize(f2);
   let css = 0;
   for (const m of s.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) css += gz(Buffer.from(m[1]));
   for (const m of s.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="\/([^"]+)"/g)) css += gz(fs.readFileSync(path.join(DIST, m[1])));

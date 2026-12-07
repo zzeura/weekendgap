@@ -10,7 +10,13 @@ export interface BaseResp {
   base: Record<string, { px: number; ts: number; kind?: 'official' | 'provisional'; src?: string }>;
 }
 
-export async function fetchBase(): Promise<BaseResp | null> {
+let baseP: Promise<BaseResp | null> | null = null, baseAt = 0;
+/** /api/base(엣지 캐시 60초). 같은 페이지·사이트 내 이동에서 60초 동안은 한 번만 받는다 */
+export function fetchBase(): Promise<BaseResp | null> {
+  if (!baseP || Date.now() - baseAt > 60_000) { baseAt = Date.now(); baseP = fetchBase0(); }
+  return baseP;
+}
+async function fetchBase0(): Promise<BaseResp | null> {
   try {
     const r = await fetch(`${API_BASE}/base`, { signal: AbortSignal.timeout(4000) });
     if (!r.ok) return null;

@@ -10,8 +10,8 @@ export interface SparkOpts {
   baseLabel: () => string; // 예: "금 종가 $30.97"
   fmt: (p: number) => string; // 가격 표시
   tipLabel: (t: number, p: number) => string; // 툴팁: KST 시각 · 가격 · 기준가 대비
-  band: (t: number) => Band; // 해당 시각의 시간대
-  bandText: Partial<Record<Band, string>>; // 구간 라벨(없으면 라벨 없이 배경만)
+  band?: (t: number) => Band; // 해당 시각의 시간대(없으면 구간 배경 없음)
+  bandText?: Partial<Record<Band, string>>;
 }
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -46,21 +46,21 @@ export function sparkline(o: SparkOpts) {
     const n = px.length - 1;
     x = (i: number) => (i / n) * (w - 2) + 1;
     const y = (p: number) => h - BOTTOM - ((p - lo) / (hi - lo)) * (h - TOP - BOTTOM);
-    const mu = css('--mu'), fa = css('--fa'), sf2 = css('--sf2');
-    ctx.font = `10px -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif`;
+    const mu = css('--mu'), fa = css('--lb'), sf2 = css('--line');
+    ctx.font = `11px system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif`;
     ctx.textBaseline = 'top';
 
     // 시간대 구간 배경(정규장은 배경 없음)
     let i0 = 0;
-    for (let i = 1; i <= n + 1; i++) {
-      const b0 = o.band(data.t0 + i0 * data.step);
-      if (i <= n && o.band(data.t0 + i * data.step) === b0) continue;
+    if (o.band) for (let i = 1; i <= n + 1; i++) {
+      const b0 = o.band!(data.t0 + i0 * data.step);
+      if (i <= n && o.band!(data.t0 + i * data.step) === b0) continue;
       if (b0 !== 'regular') {
         ctx.globalAlpha = b0 === 'after' || b0 === 'pre' ? 0.9 : 0.5;
         ctx.fillStyle = sf2;
         ctx.fillRect(x(i0), 0, x(Math.min(i, n)) - x(i0), h);
         ctx.globalAlpha = 1;
-        const label = o.bandText[b0];
+        const label = o.bandText?.[b0];
         if (label && x(Math.min(i, n)) - x(i0) > ctx.measureText(label).width + 8) {
           ctx.fillStyle = fa;
           ctx.fillText(label, x(i0) + 4, 3);
@@ -76,7 +76,7 @@ export function sparkline(o: SparkOpts) {
     if (base) {
       const by = Math.round(y(base)) + 0.5;
       ctx.save();
-      ctx.strokeStyle = fa;
+      ctx.strokeStyle = css('--dash') || fa;
       ctx.setLineDash([4, 4]);
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(0, by); ctx.lineTo(w, by); ctx.stroke();
@@ -84,7 +84,7 @@ export function sparkline(o: SparkOpts) {
       const label = o.baseLabel();
       const tw = ctx.measureText(label).width;
       const ly = by + 3 + 12 > h ? by - 15 : by + 3;
-      ctx.fillStyle = css('--sf');
+      ctx.fillStyle = css('--card');
       ctx.fillRect(w - tw - 8, ly - 1, tw + 6, 13);
       ctx.fillStyle = mu;
       ctx.fillText(label, w - tw - 5, ly);
@@ -136,12 +136,16 @@ export function sparkline(o: SparkOpts) {
   canvas.addEventListener('pointerleave', leave);
   canvas.addEventListener('pointercancel', leave);
 
-  new ResizeObserver(() => draw()).observe(canvas);
-  new MutationObserver(() => draw()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-ud', 'data-us', 'data-kr'] });
+  const ro = new ResizeObserver(() => draw());
+  ro.observe(canvas);
+  const mo = new MutationObserver(() => draw());
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-us', 'data-kr'] });
 
   return {
     set(d: SparkData) { data = { ...d, px: d.px.slice() }; draw(); },
     redraw: () => draw(),
+    data: () => data,
+    dispose: () => { ro.disconnect(); mo.disconnect(); },
     has: () => data.px.length > 1,
     /** 최신 가격 반영: 마지막 구간이 지났으면 점을 추가하고, 아니면 마지막 점을 갱신 */
     push(t: number, p: number) {

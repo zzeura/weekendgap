@@ -18,9 +18,20 @@ export const usdLike = (v: number, ref: number) => `$${n(ref < 1 ? 4 : 2, ref < 
 /** 지수: 통화 없이 포인트 */
 export const pts = (v: number) => n(2, 2).format(v);
 
-/** 원화: 정수 + '원' */
-export const krw = (v: number, lang: Lang = 'ko') =>
-  lang === 'ko' ? `${n(0, 0).format(Math.round(v))}원` : `₩${n(0, 0).format(Math.round(v))}`;
+/** 원화: ₩ + 정수 */
+export const krw = (v: number, _lang: Lang = 'ko') => `₩${n(0, 0).format(Math.round(v))}`;
+
+/**
+ * KRX 호가가격단위(유가증권·코스닥 공통, 2023-01-25 시행. 한국투자증권 안내·찾기쉬운생활법령(업무규정 시행세칙)으로 확인):
+ * 2천 미만 1원 / 2천~5천 5원 / 5천~2만 10원 / 2만~5만 50원 / 5만~20만 100원 / 20만~50만 500원 / 50만 이상 1,000원
+ */
+export function krxTick(v: number): number {
+  return v < 2_000 ? 1 : v < 5_000 ? 5 : v < 20_000 ? 10 : v < 50_000 ? 50 : v < 200_000 ? 100 : v < 500_000 ? 500 : 1_000;
+}
+/** 원화 가격을 호가 단위로 반올림한 값 */
+export const krxRound = (v: number) => { const t = krxTick(v); return Math.round(v / t) * t; };
+/** 한국 종목 원화 표시(호가 단위 반올림) */
+export const krwTick = (v: number) => krw(krxRound(v));
 
 /** 등락률: +1.23% / −0.45% (마이너스는 폭이 같은 U+2212) */
 export function pct(r: number | null, digits = 2): string {

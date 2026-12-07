@@ -1,0 +1,34 @@
+---
+// 전체 종목(/ko/stocks): 예전 홈 전체 목록 규칙 그대로(화면에 보이는 행만 구독, 최근 본 40개 LRU 유지)
+import Base from '../../layouts/Base.astro';
+import StockRow from '../StockRow.astro';
+import { liveStocks, krStocks, usStocks, snapshot, hvRow } from '../../lib/data';
+import { hasIcon } from '../../lib/icons';
+import type { Lang } from '../../lib/format';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const ko = lang === 'ko';
+const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(liveStocks.map((s) => { const r = [...hvRow(s, lang)]; r[7] = hasIcon(s.t) ? 1 : 0; return [s.t, r]; })) };
+---
+<Base lang={lang} title={ko ? `주말 선물가 전체 종목 ${liveStocks.length}개 | WeekendGap` : 'All tickers | WeekendGap'} path="/stocks"
+  description={ko ? `주말·야간 해외 선물가를 볼 수 있는 미국·한국 주식·ETF·지수 ${liveStocks.length}개 전체 목록.` : 'All tickers with weekend futures prices.'}>
+  <div id="all">
+    <section aria-labelledby="h-kr">
+      <h1 class="sec-h" id="h-kr">{ko ? '한국 관련 종목' : 'Korea'}</h1>
+      <ul class="list card">{krStocks.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
+    </section>
+    <section class="sec" aria-labelledby="h-us">
+      <h2 class="sec-h" id="h-us">{ko ? '미국 종목 · 거래대금 순' : 'US · by volume'}</h2>
+      <ul class="list card">{usStocks.map((s) => <StockRow s={s} lang={lang} />)}</ul>
+    </section>
+  </div>
+  <script type="application/json" id="hv" set:html={JSON.stringify(hv)} />
+  <script>
+    import { onPage } from '../../client/page';
+    import { readHv, startRows } from '../../client/rows';
+    onPage('all', () => {
+      const r = startRows(readHv()!, () => document.querySelectorAll<HTMLElement>('#all .row[data-t]'));
+      return r.dispose;
+    });
+  </script>
+</Base>

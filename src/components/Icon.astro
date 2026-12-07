@@ -1,12 +1,8 @@
 ---
-// 종목 아이콘. 크기를 고정해 CLS 0. 로고는 흰색 원형 배경 위에(다크·라이트 공통), 없으면 CSS 대체 아이콘(이미지 요청 없음)
+// 종목 아이콘(크기 고정 → CLS 0). 검색·관심종목과 같은 마크업(iconHtml)
 import { hasIcon } from '../lib/icons';
-import { iconColor, iconLetter } from '../lib/icon-color';
+import { iconHtml } from '../lib/icon-color';
 interface Props { t: string; size: 20 | 36 | 40; eager?: boolean }
 const { t, size, eager = false } = Astro.props;
 ---
-{hasIcon(t) ? (
-  <span class={`ic ic${size}`} aria-hidden="true"><img src={`/icons/${t}.webp`} width={size} height={size} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" /></span>
-) : (
-  <span class={`ic ic${size} icf`} style={`background:${iconColor(t)}`} aria-hidden="true">{iconLetter(t)}</span>
-)}
+<Fragment set:html={iconHtml(t, hasIcon(t), size, eager)} />

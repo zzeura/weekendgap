@@ -1,4 +1,4 @@
-// 관심종목 미니 스파크라인: 직전 정규장 마감 → 지금, 헤드라인 거래소 캔들(종목 페이지 차트와 같은 캐시 15분) + 실시간 틱으로 끝점 연장.
+// 관심종목 미니 스파크라인(56px): 직전 정규장 마감 → 지금, 헤드라인 거래소 캔들(종목 페이지 차트와 같은 캐시 15분) + 실시간 틱으로 끝점 연장.
 //  - 캐시가 없으면 화면에 보이는 행만 캔들 1회 요청(Binance limit ≤ 99 / HL 필요 구간). 요청 사이 300ms, 페이지당 분당 최대 10건,
 //    그 거래소 REST 차단 기록이 있으면 요청하지 않는다(스켈레톤 유지)
 //  - SVG(축·숫자 없음): 등락 색 선 + 기준가 위치의 아주 옅은 점선. 받기 전에는 같은 크기의 옅은 스켈레톤
@@ -82,10 +82,11 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
       io.observe(el);
     });
   };
-  document.addEventListener('wg:wl-rendered', observe);
   observe();
 
   return {
+    observe,
+    dispose: () => io.disconnect(),
     /** 헤드라인 거래소 실시간 틱: 끝점을 이어 그린다(지난 구간은 마지막 값으로 채움) */
     tick(t: string, p: number) {
       const d = series.get(t);

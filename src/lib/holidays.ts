@@ -1,4 +1,12 @@
 // NYSE·KRX 휴장일·조기 폐장·지연 개장(2026~2027, 직접 작성). 새 연도는 여기에 추가한다.
+// 세션 예외(src/lib/market-session.ts가 읽는다):
+//  - US afterEnd: 조기 폐장일 애프터 종료. NYSE 공지 "NYSE Arca Equities ... late trading sessions will close at 5:00 p.m."로 확인한 값(17:00 ET).
+//    TODO: Nasdaq의 조기 폐장일 애프터 종료 시각은 공지로 확인하지 못했다(확인되면 다르면 여기 반영).
+//  - KR noPre: NXT 프리마켓(08:00~08:50)을 열지 않는 날. 수능일은 보도(2026-11, 뉴닉 등)로 확인.
+//    TODO: 새해 첫 거래일(지연 개장) NXT 프리마켓 운영 여부는 확인하지 못해 '열지 않음'으로 둔다(열림으로 잘못 표시하지 않도록).
+//  - KR 애프터 시작 = 정규장 종료 + 10분(평소 15:40). TODO: 수능일 NXT 애프터 시작은 보도마다 16:30/16:40으로 달라,
+//    두 보도가 모두 열려 있다고 보는 16:40(종료+10분)부터 표시한다. 2027 수능일(11/18)은 예정일.
+//  - 2028년은 2027년 12월에 거래소 공지로 추가한다(TODO).
 // JSON 대신 TS 모듈: Node 스크립트·브라우저·Worker·Pages Functions(빌드 도구가 JSON import 속성을 못 읽음) 모두에서 같은 방식으로 import 된다.
 export default {
  "_note": "직접 작성한 2026~2027 휴장일. NYSE 공지(nyse.com/markets/hours-calendars)와 KRX 공지(open.krx.co.kr 휴장일)로 매년 12월에 확인해 갱신한다. special은 정규장 시간이 바뀌는 날(조기 폐장/지연 개장)이다.",
@@ -31,14 +39,17 @@ export default {
   "special": {
    "2026-11-27": {
     "close": "13:00",
+    "afterEnd": "17:00",
     "label": "Day after Thanksgiving"
    },
    "2026-12-24": {
     "close": "13:00",
+    "afterEnd": "17:00",
     "label": "Christmas Eve"
    },
    "2027-11-26": {
     "close": "13:00",
+    "afterEnd": "17:00",
     "label": "Day after Thanksgiving"
    }
   }
@@ -82,20 +93,24 @@ export default {
   "special": {
    "2026-01-02": {
     "open": "10:00",
+    "noPre": true,
     "label": "새해 첫 거래일 1시간 지연 개장"
    },
    "2026-11-19": {
     "open": "10:00",
     "close": "16:30",
+    "noPre": true,
     "label": "수능일 1시간 지연"
    },
    "2027-01-04": {
     "open": "10:00",
+    "noPre": true,
     "label": "새해 첫 거래일 1시간 지연 개장"
    },
    "2027-11-18": {
     "open": "10:00",
     "close": "16:30",
+    "noPre": true,
     "label": "수능일 1시간 지연(예정)"
    }
   }

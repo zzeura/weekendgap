@@ -4,6 +4,8 @@ import snapshotJson from '../../data/snapshot.json';
 import namesKo from '../../data/names.ko.json';
 import aliasesKo from '../../data/aliases.ko.json';
 import retiredJson from '../../data/retired.json';
+import exchangesJson from '../../data/exchanges.json';
+import relatedJson from '../../data/related.json';
 import { change, liquidity, headline, divergentFromHead, type Liquidity } from './price';
 import type { BaseMethod } from './base';
 import { NEW_LISTING_DAYS, RETIRED_NOINDEX_DAYS, THIN_SPREAD, BASE_ERR_MAX, LEVERAGED_RE, LEVERAGED_EXTRA } from '../config';
@@ -37,6 +39,8 @@ export interface StockVM extends Stock {
   isNew: boolean;
   retired: string | null; // YYYY-MM-DD
   retiredNoindex: boolean;
+  /** 상장 거래소 표시(나스닥/NYSE/코스피/코스닥). 확인 못 한 종목은 null */
+  exch: string | null;
 }
 
 const universe = universeJson as unknown as { baseline?: string; stocks: Stock[] };
@@ -80,6 +84,7 @@ function vm(s: Stock): StockVM {
     isNew: s.added > (universe.baseline ?? '') && NOW - Date.parse(s.added) < NEW_LISTING_DAYS * DAY,
     retired: ret,
     retiredNoindex: ret !== null && NOW - Date.parse(ret) > RETIRED_NOINDEX_DAYS * DAY,
+    exch: (exchangesJson as Record<string, string>)[s.t] ?? null,
   };
 }
 
@@ -97,13 +102,19 @@ export const krStocks = liveStocks
 export const usStocks = liveStocks.filter((s) => s.mkt === 'US').sort((a, b) => b.vol - a.vol);
 export const newStocks = liveStocks.filter((s) => s.isNew).sort((a, b) => b.added.localeCompare(a.added));
 
-/** 같은 테마 우선, 모자라면 같은 시장 거래대금 상위로 채운다 */
-export function related(s: StockVM, n = 6): StockVM[] {
-  const pool = liveStocks.filter((x) => x.t !== s.t);
-  const same = pool.filter((x) => x.theme === s.theme).sort((a, b) => b.vol - a.vol);
-  const rest = pool.filter((x) => x.theme !== s.theme && x.mkt === s.mkt).sort((a, b) => b.vol - a.vol);
-  return [...same, ...rest].slice(0, n);
+/** 같이 보는 종목: data/related.json 수동 매핑(지원 중인 종목만, 최대 5개). 없으면 빈 배열 → 섹션 숨김 */
+export function related(s: StockVM, n = 5): StockVM[] {
+  const xs = (relatedJson as Record<string, string[] | string>)[s.t];
+  if (!Array.isArray(xs)) return [];
+  return xs.map((t) => byTicker.get(t)).filter((x): x is StockVM => !!x && !x.retired && x.t !== s.t).slice(0, n);
 }
+
+/** 홈 지수 타일(가격 + 등락%) */
+export const INDEX_TILES = ['SPX', 'NDX', 'KR200'];
+/** 홈 "많이 찾는 종목" 칩(가격 구독 없음). 스페이스X=SPCX, 앤트로픽=ANT(지원 종목일 때만) */
+export const POPULAR = ['SMSN', 'SKHX', 'TSLA', 'AAPL', 'PLTR', 'SPCX', 'ANT'];
+/** 관심종목이 비어 있는 첫 방문자에게 보여 줄 기본 목록(삼성전자·SK하이닉스 먼저) */
+export const DEFAULT_WATCH = ['SMSN', 'SKHX', 'NVDA', 'TSLA'];
 
 /** 클라이언트에 넘길 시세 정보(종목 페이지 하이드레이션용) */
 export function clientQuote(s: StockVM) {
@@ -114,3 +125,12 @@ export function clientQuote(s: StockVM) {
     fx: snapshot.fx,
   };
 }
+
+/** 목록 행 실시간 갱신용(client/rows.ts HvRow와 같은 순서) */
+export function hvRow(s: StockVM, lang: 'ko' | 'en' = 'ko') {
+  const head = s.headVenue;
+  const alts = [...s.quotes].filter((q) => q.sym !== head?.sym).sort((a, b) => b.vol - a.vol).map((q) => `${q.ex}:${q.sym}`).join(',');
+  const lev = LEVERAGED_EXTRA.includes(s.t) || LEVERAGED_RE.test(s.en) ? 1 : 0;
+  return [lang === 'ko' ? s.ko : s.en, listing(s), s.kind, s.base, s.baseTs, head ? `${head.ex}:${head.sym}` : '', alts, 0, lev, s.bm, head?.fi ?? 0] as const;
+}
+export const headOf = (s: StockVM) => (s.headVenue ? `${s.headVenue.ex}:${s.headVenue.sym}` : undefined);

@@ -7,12 +7,15 @@ import fs from 'node:fs';
 
 const run = (cmd, args) => spawnSync(cmd, args, { stdio: 'inherit' }).status ?? 1;
 
-const u = run('node', ['scripts/build-universe.ts']);
-if (u === 1 || u === 2) {
-  console.warn(`! build-universe 종료 코드 ${u} → 커밋된 universe로 빌드합니다`);
-  run('git', ['checkout', '--', 'data/universe.json', 'data/retired.json', 'data/dexes.json']);
+// WG_SKIP_REFRESH=1: 로컬 확인용. 거래소 REST(universe·스냅샷 갱신)를 부르지 않고 커밋된 데이터로만 빌드한다(바이낸스 반복 호출 방지)
+if (process.env.WG_SKIP_REFRESH !== '1') {
+  const u = run('node', ['scripts/build-universe.ts']);
+  if (u === 1 || u === 2) {
+    console.warn(`! build-universe 종료 코드 ${u} → 커밋된 universe로 빌드합니다`);
+    run('git', ['checkout', '--', 'data/universe.json', 'data/retired.json', 'data/dexes.json']);
+  }
+  run('node', ['scripts/build-snapshot.ts']);
 }
-run('node', ['scripts/build-snapshot.ts']);
 // 배포마다 다른 빌드 ID → Functions 미들웨어의 엣지 캐시 키(새 배포 직후 옛 HTML이 나가지 않게)
 const id = `${(process.env.CF_PAGES_COMMIT_SHA || 'local').slice(0, 12)}-${Date.now().toString(36)}`;
 fs.writeFileSync('functions/_build.ts', `// 빌드 ID: scripts/pages-build.mjs가 배포마다 덮어쓴다(미들웨어 캐시 키). 로컬 기본값은 'dev'\nexport const BUILD_ID = '${id}';\n`);

@@ -35,7 +35,8 @@ export const LEVERAGED_EXTRA = ['SNXX'];
 /** 근사에 쓰는 시각: 정규장 폐장 후 몇 분 시점의 1분봉 종가인지 */
 export const BASE_OFFSET_MIN: Record<'US' | 'KR', Record<'hl' | 'bn' | 'hlx', number>> = {
   US: { hl: 0, bn: 0, hlx: 0 },
-  KR: { hl: 5, bn: 0, hlx: 5 },
+  // 한국: 2026-12 기준 시점 비교(data/base-experiment.json, ECB 환산 평균 오차 15:30 0.674% < 15:35 0.718%)로 HL도 15:30:00 정각(종가 동시호가 종료)으로 변경
+  KR: { hl: 0, bn: 0, hlx: 0 },
 };
 export const LIQ_LOW_USD = 500_000; // 24h 거래대금 합계 50만 달러 미만 → 신뢰도 낮음
 export const LIQ_MID_USD = 5_000_000; // 500만 달러 미만 → 보통

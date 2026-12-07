@@ -48,6 +48,10 @@ jobs:
       - name: build-icons
         run: node scripts/build-icons.ts || true
 
+      # 종목 페이지 "상장 거래소" 표기(SEC). 실패해도 이전 파일 유지
+      - name: build-exchanges
+        run: node scripts/build-exchanges.ts || git checkout -- data/exchanges.json
+
       # 안전장치: 소스 호출 실패(1)·20% 넘게 감소(2)면 커밋하지 않고 이슈로 알린다
       - name: Report failure
         if: steps.universe.outputs.code == '1' || steps.universe.outputs.code == '2' || steps.symbols.outputs.code != '0'
@@ -76,7 +80,7 @@ jobs:
 
       - name: Commit if changed
         run: |
-          git add data/universe.json data/retired.json data/dexes.json data/all-symbols.json public/icons
+          git add data/universe.json data/retired.json data/dexes.json data/all-symbols.json data/exchanges.json public/icons
           if git diff --cached --quiet; then
             echo "변경 없음"
             exit 0

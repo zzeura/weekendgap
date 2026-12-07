@@ -1,7 +1,9 @@
 ---
 import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import EarlyWs from '../components/EarlyWs.astro';
 import { SITE, EN_INDEXABLE, CF_ANALYTICS_TOKEN } from '../config';
 import { t } from '../lib/i18n';
 import type { Lang } from '../lib/format';
@@ -10,24 +12,36 @@ interface Props {
   lang: Lang;
   title: string;
   description?: string;
-  /** 언어 접두어를 뺀 경로. 예: '/stock/IONQ'. hreflang/canonical 생성용. null이면 hreflang 생략 */
+  /** 언어 접두어를 뺀 경로. 예: '/stock/IONQ'. null이면 canonical·hreflang 생략 */
   path: string | null;
   noindex?: boolean;
   jsonLd?: object;
-  /** 종목 페이지: 메인 스크립트를 기다리지 않고 <head>에서 먼저 열 거래소 WebSocket(주소·구독). feed.ts가 넘겨받는다 */
-  earlyWs?: { url: string; subs?: object[] }[];
+  /** 첫 진입 시 <head> 맨 앞에서 먼저 열 거래소 구독(헤드라인 거래소만) */
+  early?: { plan: [string, string, number][]; home?: { H: Record<string, [string, string]>; D: string[] } };
+  /** 종목 페이지 상단 바(뒤로·검색 버튼·관심 별·작은 가격) */
+  stock?: { t: string };
 }
-const { lang, title, description = t(lang).siteDesc, path, jsonLd, earlyWs } = Astro.props;
+const { lang, title, description = t(lang).siteDesc, path, jsonLd, early, stock } = Astro.props;
 const noindex = Astro.props.noindex || (lang === 'en' && !EN_INDEXABLE);
 const href = (l: Lang) => `${SITE}/${l}${path === '/' ? '' : path}`;
 const canonical = path !== null ? href(lang) : undefined;
-const ogImage = `${SITE}/og.png`;
 ---
 <!doctype html>
-<html lang={lang} data-theme="dark" data-ud={lang === 'ko' ? 'kr' : 'us'} data-us="usd" data-kr="krw">
+<html lang={lang} data-theme="dark" data-us="usd" data-kr="krw" transition:animate="none">
 <head>
 <meta charset="utf-8" />
+{early && <EarlyWs plan={early.plan} home={early.home} />}
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+{/* 첫 페인트 전에 테마·통화·관심 별을 적용(깜빡임 없음). 사이트 내 이동 뒤에는 common.ts가 window.__wgP()를 다시 부른다 */}
+<script is:inline>
+(function(){var d=document.documentElement;window.__wgP=function(){try{var s=localStorage,th=s.getItem('wg:theme');d.dataset.theme=th==='light'?'light':'dark';
+if(s.getItem('wg:us')==='krw')d.dataset.us='krw';if(s.getItem('wg:kr')==='usd')d.dataset.kr='usd';
+var w=JSON.parse(s.getItem('wg:watch')||'[]').filter(function(x){return /^[A-Z0-9.]{1,12}$/.test(x)});
+var st=document.getElementById('wls');if(!st){st=document.createElement('style');st.id='wls';document.head.appendChild(st)}
+var b=w.map(function(x){return '.star[data-t="'+x+'"]'});st.textContent=w.length?b.join(',')+'{color:var(--brand)}'+b.map(function(x){return x+'::before'}).join(',')+'{content:"★"}':'';
+if(w.length)d.dataset.wl='1';else delete d.dataset.wl}catch(e){}
+var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d.dataset.theme==='light'?'#FFFFFF':'#141311'};window.__wgP()})();
+</script>
 <title>{title}</title>
 <meta name="description" content={description} />
 {noindex && <meta name="robots" content="noindex,follow" />}
@@ -39,42 +53,27 @@ const ogImage = `${SITE}/og.png`;
     <link rel="alternate" hreflang="x-default" href={href('ko')} />
   </Fragment>
 )}
-<meta name="theme-color" content="#0B0D10" />
+<meta name="theme-color" content="#141311" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="WeekendGap" />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
-<meta property="og:image" content={ogImage} />
+<meta property="og:image" content={`${SITE}/og.png`} />
 {canonical && <meta property="og:url" content={canonical} />}
 <meta name="twitter:card" content="summary_large_image" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="WeekendGap" />
 <link rel="preconnect" href="https://api.hyperliquid.xyz" crossorigin />
 <link rel="preconnect" href="https://fstream.binance.com" crossorigin />
-{earlyWs && earlyWs.length > 0 && (
-  <script is:inline define:vars={{ P: earlyWs }}>
-(function(){var M=window.__wgWS={};try{if(!navigator.onLine)return;P.forEach(function(x){var w=new WebSocket(x.url),b=[];w.onmessage=function(e){b.push(e.data)};w.onopen=function(){M[x.url].t0=performance.now();if(x.subs)x.subs.forEach(function(s){w.send(JSON.stringify(s))})};M[x.url]={ws:w,buf:b,subs:!!x.subs}})}catch(e){}})();
-  </script>
-)}
-{/* 첫 페인트 전에 테마·등락 색·통화·관심종목을 적용해 깜빡임과 레이아웃 이동을 없앤다 */}
-<script is:inline>
-(function(){var d=document.documentElement;try{var s=localStorage,th=s.getItem('wg:theme');
-if(th!=='light'&&th!=='dark')th=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.dataset.theme=th;
-var u=s.getItem('wg:ud');if(u==='kr'||u==='us')d.dataset.ud=u;
-if(s.getItem('wg:us')==='krw')d.dataset.us='krw';if(s.getItem('wg:kr')==='usd')d.dataset.kr='usd';
-var w=JSON.parse(s.getItem('wg:watch')||'[]').filter(function(x){return /^[A-Z0-9.]{1,12}$/.test(x)});
-if(s.getItem('wg:wlv')==='card')d.dataset.wlv='card';
-if(w.length){var b=w.map(function(x){return '.star[data-t="'+x+'"]'});
-var st=document.createElement('style');st.id='wls';st.textContent=b.join(',')+'{color:var(--star)}'+b.map(function(x){return x+'::before'}).join(',')+'{content:"★"}';
-document.head.appendChild(st);d.dataset.wl='1'}}catch(e){}
-d.querySelector('meta[name=theme-color]').content=d.dataset.theme==='light'?'#F5F6F8':'#0B0D10'})();
-</script>
 {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+<ClientRouter fallback="none" />
 </head>
 <body>
-<Header lang={lang} />
+<Header lang={lang} stock={stock} />
 <main id="main"><slot /></main>
 <Footer lang={lang} path={path} />
 {CF_ANALYTICS_TOKEN && (

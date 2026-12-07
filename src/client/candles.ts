@@ -107,3 +107,59 @@ async function fetchCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number,
   if (px.length < 2) throw new Error('too few points');
   return { t0, step, px, src };
 }
+
+// ── 종목 페이지 차트 탭(1일/1주/1개월): 헤드라인 거래소 캔들 한 곳만.
+//    Binance markPriceKlines 1일=5m×288, 1주=1h×168, 1개월=4h×180(limit ≤ 500, weight 2). Hyperliquid candleSnapshot 같은 간격.
+//    탭별 localStorage 15분 캐시, 같은 탭 동시 요청 공유, 418/429 차단 기록은 exFetch가 지킨다(차단 중이면 예외 → "차트 준비 중")
+export type Tab = '1d' | '1w' | '1m';
+const TABS: Record<Tab, [string, number, number]> = { '1d': ['5m', 5, 288], '1w': ['1h', 60, 168], '1m': ['4h', 240, 180] };
+const tabInflight = new Map<string, Promise<Candles>>();
+export function cachedRange(sym: string, tab: Tab): Candles | null {
+  try {
+    const c = JSON.parse(ls()?.getItem(`wg:r:${sym}:${tab}`) ?? 'null') as { at: number; data: Candles } | null;
+    return c && Date.now() - c.at < TTL ? c.data : null;
+  } catch { return null; }
+}
+export function getRange(v: { ex: 'hl' | 'bn'; sym: string }, tab: Tab): Promise<Candles> {
+  const c = cachedRange(v.sym, tab);
+  if (c) return Promise.resolve(c);
+  const key = `${v.sym}:${tab}`;
+  let p = tabInflight.get(key);
+  if (p) return p;
+  p = (async () => {
+    const [iv, min, n] = TABS[tab];
+    const step = min * 60_000;
+    const now = Date.now();
+    const t0 = Math.floor(now / step) * step - (n - 1) * step;
+    let raw: [number, number][];
+    let src: string;
+    if (v.ex === 'hl') {
+      const r = await exFetch('hl', 'https://api.hyperliquid.xyz/info', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'candleSnapshot', req: { coin: v.sym, interval: iv, startTime: t0, endTime: now } }),
+      });
+      raw = ((await r.json()) as { t: number; c: string }[]).map((k) => [k.t, Number(k.c)]);
+      src = iv;
+    } else {
+      const r = await exFetch('bn', `https://fapi.binance.com/fapi/v1/markPriceKlines?symbol=${v.sym}&interval=${iv}&limit=${n}`);
+      raw = ((await r.json()) as [number, string, string, string, string][]).map((k) => [k[0], Number(k[4])]);
+      src = iv;
+    }
+    if (!Array.isArray(raw) || raw.length < 2) throw new Error('empty');
+    // 거래가 없던 구간은 직전 값으로 채워 시간축을 균일하게
+    const start = raw[0][0];
+    const cnt = Math.floor((raw[raw.length - 1][0] - start) / step) + 1;
+    const px: number[] = new Array(cnt);
+    let j = 0, lastPx = raw[0][1];
+    for (let i = 0; i < cnt; i++) {
+      const t = start + i * step;
+      while (j < raw.length && raw[j][0] <= t) lastPx = raw[j++][1];
+      px[i] = lastPx;
+    }
+    const d: Candles = { t0: start, step, px, src };
+    try { ls()?.setItem(`wg:r:${v.sym}:${tab}`, JSON.stringify({ at: Date.now(), data: d })); } catch { /* 저장 공간 */ }
+    return d;
+  })().finally(() => tabInflight.delete(key));
+  tabInflight.set(key, p);
+  return p;
+}

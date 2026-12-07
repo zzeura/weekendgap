@@ -1,356 +1,337 @@
-// 종목 페이지: 헤드라인 거래소(24h 거래대금 1위) 마크가 하나를 가공 없이 보여 주고 실시간으로 갱신한다.
-// - 헤드라인이 Binance면 HTML 가격은 흐리게("갱신 중") 오고, 로드 즉시 REST(premiumIndex) 1회로 채운 뒤 WS로 이어 간다.
-// - 첫 반영은 플래시 없이, 그 뒤 틱부터 글자색 플래시(300ms).
-// - 헤드라인 연결이 끊기면 다음 순위 거래소로 임시 전환하고 "(임시)"를 붙인다.
-import { change, headline, vsHead, divergentFromHead, type HeadVenue } from '../lib/price';
-import { usd as usdF, usdLike, krw as krwF, pts, pct, pctArrow, dir, compactUsd, weekday, type Lang } from '../lib/format';
-import { localParts, marketTz, lastClose, type Market } from '../lib/market';
-import { sessionKind, basisWord, statusText } from '../lib/session';
+// 종목·지수 페이지: 헤드라인 거래소(24h 거래대금 1위) 마크가 하나만 크게. 차트도 항상 같은 거래소(섞지 않음).
+// - 첫 가격: 스토어 메모리 값(같은 소켓의 실시간 값)이 있으면 즉시, 없으면 <head>에서 미리 연 연결의 첫 메시지.
+//   다른 거래소는 첫 가격 표시 뒤 유휴 시간에 구독한다.
+// - 연결 끊김: 점 회색 + "재연결 중", 마지막 값 흐리게, 10초 넘으면 스켈레톤.
+// - 메인 거래소 값 없음·점검: 다음 거래대금 순위 거래소로 헤드라인 전환(상태 줄 거래소명·차트도 전환).
+// - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
+import { usd as usdF, krw as krwF, krwTick, krxRound, pts, pctArrow, dir, compactUsd, type Lang } from '../lib/format';
+import { stockStatusText, countdownText, marketStatus, segLabels, usDayNote, basisWord } from '../lib/market-session';
+import { lastClose, type Market } from '../lib/market';
 import { venueShort } from '../lib/venues';
-import { API_BASE, THIN_SPREAD } from '../config';
-import { sourceLabel } from '../lib/eod';
+import { API_BASE } from '../config';
 import type { BaseMethod } from '../lib/base';
-import { sparkline, type Band } from './spark';
-import { getCandles } from './candles';
-import { startFeed } from './feed';
+import { sparkline } from './spark';
+import { getRange, type Tab } from './candles';
+import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, type Val } from './store';
 import { fetchBase, estimateBase, submitBase } from './base';
 import { setDigits } from './flash';
 import { blockedUntil } from '../lib/exrest';
-import { set } from './prefs';
+import { onPage, bag, entryMode, pageStart } from './page';
+import { readHv, startRows } from './rows';
 import { liveChg, lang as getLang } from './state';
 
-interface V extends HeadVenue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number; px: number; ox: number | null; f: number | null; sp: number | null; vol: number }
+interface V { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number; vol: number }
 interface Q {
-  t: string; mkt: Market; lst: Market; kind: 'stock' | 'etf' | 'index'; head: string | null; bm: BaseMethod; ts: number;
-  base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | null; baseSrc: string | null; baseErr: number | null;
-  venues: V[];
-  fx: { rate: number; src: string; date: string };
+  t: string; mkt: Market; lst: Market; kind: 'stock' | 'etf' | 'index'; head: string | null; bm: BaseMethod;
+  base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | null; baseErr: number | null;
+  venues: V[]; fx: { rate: number; src: string; date: string }; name: string; baseDate: string | null;
 }
 
-const el = (id: string) => document.getElementById(id);
-const q = JSON.parse(el('qd')!.textContent!) as Q;
-const lang = getLang();
-const ko = lang === 'ko';
-const root = el('stock')!;
-const pc = root.querySelector('.pc')!;
-const stEl = el('st');
-const tz = marketTz(q.lst);
-const isIdx = q.kind === 'index';
-let rate = q.fx.rate;
-let base = q.base;
-const usd = (v: number) => (isIdx ? pts(v) : usdF(v));
-const krw = (v: number, l: Lang) => (isIdx ? pts(v / rate) : krwF(v, l));
-const sp2 = (r: number | null | undefined) => (r == null ? '—' : `${(r * 100).toFixed(r < 0.001 ? 3 : 2)}%`);
-const pct1 = (r: number | null | undefined) => (r == null ? '—' : pct(r, 1));
-const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
-const isKrw = () => !isIdx && (q.lst === 'KR' || document.documentElement.dataset.us === 'krw');
-const isKRX = q.lst === 'KR'; // KRX 상장: 원화만, 기준가는 '선물 마감'
+onPage('stock', (root) => {
+  const b = bag();
+  const el = (id: string) => document.getElementById(id);
+  const q = JSON.parse(el('qd')!.textContent!) as Q;
+  const lang: Lang = getLang();
+  const ko = lang === 'ko';
+  const isIdx = q.kind === 'index', isKR = q.lst === 'KR';
+  let rate = q.fx.rate;
+  let base = q.base;
+  const html = document.documentElement;
+  const krwMode = () => !isIdx && (isKR ? html.dataset.kr !== 'usd' : html.dataset.us === 'krw');
+  const fmtU = (v: number) => (isIdx ? pts(v) : usdF(v));
+  const fmtK = (v: number) => (isIdx ? pts(v) : isKR ? krwTick(v * rate) : krwF(v * rate));
+  const fmt = (v: number) => (krwMode() ? fmtK(v) : fmtU(v));
+  const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
+  const pairSet = (node: Element | null, u: string, k: string, flash = false, up = false) => {
+    if (!node) return;
+    const [a, c] = node.querySelectorAll('.c-usd, .c-krw');
+    if (a) { setDigits(a, u, flash, up); setDigits(c, k, flash, up); } else setDigits(node, u, flash, up);
+  };
 
-const venues = new Map<string, V>(q.venues.map((v) => [v.sym, { ...v }]));
-const live = new Set<string>(); // 이번 방문에서 실시간 값을 받은 거래소
-let binanceDown = false;
-let lastTick = 0; // 아직 실시간 값 없음
-let lastRep: number | null = null;
-let filled = false; // 첫 반영 여부(첫 반영은 플래시 없음)
-let noFlash = false; // 다음 반영 1회 플래시 생략(중간값 → 마크 전환)
-const markGot = new Set<string>(); // 마크가를 받은 거래소(Binance는 그 전엔 bookTicker 중간값)
+  if (!q.venues.length || root.querySelector('.retired')) {
+    relRows();
+    return () => b.dispose();
+  }
 
-// 미국 상장 종목: 가격 탭 또는 "$ | 원" 세그먼트로 USD ↔ KRW 전환(선택은 저장되어 사이트 전체에 적용). KRX 상장 종목은 원화만
-function setCur(c: 'usd' | 'krw') {
-  document.documentElement.dataset.us = c;
-  set('wg:us', c);
-  syncSeg();
-  spark.redraw();
-}
-function syncSeg() {
-  const c = document.documentElement.dataset.us === 'krw' ? 'krw' : 'usd';
-  root.querySelectorAll<HTMLButtonElement>('button[data-curset]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.curset === c)));
-}
-el('px')?.addEventListener('click', () => { if (!isKRX && !isIdx) setCur(document.documentElement.dataset.us === 'krw' ? 'usd' : 'krw'); });
-root.addEventListener('click', (e) => {
-  const b = (e.target as Element).closest<HTMLButtonElement>('button[data-curset]');
-  if (b) setCur(b.dataset.curset as 'usd' | 'krw');
-});
-syncSeg();
+  // ── 거래소: 헤드라인 먼저, 나머지는 거래대금 순
+  const byVol = [...q.venues].sort((a, z) => (a.sym === q.head ? -1 : z.sym === q.head ? 1 : z.vol - a.vol));
+  let headSym = q.head ?? byVol[0].sym;
+  const vOf = (sym: string) => q.venues.find((v) => v.sym === sym)!;
+  const releases = new Map<string, () => void>();
+  const sub = (v: V) => { if (!releases.has(v.sym)) releases.set(v.sym, watch(v, 'detail', onTick)); };
+  b.add(() => { for (const r of releases.values()) r(); });
 
-// ── 헤드라인 선택: 지정 거래소가 살아 있으면 그것, 아니면 다음 순위(임시)
-function pick() {
-  const usable = [...venues.values()].filter((v) => !(binanceDown && v.ex === 'bn'));
-  // 실시간 값을 받기 전에는 HTML(스냅샷) 값으로, 받은 뒤에는 살아 있는 거래소 중에서 고른다
-  const pool = live.size ? usable.filter((v) => live.has(v.sym)) : usable;
-  const head = q.head ?? undefined;
-  // 지정 헤드라인이 아직 실시간 값이 없더라도 살아날 수 있으면(연결 대기 중) 임시 전환하지 않는다
-  if (head && !binanceDown && !live.has(head) && venues.get(head)?.px) return { v: venues.get(head)!, provisional: false };
-  return headline(pool.length ? pool : usable, head);
-}
+  let shown = false, lastRep: number | null = null, lostAt = 0;
+  const startedWithMemory = !!get(headSym);
 
-// ── 스파크라인
-const fmtFor = (p: number) => (isKrw() ? krw(p * rate, lang) : usd(p));
-const band = (t: number): Band => {
-  const k = sessionKind(q.lst, t);
-  return k === 'regular' ? 'regular' : k === 'pre' ? 'pre' : k === 'after' || k === 'nxt' ? 'after' : 'night';
-};
-const spark = sparkline({
-  canvas: el('spark') as HTMLCanvasElement,
-  tip: el('sptip')!,
-  base: () => base,
-  baseLabel: () => {
-    if (!base || !q.baseTs) return '';
-    const l = localParts(tz, q.baseTs);
-    return `${weekday(l.wd, lang).slice(0, ko ? 1 : 3)} ${ko ? (isKRX ? '선물 마감' : '종가') : (isKRX ? 'futures close' : 'close')} ${fmtFor(base)}`;
-  },
-  fmt: fmtFor,
-  tipLabel: (t, p) => {
-    const l = localParts('Asia/Seoul', t);
-    const c = base ? change(p, base) : null;
-    return `${l.m}/${l.d} ${String(l.h).padStart(2, '0')}:${String(l.mi).padStart(2, '0')} KST · ${fmtFor(p)}${c !== null ? ` · ${pct(c)}` : ''}`;
-  },
-  band,
-  bandText: ko ? { after: '애프터', night: '주말/야간', pre: '프리' } : { after: 'After', night: 'Weekend/Night', pre: 'Pre' },
-});
-// ── 차트(부가 정보, 실시간 가격이 최우선): 헤드라인 거래소 캔들만 그린다(거래소 섞지 않음).
-//    요청은 첫 실시간 가격 표시 뒤(또는 4초 뒤 유휴 시간)에 1회. 캐시가 있으면 요청 없이 그리고, 이후는 같은 거래소 WS 틱으로 이어 그린다.
-//    실패하면 "차트 준비 중"(카드 높이는 그대로 → CLS 0). 탭 복귀 시 차트가 없으면 1회만 다시 시도.
-//    페이지를 열 때 이미 거래소 REST가 차단 중(또는 오프라인)이면 HTML의 인라인 스크립트가 차트 자리를 처음부터 줄여 둔다.
-const chartV = q.head ? venues.get(q.head) ?? null : null;
-let sparkStarted = false, sparkRetried = false;
-const spw = el('spw');
-function sparkFail() {
-  spw?.classList.add('wait');
-  ivText = '';
-  writeCaption();
-}
-function loadSpark() {
-  if (!chartV || !q.baseTs) return sparkFail();
-  getCandles(chartV, q.baseTs, base).then((c) => {
-    spark.set(c);
-    if (lastHeadPx !== null) spark.push(Date.now(), lastHeadPx);
-    spw?.classList.remove('wait');
-    const m = c.step / 60_000;
-    ivText = m < 60 ? (ko ? `${m}분` : `${m}m`) : (ko ? `${m / 60}시간` : `${m / 60}h`);
-    writeCaption();
-  }).catch(sparkFail);
-}
-function startSpark() {
-  if (sparkStarted) return;
-  sparkStarted = true;
-  if (spw?.classList.contains('off')) return; // 차단 중으로 시작: 요청하지 않는다
-  loadSpark();
-}
-// 첫 틱이 늦으면 4초 뒤 유휴 시간에
-setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(startSpark, { timeout: 2000 }) : startSpark()), 4000);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || !sparkStarted || spark.has() || sparkRetried || spw?.classList.contains('off')) return;
-  sparkRetried = true;
-  if (!(chartV && blockedUntil(chartV.ex) > Date.now())) loadSpark();
-});
-let lastHeadPx: number | null = null;
-
-function setPair(node: Element | null, a: string, b: string) {
-  if (!node) return;
-  const [u, k] = node.querySelectorAll('.c-usd, .c-krw');
-  if (u) u.textContent = a;
-  if (k) k.textContent = b;
-}
-
-/** 셀 갱신: 값이 바뀐 셀만 글자색 플래시(배경 없음) */
-function cell(scope: Element, f: string, text: string, flash: boolean) {
-  scope.querySelectorAll(`[data-f=${f}]`).forEach((td) => {
-    if (td.textContent === text) return;
-    td.textContent = text;
-    if (!flash) return;
-    td.classList.remove('fl');
-    void (td as HTMLElement).offsetWidth;
-    td.classList.add('fl');
-  });
-}
-
-function render() {
-  const { v, provisional } = pick();
-  if (!v) return;
-  const rep = v.px;
-  const isLive = live.has(v.sym);
-  const pxEl = el('px');
-  // 가격·등락%·변화액은 실시간 값으로만 쓴다(그 전에는 스켈레톤). 첫 반영과 중간값→마크 전환은 플래시 없음
-  if (isLive) {
-    const flash = filled && !noFlash && lastRep !== null && rep !== lastRep;
-    const up = lastRep !== null && rep > lastRep;
-    noFlash = false;
-    if (!filled) (window as any).__wgFirstPx = performance.now(); // 첫 가격 표시 시각(측정용)
-    filled = true;
-    lastRep = rep;
-    if (pxEl) {
-      const [u, k] = pxEl.querySelectorAll('.c-usd, .c-krw');
-      setDigits(u, usd(rep), flash, up);
-      setDigits(k, krw(rep * rate, lang), flash, up);
-      pxEl.classList.remove('sk');
-    }
-    const c = base ? change(rep, base) : null;
-    if (c !== null) liveChg.set(q.t, c);
-    const ce = el('chg');
-    if (ce) { ce.textContent = pctArrow(c); ce.className = `pchg ${dir(c)}`; }
-    const ca = el('chga');
-    if (ca && base) {
-      const d = rep - base;
-      setPair(ca, sign(d) + (isIdx ? pts(Math.abs(d)) : usdLike(Math.abs(d), base)), sign(d) + krw(Math.abs(d) * rate, lang));
-      ca.className = `bvc num ${dir(c)}`;
+  function onTick(sym: string) {
+    if (sym === headSym) paint();
+    paintVenue(sym);
+    if (sym === headSym) {
+      const v = get(sym);
+      if (v) { spark.push(Date.now(), v.px); weekRange(); }
     }
   }
-  venueText = `${venueShort(v, lang)}${provisional ? (ko ? '(임시)' : ' (temp)') : ''}`;
-  writeCaption();
-  const divb = el('divb');
-  if (divb) divb.hidden = !divergentFromHead([...venues.values()].filter((x) => x.sym !== v.sym && !(binanceDown && x.ex === 'bn')), rep);
-  // 거래소 표·카드
-  for (const x of venues.values()) {
-    // 그 거래소의 실시간 값이 오기 전에는 행을 스켈레톤으로 둔다(오래된 값을 쓰지 않음)
-    if (!live.has(x.sym)) continue;
-    root.querySelectorAll(`[data-sym="${CSS.escape(x.sym)}"]`).forEach((row) => {
-      const fl = !row.classList.contains('skr');
-      row.classList.remove('skr');
-      // KRX 상장: 원화(같은 환율) + 원래 USD 가격을 작게
-      cell(row, 'px', x.px > 0 ? (isKRX ? krw(x.px * rate, lang) : usd(x.px)) : '—', fl);
-      if (isKRX) cell(row, 'pxu', x.px > 0 ? usd(x.px) : '', false);
-      cell(row, 'vh', x.sym === v.sym ? (ko ? '메인' : 'main') : isLive ? pct(vsHead(x.px, rep), 2) : '—', fl);
-      cell(row, 'ox', x.ox ? (isKRX ? krw(x.ox * rate, lang) : usd(x.ox)) : '—', fl);
-      cell(row, 'sp', sp2(x.sp), fl);
-      row.querySelector('[data-f=sp]')?.classList.toggle('w', x.sp != null && x.sp > THIN_SPREAD);
-      cell(row, 'gap', x.ox && x.px > 0 ? pct(x.px / x.ox - 1) : '—', fl);
-      cell(row, 'f', pct1(x.f), fl);
-      cell(row, 'vol', compactUsd(x.vol), fl);
-      row.classList.toggle('head', x.sym === v.sym);
+
+  // ── 큰 가격·등락·변화액
+  function paint() {
+    const v = get(headSym);
+    const pxEl = el('px'), chg = el('chg');
+    if (!v) return status();
+    const flash = shown && lastRep !== null && v.px !== lastRep;
+    const up = lastRep !== null && v.px > lastRep;
+    if (!shown) {
+      shown = true;
+      reportFirstPrice(performance.now() - pageStart(), vOf(headSym).ex, startedWithMemory ? 'memory' : v.kind, entryMode());
+      // 첫 가격을 보인 뒤 유휴 시간에: 다른 거래소 구독 + 차트
+      const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 200));
+      idle(() => { for (const x of byVol) sub(x); loadChart(); });
+    }
+    lastRep = v.px;
+    lostAt = 0;
+    pxEl?.classList.remove('sk', 'dim');
+    pairSet(pxEl, fmtU(v.px), fmtK(v.px), flash, up);
+    if (chg && base) {
+      const c = v.px / base - 1; // 등락률은 달러끼리
+      liveChg.set(q.t, c);
+      // 변화액: 화면에 보이는 숫자끼리(원화는 호가 단위로 반올림된 값끼리)
+      const du = v.px - base;
+      const dk = isKR ? krxRound(v.px * rate) - krxRound(base * rate) : (v.px - base) * rate;
+      const amtU = isIdx ? pts(Math.abs(du)) : usdF(Math.abs(du)), amtK = isIdx ? amtU : krwF(Math.abs(dk));
+      chg.innerHTML = `${pctArrow(c)} <span class="c-usd">${sign(du)}${amtU}</span><span class="c-krw">${sign(dk)}${amtK}</span>`;
+      chg.className = `pchg num ${dir(c)}`;
+    } else if (chg) { chg.textContent = '—'; chg.className = 'pchg flat'; }
+    mini(v.px);
+    status();
+  }
+
+  // ── 상태 줄: 점(펄스) + 장 상태 문구 + 메인 거래소 이름. 끊기면 회색 + "재연결 중"
+  function status() {
+    const ok = connected(vOf(headSym).ex) && !!get(headSym);
+    const stl = el('stl'), stx = el('stx');
+    stl?.classList.toggle('off', !ok && shown);
+    const text = !ok && shown ? (ko ? '재연결 중' : 'Reconnecting') : stockStatusText(q.lst, Date.now(), lang);
+    if (stx && stx.textContent !== text) stx.textContent = text;
+    const svn = el('svn');
+    const vn = venueShort(vOf(headSym), lang);
+    if (svn && svn.textContent !== vn) svn.textContent = vn;
+    if (!ok && shown) {
+      // 마지막 값은 흐리게, 10초 넘게 끊기면 스켈레톤
+      lostAt ||= Date.now();
+      const px = el('px');
+      px?.classList.add('dim');
+      if (Date.now() - lostAt > 10_000) { px?.classList.add('sk'); el('chg')?.classList.add('sk'); }
+    }
+  }
+  b.interval(() => { status(); failover(); }, 1000);
+  b.add(onState(() => { status(); failover(); }));
+
+  // ── 메인 거래소 값 없음·점검(또는 Binance 접속 불가): 다음 거래대금 순위 거래소로
+  const pageAt = Date.now();
+  function failover() {
+    const h = vOf(headSym);
+    const dead = (h.ex === 'bn' && isBinanceDown()) || (!get(headSym) && !last(headSym)?.at && Date.now() - pageAt > 12_000);
+    if (!dead) return;
+    const alt = byVol.find((x) => x.sym !== headSym && get(x.sym) && !(x.ex === 'bn' && isBinanceDown()));
+    if (!alt) { for (const x of byVol) sub(x); return; }
+    headSym = alt.sym;
+    for (const li of root.querySelectorAll<HTMLElement>('.exl li')) li.querySelector('.mainb')?.remove();
+    const li = root.querySelector(`.exl li[data-sym="${CSS.escape(alt.sym)}"] b`);
+    li?.insertAdjacentHTML('afterend', `<span class="mainb">${ko ? '메인' : 'Main'}</span>`);
+    paint();
+    for (const x of q.venues) paintVenue(x.sym);
+    loadChart(true);
+  }
+
+  // ── 거래소별 가격 카드
+  function paintVenue(sym: string) {
+    const v = get(sym);
+    const li = root.querySelector<HTMLElement>(`.exl li[data-sym="${CSS.escape(sym)}"]`);
+    if (!li || !v) return;
+    li.classList.remove('skr');
+    const set = (f: string, t: string) => { const n = li.querySelector(`[data-f=${f}]`); if (n && n.textContent !== t) n.textContent = t; };
+    pairSet(li.querySelector('[data-f=px]'), fmtU(v.px), fmtK(v.px));
+    set('vol', v.vol ? compactUsd(v.vol) : '—');
+    set('f', v.f === null ? '—' : `${v.f > 0 ? '+' : v.f < 0 ? '−' : ''}${Math.abs(v.f * 100).toFixed(3)}%`);
+    const vh = li.querySelector<HTMLElement>('[data-f=vh]');
+    const h = get(headSym);
+    if (vh) {
+      vh.hidden = sym === headSym;
+      if (sym !== headSym && h) { const r = v.px / h.px - 1; vh.textContent = `${ko ? '메인 대비' : 'vs main'} ${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(2)}%`; }
+    }
+  }
+
+  // ── 스크롤로 큰 가격이 가려지면 상단 바에 작은 가격 + 등락%
+  const hdpx = el('hdpx');
+  function mini(px: number) {
+    if (!hdpx) return;
+    hdpx.firstElementChild!.textContent = fmt(px);
+    const c = base ? px / base - 1 : null;
+    const ch = hdpx.lastElementChild!;
+    ch.textContent = pctArrow(c);
+    ch.className = `chg ${dir(c)}`;
+  }
+  const pxEl = el('px');
+  if (pxEl) {
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) delete html.dataset.mini; else if (shown) html.dataset.mini = '1'; }, { rootMargin: '-56px 0px 0px 0px' });
+    io.observe(pxEl);
+    b.add(() => { io.disconnect(); delete html.dataset.mini; });
+    // 가격 누르면 $↔원
+    b.on(pxEl, 'click', () => {
+      if (isIdx) return;
+      const btn = root.querySelector<HTMLButtonElement>(`button[data-curset="${krwMode() ? 'usd' : 'krw'}"]`);
+      btn?.click();
     });
   }
-}
+  b.on(document, 'wg:cur', () => { spark.redraw(); weekRange(); const v = get(headSym); if (v) mini(v.px); });
 
-// ── 상태 라벨 "● 주말 선물가 · 월 23:30 개장 · 12초 전": 한 텍스트 노드로 써서 문구가 바뀌어도 밀리지 않는다
-let venueText = '';
-let ivText = '';
-function writeCaption() {
-  const c = el('spsrc');
-  const t = `${venueText}${ivText ? ` · ${ivText}` : ''}`;
-  if (c && t && c.textContent !== t) c.textContent = t;
-}
-/** 점: 틱 5초 이내 초록, 넘으면 회색 + "· 12초 전"(60초 넘으면 "· n분 전") */
-function tickClock() {
-  const age = lastTick ? Math.floor((Date.now() - lastTick) / 1000) : null;
-  const offline = !navigator.onLine;
-  stEl?.classList.toggle('stale', offline || age === null || age > 5);
-  const x = el('stx');
-  // 오프라인: 점 회색 + "연결 끊김"(온라인이 되면 피드가 즉시 다시 연결한다)
-  const t = offline ? (ko ? '연결 끊김' : 'Disconnected') : statusText(q.lst, Date.now(), lang, age);
-  if (x && x.textContent !== t) x.textContent = t;
-}
-function tickSession() {
-  const bt = el('basis-t');
-  if (bt) bt.textContent = basisWord(q.lst, Date.now(), lang, isKRX);
-}
-setInterval(tickClock, 1000);
-addEventListener('offline', tickClock);
-addEventListener('online', tickClock);
-setInterval(tickSession, 30_000);
-tickSession();
+  // ── aria-label: 5초에 한 번 최신 값
+  b.interval(() => {
+    const v = get(headSym);
+    if (!v || !pxEl) return;
+    const c = base ? v.px / base - 1 : null;
+    pxEl.setAttribute('aria-label', `${q.name} ${fmt(v.px)}${c !== null ? `, ${pctArrow(c)}` : ''}`);
+  }, 5000);
 
-function patch(sym: string, p: Partial<V> & { mid?: boolean }) {
-  const v = venues.get(sym);
-  if (!v) return;
-  // Binance: bookTicker 중간값은 markPrice가 오기 전까지만 쓰고, 마크로 바뀌는 순간은 플래시하지 않는다
-  if (p.mid) { if (markGot.has(sym)) delete p.px; }
-  else if (p.px !== undefined) { if (!markGot.has(sym) && live.has(sym)) noFlash = true; markGot.add(sym); }
-  delete p.mid;
-  Object.assign(v, p);
-  if (p.px !== undefined && p.px > 0) {
-    live.add(sym);
-    lastTick = Date.now();
+  // ── 차트: 1일/1주/1개월 탭, 기준가 점선 + 라벨. 첫 가격 표시 후 로드. 주말엔 1주가 기본(주말 전체가 보이게)
+  const ch = el('ch');
+  const spark = sparkline({
+    canvas: el('spark') as HTMLCanvasElement,
+    tip: el('sptip')!,
+    base: () => base,
+    baseLabel: () => (base && q.baseDate ? `${basisWord(q.baseDate, Date.now(), lang, isKR)} ${fmt(base)}` : ''),
+    fmt,
+    tipLabel: (t, p) => {
+      const d = new Date(t + 9 * 3_600_000);
+      const c = base ? p / base - 1 : null;
+      return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} · ${fmt(p)}${c !== null ? ` · ${pctArrow(c)}` : ''}`;
+    },
+  });
+  b.add(spark.dispose);
+  const weekend = stockStatusText(q.lst, Date.now(), 'ko').startsWith('주말');
+  let tab: Tab = weekend ? '1w' : '1d';
+  const tabs = root.querySelectorAll<HTMLButtonElement>('button[data-iv]');
+  const syncTabs = () => tabs.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.iv === tab)));
+  syncTabs();
+  tabs.forEach((x) => b.on(x, 'click', () => { tab = x.dataset.iv as Tab; syncTabs(); loadChart(true); }));
+  let chartOn = false;
+  const IVK: Record<string, string> = { '5m': '5분봉', '1h': '1시간봉', '4h': '4시간봉' };
+  function loadChart(force = false) {
+    if (chartOn && !force) return;
+    chartOn = true;
+    const v = vOf(headSym);
+    const cap = el('spsrc');
+    if (blockedUntil(v.ex) > Date.now()) { ch?.classList.add('wait'); return; }
+    getRange(v, tab).then((c) => {
+      if (vOf(headSym).sym !== v.sym) return;
+      spark.set(c);
+      const lv = get(v.sym);
+      if (lv) spark.push(Date.now(), lv.px);
+      ch?.classList.remove('wait');
+      if (cap) cap.textContent = `${v.ex === 'bn' ? (ko ? '바이낸스 선물' : 'Binance futures') : `${ko ? '하이퍼리퀴드' : 'Hyperliquid'} ${v.dex ?? ''}`.trim()} · ${ko ? IVK[c.src] ?? c.src : c.src}`;
+      weekRange();
+    }).catch(() => { ch?.classList.add('wait'); if (cap) cap.textContent = ' '; });
   }
-  render();
-  tickClock();
-  if (p.px !== undefined && p.px > 0 && sym === q.head) {
-    lastHeadPx = p.px;
-    spark.push(Date.now(), p.px);
-    // 첫 실시간 가격이 화면에 반영된 다음 프레임 이후에 차트를 요청한다
-    if (!sparkStarted) requestAnimationFrame(() => setTimeout(startSpark, 0));
-  }
-}
+  // 첫 틱이 늦으면 4초 뒤에라도
+  const lateT = window.setTimeout(() => loadChart(), 4000);
+  b.add(() => clearTimeout(lateT));
 
-// 가격은 WebSocket으로만 받는다(REST 0회). 첫 메시지 전까지는 서버가 넣어 준 값(Binance 헤드라인은 흐리게)을 보여 준다
-startFeed({
-  venues: q.venues,
-  detail: new Set(q.venues.map((v) => v.sym)),
-  onPatch: (sym, p) => patch(sym, p as Partial<V>),
-  onBinanceDown() {
-    // Binance 접속 불가: 해당 행을 숨기고, 헤드라인이었다면 다음 순위로 임시 전환
-    binanceDown = true;
-    for (const v of venues.values()) if (v.ex === 'bn') root.querySelectorAll(`[data-sym="${CSS.escape(v.sym)}"]`).forEach((r) => r.classList.add('off'));
-    render();
-  },
-});
-
-// ── 기준가 ⓘ 팝오버(절대 위치라 레이아웃을 밀지 않는다)
-const binfo = el('binfo'), bpop = el('bpop');
-function setPop(open: boolean) {
-  if (!binfo || !bpop) return;
-  bpop.hidden = !open;
-  binfo.setAttribute('aria-expanded', String(open));
-}
-binfo?.addEventListener('click', (e) => { e.stopPropagation(); setPop(bpop!.hidden); });
-document.addEventListener('click', (e) => { if (bpop && !bpop.hidden && !bpop.contains(e.target as Node)) setPop(false); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setPop(false); });
-
-// ── 기준가: D1 공식/추정 → 없으면(Binance 방식) 브라우저가 직접 추정
-function showBase(px: number, kind: 'official' | 'provisional', src: string | null) {
-  base = px;
-  const u = el('basis-u'), k = el('basis-k');
-  if (u) u.textContent = usd(px);
-  if (k) k.textContent = krw(px * rate, lang);
-  const k2 = el('basis-k2');
-  if (k2) k2.textContent = kind === 'official' ? (ko ? '· 공식' : '· official') : (ko ? '· 추정' : '· est.');
-  const s = el('bpop-t');
-  if (s) {
-    const err = q.baseErr;
-    const wd = q.baseTs ? weekday(localParts(tz, q.baseTs).wd, lang) : '';
-    s.textContent = isKRX && kind !== 'official' && err !== null
-      ? (ko ? `선물의 ${wd} 마감 가격입니다. 장 마감 동시호가가 반영되지 않아 KRX 공식 종가와 최대 ${err.toFixed(1)}% 다를 수 있어요(실측).`
-            : `The futures close on ${wd}. The closing auction is not reflected, so it can differ from the KRX official close by up to ${err.toFixed(1)}% (measured).`)
-      : kind === 'official'
-      ? (ko ? `공식 정규장 종가 · 출처 ${sourceLabel(src, lang)}` : `official close · source ${sourceLabel(src, lang)}`)
-      : err !== null
-        ? (ko ? `선물 기준 추정으로 공식 종가와 ±${err.toFixed(2)}% 이내` : `Futures-based estimate, within ±${err.toFixed(2)}% of the official close`)
-        : (ko ? '선물 기준 추정(오차 미측정)' : 'futures-based estimate (error not measured)');
+  // ── "주말 동안 $30.10 ~ $33.80": 이미 받은 헤드라인 캔들 + 실시간 값(추가 REST 없음). 평일·차트 전에는 숨김
+  function weekRange() {
+    const w = el('wrg');
+    if (!w) return;
+    const d = spark.data();
+    const bt = q.baseTs ?? 0;
+    if (!weekend || !d.px.length || !bt || d.t0 > bt) { w.hidden = true; return; }
+    const from = Math.max(0, Math.ceil((bt - d.t0) / d.step));
+    const xs = d.px.slice(from);
+    if (xs.length < 2) { w.hidden = true; return; }
+    const lo = Math.min(...xs), hi = Math.max(...xs);
+    w.textContent = `${ko ? '주말 동안' : 'This weekend'} ${fmt(lo)} ~ ${fmt(hi)}`;
+    w.hidden = false;
   }
-  spark.redraw();
-  render();
-}
-fetchBase().then(async (b) => {
-  if (b?.fx?.rate) {
-    rate = b.fx.rate;
-    const fx = el('fx');
-    if (fx) fx.textContent = b.fx.src === 'usdt'
-      ? (ko ? 'USDT 기준(김프 포함)' : 'USDT-based (incl. kimchi premium)')
-      : `${ko ? '환율' : 'FX'} ${rate.toLocaleString('en-US', { maximumFractionDigits: 2 })} (${b.fx.date.slice(5).replace('-', '/')} ECB)`;
-  }
-  const closeTs = q.baseTs ?? lastClose(q.lst, Date.now()).close;
-  const x = b?.base[q.t];
-  if (x && x.ts === closeTs && (x.kind === 'official' || q.baseKind !== 'official')) return showBase(x.px, x.kind === 'official' ? 'official' : 'provisional', x.src ?? null);
-  if (base === null) {
-    const e = await estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
-    if (e) {
-      showBase(e.px, 'provisional', e.src);
-      if (q.bm === 'bn' && e.src.startsWith('bn:')) submitBase(q.t, closeTs, e.px); // 다른 방문자와 일치하면 서버가 확정
+
+  // ── 다음 거래 카드(1분마다)
+  function nextCard() {
+    const now = Date.now();
+    const st = marketStatus(q.lst, now, lang);
+    const nb = el('nxb');
+    if (nb) {
+      const ls = segLabels(q.lst, st.day);
+      const hot = st.current ?? st.next;
+      nb.style.gridTemplateColumns = `repeat(${ls.length},minmax(0,1fr))`;
+      nb.innerHTML = ls.map((x) => `<span${x.start === hot.start && x.name === hot.name ? ' class="cur"' : ''}>${x.text}</span>`).join('');
     }
+    const c = el('nxc');
+    if (c) c.textContent = st.current ? `${ko ? '지금' : 'Now'}: ${st.label.split(' · ')[1]} · ${countdownText(q.lst, now, lang)}` : countdownText(q.lst, now, lang);
+    const n = el('nxn');
+    if (n) n.textContent = usDayNote(st.day);
+    const bt = el('basis-t');
+    if (bt && q.baseDate) bt.textContent = basisWord(q.baseDate, now, lang, isKR);
   }
+  nextCard();
+  b.interval(nextCard, 60_000);
+
+  // ── 기준가: D1 공식/추정 → 없으면(Binance 방식) 브라우저가 추정해 크라우드 제출
+  function showBase(px: number) {
+    base = px;
+    pairSet(el('basis-v'), fmtU(px), fmtK(px));
+    spark.redraw();
+    paint();
+  }
+  fetchBase().then(async (x) => {
+    if (x?.fx?.rate) rate = x.fx.rate;
+    const closeTs = q.baseTs ?? lastClose(q.lst, Date.now()).close;
+    const y = x?.base[q.t];
+    if (y && y.ts === closeTs) return showBase(y.px);
+    if (base === null) {
+      const e = await estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
+      if (e) { showBase(e.px); if (q.bm === 'bn' && e.src.startsWith('bn:')) submitBase(q.t, closeTs, e.px); }
+    } else paint();
+  });
+
+  // ── ⓘ 기준가 팝오버
+  const binfo = el('binfo'), bpop = el('bpop');
+  const setPop = (open: boolean) => { if (binfo && bpop) { bpop.hidden = !open; binfo.setAttribute('aria-expanded', String(open)); } };
+  if (binfo) b.on(binfo, 'click', (e) => { e.stopPropagation(); setPop(bpop!.hidden); });
+  b.on(document, 'click', (e) => { if (bpop && !bpop.hidden && !bpop.contains(e.target as Node)) setPop(false); });
+
+  // ── 공유: navigator.share, 미지원이면 링크 복사(가격 파라미터 없음)
+  const share = el('share');
+  if (share) b.on(share, 'click', async () => {
+    const url = location.origin + location.pathname;
+    const title = ko ? `${q.name} 주말 선물가` : `${q.name} weekend futures price`;
+    try {
+      if (navigator.share) { await navigator.share({ title, url }); return; }
+    } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(url); (window as any).__wgToast?.(ko ? '링크를 복사했어요' : 'Link copied'); } catch { /* 무시 */ }
+  });
+
+  // ── 정확도 한 줄: 종목 기록 → 없으면 전체 평균 → 없으면 숨김
+  fetch(`${API_BASE}/accuracy?t=${encodeURIComponent(q.t)}`, { signal: AbortSignal.timeout(4000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d: { summary?: { n: number; mae: number }; overall?: { n: number; mae: number } } | null) => {
+      const s = d?.summary?.n ? d.summary : d?.overall?.n ? d.overall : null;
+      const a = el('accl'), t = el('acct');
+      if (!s || !a || !t) return;
+      t.textContent = ko
+        ? `지난 주말 선물가는 월요일 첫 거래와 평균 ${(s.mae * 100).toFixed(2)}% 차이났어요${d?.summary?.n ? '' : '(전체 평균)'}`
+        : `Weekend futures differed from Monday's first trade by ${(s.mae * 100).toFixed(2)}% on average`;
+      a.hidden = false;
+    })
+    .catch(() => {});
+
+  // ── 같이 보는 종목 칩(등락%만, 보일 때만 구독)
+  function relRows() {
+    const hv = readHv();
+    if (!hv) return;
+    const r = startRows(hv, () => document.querySelectorAll<HTMLElement>('#rel .chip[data-t]'));
+    b.add(r.dispose);
+  }
+  relRows();
+
+  // 헤드라인 거래소만 먼저 구독(첫 가격 최단). 메모리에 같은 소켓 값이 있으면 즉시 그린다
+  sub(vOf(headSym));
+  paint();
+  return () => b.dispose();
 });
-
-// ── 적중률 한 줄 요약
-fetch(`${API_BASE}/accuracy?t=${encodeURIComponent(q.t)}`, { signal: AbortSignal.timeout(4000) })
-  .then((r) => (r.ok ? r.json() : null))
-  .then((d: { summary?: { n: number; mae: number; hit: number; nDir?: number } } | null) => {
-    const s = d?.summary;
-    if (!s || !s.n) return;
-    el('acc-t')!.textContent = ko
-      ? `지난 ${s.n}주 평균 오차 ±${(s.mae * 100).toFixed(2)}% · 방향 적중 ${s.hit}/${s.nDir ?? s.n}`
-      : `Last ${s.n} wks avg error ±${(s.mae * 100).toFixed(2)}% · direction ${s.hit}/${s.nDir ?? s.n}`;
-  })
-  .catch(() => {});
-
-render();
-tickClock();

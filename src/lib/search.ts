@@ -12,6 +12,7 @@ export interface SearchItem {
   a?: string[]; // 별칭
   i?: 1; // 1 = 로고 아이콘 있음(지원 종목만)
   c?: string; // 한국 종목코드(지원 종목 SMSN ↔ 전체 목록 005930 중복 제거용)
+  h?: string; // 헤드라인 거래소("bn:IONQUSDT"), 지원 종목만: 미리 구독용
 }
 
 export interface Prepared extends SearchItem {

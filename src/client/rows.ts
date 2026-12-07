@@ -1,0 +1,136 @@
+// 목록형 화면(홈 관심종목·지수 타일·주말 움직임·전체 목록·선물 없는 종목 페이지) 공용 실시간 행 갱신.
+// - 종목마다 헤드라인 거래소(24h 거래대금 1위) 한 곳만 구독(행 수준). 거래소를 섞지 않는다.
+// - 화면에 보이는 행만 구독(위아래 한 화면 여유), 화면 밖으로 나간 행은 최근 본 순서로 40개까지 유지(LRU), 전체 상한 80.
+// - 첫 실시간 값 전에는 스켈레톤. 메모리 값은 "같은 소켓에서 받은 실시간 값"(store.get)일 때만 즉시 표시.
+// - 연결이 끊기면 마지막 값을 흐리게(.aged). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
+import { usd, krw, krwTick, pts, pctArrow, dir } from '../lib/format';
+import { setDigits } from './flash';
+import { watch, get, last, onState, isBinanceDown, type Ex } from './store';
+import { fetchBase, cachedBase } from './base';
+import { liveChg } from './state';
+import { bag } from './page';
+
+/** hv 행: [이름, 상장시장, 종류, 기준가, 기준시각, 헤드라인 "ex:sym", 다른 거래소 "ex:sym,…"(거래대금 순), 로고, 레버리지, 기준가방식, 펀딩주기] */
+export type HvRow = [string, 'US' | 'KR', 'stock' | 'etf' | 'index', number | null, number | null, string, string, 0 | 1, 0 | 1, string, number];
+export interface Hv { fx: number; q: Record<string, HvRow> }
+
+const split = (h: string) => { const i = h.indexOf(':'); return { ex: h.slice(0, i) as Ex, sym: h.slice(i + 1) }; };
+
+export function readHv(): Hv | null {
+  const el = document.getElementById('hv');
+  return el ? (JSON.parse(el.textContent!) as Hv) : null;
+}
+
+/** 표시 문자열: [USD, KRW]. 한국 상장은 KRX 호가 단위로 반올림한 원화 */
+export function priceTexts(r: HvRow, px: number, rate: number): [string, string] {
+  if (r[2] === 'index') return [pts(px), pts(px)];
+  return [usd(px), r[1] === 'KR' ? krwTick(px * rate) : krw(px * rate)];
+}
+
+/** 그 종목이 지금 쓸 거래소(헤드라인, Binance 불가면 다음 순위) */
+export function venueOf(r: HvRow) {
+  if (!(isBinanceDown() && r[5].startsWith('bn:'))) return split(r[5]);
+  const alt = r[6].split(',').filter(Boolean).find((x) => !x.startsWith('bn:'));
+  return alt ? split(alt) : split(r[5]);
+}
+
+export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
+  const b = bag();
+  let rate = hv.fx;
+  const base = new Map<string, number | null>(Object.entries(hv.q).map(([t, r]) => [t, r[3]]));
+  const subs = new Map<string, () => void>(); // 티커 → 해제
+  const lastPx = new Map<string, number>();
+
+  function paint(t: string) {
+    const r = hv.q[t];
+    if (!r) return;
+    const v = venueOf(r);
+    const val = get(v.sym);
+    const els = document.querySelectorAll<HTMLElement>(`[data-t="${CSS.escape(t)}"]:not(button)`);
+    if (!val) {
+      // 끊김: 마지막 값이 있으면 흐리게
+      if (last(v.sym)?.at) els.forEach((e) => e.classList.add('aged'));
+      return;
+    }
+    const bs = base.get(t) ?? null;
+    const c = bs ? val.px / bs - 1 : null;
+    if (c !== null) liveChg.set(t, c);
+    const [u, k] = priceTexts(r, val.px, rate);
+    const prev = lastPx.get(t);
+    const flash = prev !== undefined && prev !== val.px;
+    lastPx.set(t, val.px);
+    els.forEach((row) => {
+      row.classList.remove('aged');
+      const px = row.querySelector('.px');
+      if (px) {
+        const [cu, ck] = px.querySelectorAll('.c-usd, .c-krw');
+        const up = val.px > (prev ?? val.px);
+        if (cu) { setDigits(cu, u, flash, up); setDigits(ck, k, flash, up); } else setDigits(px, u, flash, up);
+        px.classList.remove('sk');
+      }
+      const ch = row.querySelector('.chg');
+      if (ch) {
+        if (bs) { ch.textContent = pctArrow(c); ch.className = `chg num ${dir(c)}`; }
+        else { ch.textContent = '—'; ch.className = 'chg num flat'; }
+      }
+    });
+  }
+
+  function sub(t: string) {
+    if (subs.has(t) || !hv.q[t]) return;
+    const v = venueOf(hv.q[t]);
+    subs.set(t, watch({ ex: v.ex, sym: v.sym, fi: hv.q[t][10] || undefined }, 'row', () => paint(t)));
+    paint(t); // 같은 소켓의 메모리 값이 있으면 즉시
+  }
+  function unsub(t: string) { subs.get(t)?.(); subs.delete(t); }
+
+  // ── 보이는 행 구독(LRU)
+  const KEEP = 40, MAX = 80;
+  const seen = new Map<Element, string>();
+  const near = new Map<string, number>();
+  const recent = new Map<string, number>();
+  let t0 = 0;
+  function resync() {
+    const lru = [...recent].sort((a, z) => z[1] - a[1]);
+    for (const [t] of lru.slice(KEEP)) recent.delete(t);
+    const want = new Set([...near.keys(), ...lru.slice(0, KEEP).map(([t]) => t)].slice(0, MAX));
+    for (const t of [...subs.keys()]) if (!want.has(t)) unsub(t);
+    for (const t of want) sub(t);
+  }
+  const io = new IntersectionObserver((es) => {
+    for (const e of es) {
+      const t = seen.get(e.target)!;
+      const n = (near.get(t) ?? 0) + (e.isIntersecting ? 1 : -1);
+      if (n > 0) { near.set(t, n); recent.delete(t); } else if (near.delete(t)) recent.set(t, Date.now());
+    }
+    clearTimeout(t0);
+    t0 = window.setTimeout(resync, 0);
+  }, { rootMargin: `${innerHeight}px 0px` });
+  b.add(() => { io.disconnect(); clearTimeout(t0); for (const t of [...subs.keys()]) unsub(t); });
+  const scan = () => {
+    for (const [el] of seen) if (!el.isConnected) { io.unobserve(el); seen.delete(el); }
+    for (const el of scope()) {
+      const t = el.dataset.t!;
+      if (seen.has(el) || !hv.q[t]) continue;
+      seen.set(el, t);
+      io.observe(el);
+    }
+  };
+  scan();
+  b.add(onState(() => { for (const t of subs.keys()) paint(t); }));
+  // 연결 상태가 바뀌면(끊김 → 흐리게) 1초마다 확인
+  b.interval(() => { for (const t of subs.keys()) paint(t); }, 2000);
+
+  // 기준가·환율 최신화(D1/KV). 이 브라우저가 계산해 둔 값도 사용
+  fetchBase().then((x) => {
+    if (x?.fx?.rate) rate = x.fx.rate;
+    for (const [t, r] of Object.entries(hv.q)) {
+      const y = x?.base[t];
+      if (y && r[4] !== null && y.ts === r[4]) base.set(t, y.px);
+      else if (base.get(t) == null && r[4] !== null) { const c = cachedBase(t, r[4]); if (c) base.set(t, c.px); }
+    }
+    for (const t of subs.keys()) paint(t);
+  });
+
+  return { rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, dispose: () => b.dispose() };
+}

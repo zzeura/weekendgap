@@ -1,83 +1,77 @@
-// 상단 검색창: 지원 종목 인덱스는 즉시, 전체 종목은 첫 입력 때 지연 로드. 서버 호출 없음(정적 JSON만).
+// 상단 검색창. 인덱스(지원 종목 + 전 종목)는 검색창 포커스 또는 첫 입력 때만 받는다(홈 초기 로드에 포함하지 않음). 서버 호출 없음(정적 JSON).
+// 선물 있는 종목(+지수)은 위, 선물 없는 종목은 회색 "주말 선물 없음". 영문명·티커·한글 별명·초성 모두 매칭.
+// 아이콘: 검색 결과·최근 검색 모두 같은 아이콘 마크업(iconHtml). 최근 검색은 저장된 값이 아니라 티커로 지원 인덱스를 다시 찾아 그린다.
 import { prepare, search, type Prepared, type SearchItem } from '../lib/search';
-import { pctArrow, dir } from '../lib/format';
-import { iconColor, iconLetter } from '../lib/icon-color';
+import { iconHtml } from '../lib/icon-color';
 import { get, set } from './prefs';
-import { liveChg, lang as getLang } from './state';
+import { lang as getLang } from './state';
 
 const MAX_RECENT = 5;
 let supported: Prepared[] = [];
-/** 지원 종목 인덱스(즉시 로드). 알림 배너도 이 결과를 쓴다 */
-export const supportedIndex: Promise<SearchItem[]> = fetch('/search-index.json')
-  .then((r) => (r.ok ? (r.json() as Promise<SearchItem[]>) : []))
-  .catch(() => [] as SearchItem[]);
+let bySym = new Map<string, Prepared>();
 let all: Prepared[] | null = null;
-let allLoading: Promise<void> | null = null;
+let loading: Promise<void> | null = null;
 
-
-function loadAll() {
-  // 전체 목록은 [티커, 한글명, 영문명, 시장] 배열 형식(용량 절약)
-  allLoading ??= fetch('/all-symbols.json')
-    .then((r) => (r.ok ? (r.json() as Promise<[string, string, string, 'US' | 'KR'][]>) : []))
-    .catch(() => [] as [string, string, string, 'US' | 'KR'][])
-    .then((rows) => { all = rows.map(([t, ko, en, m]) => prepare({ t, ko: ko || undefined, en: en || undefined, m })); });
-  return allLoading;
+/** 두 인덱스를 함께 받는다(포커스·첫 입력 때 1회) */
+export function loadIndex(): Promise<void> {
+  return (loading ??= Promise.all([
+    fetch('/search-index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []) as Promise<SearchItem[]>,
+    fetch('/all-symbols.json').then((r) => (r.ok ? r.json() : [])).catch(() => []) as Promise<[string, string, string, 'US' | 'KR', string?][]>,
+  ]).then(([s, rows]) => {
+    supported = s.map(prepare);
+    bySym = new Map(supported.map((p) => [p.t, p]));
+    all = rows.map(([t, ko, en, m, a]) => prepare({ t, ko: ko || undefined, en: en || undefined, m, ...(a ? { a: a.split('|') } : {}) }));
+  }));
 }
+export const supportedItem = (t: string) => bySym.get(t);
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const missSent = new Set<string>();
 
 export function initSearch() {
   const box = document.querySelector<HTMLElement>('.sr');
   const input = document.getElementById('q') as HTMLInputElement | null;
   const dd = document.getElementById('dd');
-  if (!box || !input || !dd) return;
+  if (!box || !input || !dd || input.dataset.init) return;
+  input.dataset.init = '1';
   const lang = getLang();
-  const L = lang === 'ko'
-    ? { un: '주말 시세 없음', none: '주말 시세가 있는 종목이 아니에요', allLink: '지원 종목 전체 보기', recent: '최근 검색', low: '거래 적음' }
-    : { un: 'No weekend price', none: 'No weekend price for this ticker', allLink: 'All supported tickers', recent: 'Recent', low: 'Thin trading' };
-
-  supportedIndex.then((xs) => {
-    supported = xs.map(prepare);
-    if (document.activeElement === input && input.value) render();
-  });
-
+  const ko = lang === 'ko';
+  const L = ko
+    ? { un: '주말 선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음' }
+    : { un: 'No weekend futures', none: 'No match', recent: 'Recent', low: 'Thin trading' };
   let items: Prepared[] = [];
   let sel = -1;
+  let missT = 0;
 
-  const hrefOf = (p: SearchItem) =>
-    p.s ? `/${lang}/stock/${p.t}` : `/${lang}/unsupported?s=${encodeURIComponent(p.t)}&m=${p.m}`;
-
+  const hrefOf = (p: SearchItem) => `/${lang}/stock/${encodeURIComponent(p.t)}`;
   function go(p: SearchItem) {
-    const recent = get<SearchItem[]>('wg:recent', []).filter((x) => x && x.t !== p.t);
-    const { t, ko, en, m, s } = p;
-    set('wg:recent', [{ t, ko, en, m, s }, ...recent].slice(0, MAX_RECENT));
-    location.href = hrefOf(p);
+    const recent = get<{ t: string }[]>('wg:recent', []).filter((x) => x && x.t !== p.t);
+    set('wg:recent', [{ t: p.t, ko: p.ko, en: p.en, m: p.m, s: p.s }, ...recent].slice(0, MAX_RECENT));
+    open(false);
+    input!.blur();
+    const a = document.createElement('a');
+    a.href = hrefOf(p);
+    if (p.h) a.dataset.h = p.h;
+    document.body.appendChild(a);
+    a.click(); // ClientRouter가 가로채 사이트 내 이동(소켓 유지)
+    a.remove();
   }
-
-  function open(v: boolean) {
-    dd!.hidden = !v;
-    input!.setAttribute('aria-expanded', String(v));
-  }
-
+  function open(v: boolean) { dd!.hidden = !v; input!.setAttribute('aria-expanded', String(v)); }
   function row(p: SearchItem, i: number) {
-    const c = p.s ? liveChg.get(p.t) : undefined;
-    const name = (lang === 'ko' ? p.ko : p.en) || p.en || p.ko || p.t;
-    return `<div class="dd-i${p.s ? '' : ' un'}" role="option" id="ddo${i}" data-i="${i}"${p.s ? ` data-t="${esc(p.t)}"` : ''} aria-selected="${i === sel}">`
-      // 아이콘은 지원 종목에만(미지원 전체 목록 9,776개에는 쓰지 않는다)
-      + (p.s ? (p.i ? `<span class="ic ic20" aria-hidden="true"><img src="/icons/${esc(p.t)}.webp" width="20" height="20" alt="" loading="lazy" decoding="async"></span>`
-        : `<span class="ic ic20 icf" style="background:${iconColor(p.t)}" aria-hidden="true">${esc(iconLetter(p.t))}</span>`) : '')
-      + `<span class="dd-n">${esc(name)}</span><span class="dd-t">${esc(p.t)}</span><span class="dd-r">`
-      + (p.l ? `<span class="lq" title="${L.low}">⚠︎</span>` : '')
-      // 지원 종목: 이번 방문에서 받은 마지막 값(메모리). 홈에서는 보이는 동안 실시간 구독(live-list)
-      + (p.s ? `<span class="chg num ${c !== undefined ? dir(c) : 'flat'}">${c !== undefined ? pctArrow(c) : ''}</span>` : '')
-      + (p.s ? '' : `<span class="dd-u">${L.un}</span>`)
+    // 지원 종목이면 지원 인덱스의 값(아이콘 유무·헤드라인)으로 다시 그린다(최근 검색에 저장된 값을 믿지 않음)
+    const x = (p.s && bySym.get(p.t)) || p;
+    const name = (ko ? x.ko : x.en) || x.en || x.ko || x.t;
+    return `<div class="dd-i${x.s ? '' : ' un'}" role="option" id="ddo${i}" data-i="${i}"${x.h ? ` data-h="${esc(x.h)}"` : ''} aria-selected="${i === sel}">`
+      + iconHtml(x.t, !!x.i, 20)
+      + `<span class="dd-n">${esc(name)}</span><span class="dd-t">${esc(x.t)}</span><span class="dd-r">`
+      + (x.l ? `<span title="${L.low}">⚠︎</span>` : '')
+      + (x.s ? '' : `<span class="dd-u">${L.un}</span>`)
       + '</span></div>';
   }
-
   function render() {
     const q = input!.value.trim();
     if (!q) {
-      items = get<Prepared[]>('wg:recent', []).filter((x) => x && x.t);
+      items = get<Prepared[]>('wg:recent', []).filter((x) => x && x.t).map((x) => (x.s && bySym.get(x.t)) || x);
       sel = -1;
       dd!.innerHTML = items.length ? `<div class="dd-h">${L.recent}</div>${items.map(row).join('')}` : '';
       open(items.length > 0);
@@ -85,13 +79,19 @@ export function initSearch() {
     }
     items = search(all ? [...supported, ...all] : supported, q);
     sel = items.length ? 0 : -1;
-    dd!.innerHTML = items.length
-      ? items.map(row).join('')
-      : `<div class="dd-e">${L.none}<br><a href="/${lang}#h-kr">${L.allLink} →</a></div>`;
+    dd!.innerHTML = items.length ? items.map(row).join('') : `<div class="dd-e">${L.none}</div>`;
     input!.setAttribute('aria-activedescendant', sel >= 0 ? `ddo${sel}` : '');
     open(true);
+    // 결과 0건 검색어: 1.5초 멈추면 1회 기록(일별 집계, 개인정보 없음). 인덱스가 다 받아진 뒤에만
+    clearTimeout(missT);
+    if (!items.length && all) missT = window.setTimeout(() => reportMiss(q), 1500);
   }
-
+  function reportMiss(q: string) {
+    const k = q.toLowerCase().slice(0, 30);
+    if (k.length < 2 || missSent.has(k) || input!.value.trim() !== q) return;
+    missSent.add(k);
+    navigator.sendBeacon?.('/api/search-miss', JSON.stringify({ q: k }));
+  }
   function move(d: number) {
     if (!items.length) return;
     sel = (sel + d + items.length) % items.length;
@@ -99,33 +99,23 @@ export function initSearch() {
     dd!.querySelector(`#ddo${sel}`)?.scrollIntoView({ block: 'nearest' });
     input!.setAttribute('aria-activedescendant', `ddo${sel}`);
   }
-
-  input.addEventListener('input', () => {
-    if (!all) loadAll().then(() => { if (input.value.trim()) render(); });
+  const ensure = () => loadIndex().then(() => { if (document.activeElement === input) render(); });
+  input.addEventListener('focus', () => {
+    ensure();
     render();
+    // 최근 검색 종목 로고 미리 받기
+    for (const x of get<{ t: string }[]>('wg:recent', [])) if (x?.t && /^[A-Z0-9.]+$/.test(x.t)) new Image().src = `/icons/${x.t}.webp`;
   });
-  input.addEventListener('focus', render);
+  input.addEventListener('input', () => { ensure(); render(); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
-    else if (e.key === 'Enter') {
-      e.preventDefault();
-      const p = items[sel >= 0 ? sel : 0];
-      if (p) go(p);
-    } else if (e.key === 'Escape') { open(false); input.blur(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const p = items[sel >= 0 ? sel : 0]; if (p) go(p); }
+    else if (e.key === 'Escape') { open(false); input.blur(); }
   });
-  // pointerdown: blur보다 먼저 처리되고, 모바일에서 탭 즉시 이동한다
   dd.addEventListener('pointerdown', (e) => {
     const el = (e.target as Element).closest<HTMLElement>('.dd-i');
     if (el) { e.preventDefault(); go(items[Number(el.dataset.i)]); }
   });
-  input.addEventListener('blur', () => setTimeout(() => open(false), 120));
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
-    const a = document.activeElement as HTMLElement | null;
-    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return;
-    e.preventDefault();
-    input.focus();
-  });
+  input.addEventListener('blur', () => setTimeout(() => { open(false); box.closest('.hd')?.classList.remove('sopen'); }, 150));
 }

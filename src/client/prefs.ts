@@ -19,19 +19,8 @@ export function getRaw(k: string): string | null {
 const TK = /^[A-Z0-9.]{1,12}$/;
 export const watchlist = (): string[] => get<string[]>('wg:watch', []).filter((x) => TK.test(x));
 
-/** <head> 인라인 스크립트와 같은 규칙으로 관심종목 별 표시 스타일을 다시 만든다 */
-function applyWatchStyle(list: string[]) {
-  let st = document.getElementById('wls') as HTMLStyleElement | null;
-  if (!st) {
-    st = document.createElement('style');
-    st.id = 'wls';
-    document.head.appendChild(st);
-  }
-  const stars = list.map((x) => `.star[data-t="${x}"]`);
-  st.textContent = list.length ? `${stars.join(',')}{color:var(--star)}${stars.map((x) => `${x}::before`).join(',')}{content:"★"}` : '';
-  if (list.length) document.documentElement.dataset.wl = '1';
-  else delete document.documentElement.dataset.wl;
-}
+/** <head> 인라인 스크립트의 같은 함수로 관심종목 별 스타일을 다시 만든다 */
+const applyWatchStyle = (_list: string[]) => (window as any).__wgP?.();
 
 export function syncStars() {
   const list = new Set(watchlist());
