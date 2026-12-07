@@ -59,6 +59,13 @@ onPage('home', () => {
   const rerender = () => { (window as any).__wgRenderWL?.(); rows.rescan(); spark?.observe(); if (editing) document.getElementById('wl')?.classList.add('edit'); };
   b.on(document, 'wg:watch', rerender);
 
+  // ── 관심종목 행 기준가: 서버 값·이 브라우저 캐시가 없는 행만 직접 계산(첫 실시간 가격 표시 뒤 유휴 시간에, 코드는 동적 import)
+  const wlTickers = () => [...document.querySelectorAll<HTMLElement>('#wl .wr[data-t]')].map((e) => e.dataset.t!);
+  Promise.all([rows.ready, rows.firstShown]).then(() => idle(() => {
+    if (gone || !wlTickers().some((t) => rows.base(t) === null)) return;
+    import('./wl-base').then((m) => m.startWlBase(hv.q, wlTickers, rows, () => !gone));
+  }));
+
   // ── 관심종목 편집: "편집" → 길게 눌러(모바일)·끌어(데스크톱) 순서 변경, − 로 삭제. 편집 코드는 누를 때 불러온다
   let editing = false;
   const edBtn = document.getElementById('wledit');

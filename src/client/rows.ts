@@ -44,6 +44,10 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   const closeOf = (r: HvRow) => close[r[1]];
   const base = new Map<string, number | null>(Object.entries(hv.q).map(([t, r]) => [t, r[4] === closeOf(r) ? r[3] : null]));
   const subs = new Map<string, () => void>(); // 티커 → 해제
+  const own = new Set<string>(); // 이 브라우저가 계산한 기준가(추정)
+  let firstRes: () => void = () => {};
+  /** 첫 실시간 가격이 화면에 그려진 뒤 풀린다(부가 작업은 그 뒤에) */
+  const firstShown = new Promise<void>((r) => { firstRes = r; });
   const lastPx = new Map<string, number>();
 
   function paint(t: string) {
@@ -61,6 +65,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     const c = bs ? val.px / bs - 1 : null;
     if (c !== null) liveChg.set(t, c);
     const [u, k] = priceTexts(r, val.px, rate);
+    firstRes();
     const prev = lastPx.get(t);
     const flash = prev !== undefined && prev !== val.px;
     lastPx.set(t, val.px);
@@ -86,7 +91,8 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     const r = hv.q[t];
     if (!r) return;
     const bs = base.get(t) ?? null;
-    const [u, k] = bs ? priceTexts(r, bs, rate) : ['—', '—'];
+    const est = bs && own.has(t) ? ' 추정' : '';
+    const [u, k] = bs ? priceTexts(r, bs, rate).map((x) => x + est) : ['—', '—'];
     document.querySelectorAll(`.wr[data-t="${CSS.escape(t)}"] .wr-n small`).forEach((sm) => {
       const [a, c] = sm.querySelectorAll('.c-usd, .c-krw');
       if (a && a.textContent !== u) a.textContent = u;
@@ -145,12 +151,22 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     if (x?.fx?.rate) rate = x.fx.rate;
     for (const [t, r] of Object.entries(hv.q)) {
       const y = x?.base[t], c = closeOf(r);
-      if (y && y.ts === c) base.set(t, y.px);
-      else if (base.get(t) == null) { const z = cachedBase(t, c); if (z) base.set(t, z.px); }
+      if (y && y.ts === c) { base.set(t, y.px); own.delete(t); }
+      else if (base.get(t) == null) { const z = cachedBase(t, c); if (z) { base.set(t, z.px); own.add(t); } }
     }
     for (const t of subs.keys()) paint(t);
     for (const t of new Set(seen.values())) paintBase(t);
   });
 
-  return { rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, dispose: () => b.dispose() };
+  /** 기준가 주입: 이 브라우저가 계산한 값(own=true, "추정") 또는 서버 확정값 */
+  function setBase(t: string, px: number, isOwn: boolean) {
+    base.set(t, px);
+    if (isOwn) own.add(t); else own.delete(t);
+    paintBase(t);
+    paint(t);
+  }
+  /** 이 마감의 기준가 시각(UTC ms) */
+  const closeFor = (t: string) => (hv.q[t] ? closeOf(hv.q[t]) : 0);
+
+  return { rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
 }
