@@ -11,9 +11,9 @@ const { plan, home } = Astro.props;
 <script is:inline define:vars={{ P: plan, X: home ?? null, D5: FIRST_DEPTH5 ? 1 : 0 }}>
 (function(){if(window.__wgS)return;var M=window.__wgWS={},t0=performance.now();try{if(!navigator.onLine)return;var hl=[],bm=[],bp=[],p=P.slice();
 if(X){var w=[];try{w=JSON.parse(localStorage.getItem('wg:watch')||'null')}catch(e){}if(!w||!w.length)w=X.D;w.slice(0,8).forEach(function(t){var h=X.H[t];if(h)p.push([h[0],h[1],0])})}
-p.forEach(function(x){var s=x[1],l=s.toLowerCase();if(x[0]==='hl'){if(hl.indexOf('ctx|'+s)<0)hl.push('ctx|'+s);if(x[2])hl.push('bbo|'+s)}else{if(bm.indexOf(l+'@markPrice@1s')<0)bm.push(l+'@markPrice@1s');if(x[2]){bm.push(l+'@ticker');bp.push(l+'@bookTicker');if(D5)bp.push(l+'@depth5@100ms')}else if(bp.indexOf(l+'@bookTicker')<0)bp.push(l+'@bookTicker')}});
+p.forEach(function(x){var s=x[1],l=s.toLowerCase();if(x[0]==='hl'){if(hl.indexOf('ctx|'+s)<0)hl.push('ctx|'+s)}else{if(bm.indexOf(l+'@markPrice@1s')<0)bm.push(l+'@markPrice@1s');if(x[2]){bm.push(l+'@ticker');bp.push(l+'@bookTicker');if(D5)bp.push(l+'@depth5@100ms')}else if(bp.indexOf(l+'@bookTicker')<0)bp.push(l+'@bookTicker')}});
 function o(k,u,subs,msgs){var w=new WebSocket(u),b=[];w.onmessage=function(e){b.push(e.data)};if(msgs)w.onopen=function(){msgs.forEach(function(m){w.send(JSON.stringify(m))})};M[k]={ws:w,buf:b,subs:subs,t0:t0}}
-if(hl.length)o('hl','wss://api.hyperliquid.xyz/ws',hl,hl.map(function(k){var a=k.split('|');return{method:'subscribe',subscription:{type:a[0]==='ctx'?'activeAssetCtx':'bbo',coin:a[1]}}}));
+if(hl.length)o('hl','wss://api.hyperliquid.xyz/ws',hl,hl.map(function(k){var a=k.split('|');return{method:'subscribe',subscription:{type:'activeAssetCtx',coin:a[1]}}}));
 if(bm.length)o('bn:market','wss://fstream.binance.com/market/stream?streams='+bm.join('/'),bm);
 if(bp.length)o('bn:public','wss://fstream.binance.com/public/stream?streams='+bp.join('/'),bp)}catch(e){}})();
 </script>

@@ -6,6 +6,7 @@
 //  - 저장된 Binance 차단(418/429) 상태면 시도하지 않고, 도중에 받으면 exFetch가 차단 시각을 저장 → 즉시 중단
 //  - 1분봉이 아직 없으면 남은 행 전체를 1분 간격으로 다시(최대 10회)
 import { estimateBase, submitBase } from './base-est';
+import { after } from './clock';
 import { blockedUntil } from '../lib/exrest';
 import type { HvRow } from './rows';
 import type { BaseVenue } from '../lib/base';
@@ -52,7 +53,7 @@ export function startWlBase(q: Record<string, HvRow>, tickers: () => string[], r
       }
       await sleep(GAP_MS);
     }
-    if (missing && ++round < MAX_ROUNDS) setTimeout(run, RETRY_MS);
+    if (missing && ++round < MAX_ROUNDS) after(RETRY_MS, run); // 숨김 중이면 보일 때
   };
   run();
 }

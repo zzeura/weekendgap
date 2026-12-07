@@ -15,6 +15,7 @@ import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, 
 import { fetchBase } from './base';
 import { setDigits } from './flash';
 import { onPage, bag, entryMode, pageStart } from './page';
+import * as clock from './clock';
 import { readHv, startRows } from './rows';
 import { liveChg, lang as getLang } from './state';
 
@@ -90,7 +91,7 @@ onPage('stock', (root) => {
     }
     lastRep = v.px;
     lostAt = 0;
-    pxEl?.classList.remove('sk', 'dim');
+    if (pxEl && (pxEl.classList.contains('sk') || pxEl.classList.contains('dim'))) pxEl.classList.remove('sk', 'dim');
     pairSet(pxEl, fmtU(v.px), fmtK(v.px), flash, up);
     if (chg && base) {
       const c = v.px / base - 1; // 등락률은 달러끼리
@@ -99,33 +100,39 @@ onPage('stock', (root) => {
       const du = v.px - base;
       const dk = isKR ? krxRound(v.px * rate) - krxRound(base * rate) : (v.px - base) * rate;
       const amtU = isIdx ? pts(Math.abs(du)) : usdF(Math.abs(du)), amtK = isIdx ? amtU : krwF(Math.abs(dk));
-      chg.innerHTML = `${pctArrow(c)} <span class="c-usd">${sign(du)}${amtU}</span><span class="c-krw">${sign(dk)}${amtK}</span>`;
-      chg.className = `pchg num ${dir(c)}`;
-    } else if (chg) { chg.textContent = '—'; chg.className = 'pchg flat'; }
+      const html = `${pctArrow(c)} <span class="c-usd">${sign(du)}${amtU}</span><span class="c-krw">${sign(dk)}${amtK}</span>`;
+      if (chg.dataset.v !== html) { chg.dataset.v = html; chg.innerHTML = html; } // 값이 같으면 DOM을 건드리지 않는다
+      const cls = `pchg num ${dir(c)}`;
+      if (chg.className !== cls) chg.className = cls;
+    } else if (chg && chg.textContent !== '—') { chg.textContent = '—'; chg.className = 'pchg flat'; delete chg.dataset.v; }
     mini(v.px);
     status();
   }
 
   // ── 상태 줄: 점(펄스) + 장 상태 문구 + 메인 거래소 이름. 끊기면 회색 + "재연결 중"
+  // 장 상태 문구는 분 단위로만 바뀌므로 분 경계에서 한 번 계산해 둔다(틱마다 계산하지 않음)
+  let stText = stockStatusText(q.lst, Date.now(), lang);
   function status() {
     const ok = connected(vOf(headSym).ex) && !!get(headSym);
     const stl = el('stl'), stx = el('stx');
-    stl?.classList.toggle('off', !ok && shown);
-    const text = !ok && shown ? (ko ? '재연결 중' : 'Reconnecting') : stockStatusText(q.lst, Date.now(), lang);
+    const off = !ok && shown;
+    if (stl && stl.classList.contains('off') !== off) stl.classList.toggle('off', off);
+    const text = off ? (ko ? '재연결 중' : 'Reconnecting') : stText;
     if (stx && stx.textContent !== text) stx.textContent = text;
     const svn = el('svn');
     const vn = venueShort(vOf(headSym), lang);
     if (svn && svn.textContent !== vn) svn.textContent = vn;
     if (!ok && shown) {
       // 마지막 값은 흐리게, 10초 넘게 끊기면 스켈레톤
-      lostAt ||= Date.now();
+      if (!lostAt) { lostAt = Date.now(); b.add(clock.after(10_500, status)); } // 10초 넘게 끊기면 스켈레톤
       const px = el('px');
-      px?.classList.add('dim');
+      if (px && !px.classList.contains('dim')) px.classList.add('dim');
       if (Date.now() - lostAt > 10_000) { px?.classList.add('sk'); el('chg')?.classList.add('sk'); }
     }
   }
-  b.interval(() => { status(); failover(); }, 1000);
+  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); }));
   b.add(onState(() => { status(); failover(); }));
+  b.add(clock.after(12_500, failover)); // 메인 거래소에서 12초 동안 값이 하나도 없으면 다음 순위로
 
   // ── 메인 거래소 값 없음·점검(또는 Binance 접속 불가): 다음 거래대금 순위 거래소로
   const pageAt = Date.now();
@@ -166,15 +173,18 @@ onPage('stock', (root) => {
   const hdpx = el('hdpx');
   function mini(px: number) {
     if (!hdpx) return;
-    hdpx.firstElementChild!.textContent = fmt(px);
+    if (!html.dataset.mini) return; // 작은 가격이 안 보일 때는 갱신하지 않는다
+    const t = fmt(px);
+    if (hdpx.firstElementChild!.textContent !== t) hdpx.firstElementChild!.textContent = t;
     const c = base ? px / base - 1 : null;
     const ch = hdpx.lastElementChild!;
-    ch.textContent = pctArrow(c);
-    ch.className = `chg ${dir(c)}`;
+    const a = pctArrow(c), cls = `chg ${dir(c)}`;
+    if (ch.textContent !== a) ch.textContent = a;
+    if (ch.className !== cls) ch.className = cls;
   }
   const pxEl = el('px');
   if (pxEl) {
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) delete html.dataset.mini; else if (shown) html.dataset.mini = '1'; }, { rootMargin: '-56px 0px 0px 0px' });
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) delete html.dataset.mini; else if (shown) { html.dataset.mini = '1'; const v = get(headSym); if (v) mini(v.px); } }, { rootMargin: '-56px 0px 0px 0px' });
     io.observe(pxEl);
     b.add(() => { io.disconnect(); delete html.dataset.mini; });
     // 가격 누르면 $↔원
@@ -187,12 +197,13 @@ onPage('stock', (root) => {
   b.on(document, 'wg:cur', () => { spark?.redraw(); weekRange(); const v = get(headSym); if (v) mini(v.px); });
 
   // ── aria-label: 5초에 한 번 최신 값
-  b.interval(() => {
+  b.add(clock.every(5000, () => {
     const v = get(headSym);
     if (!v || !pxEl) return;
     const c = base ? v.px / base - 1 : null;
-    pxEl.setAttribute('aria-label', `${q.name} ${fmt(v.px)}${c !== null ? `, ${pctArrow(c)}` : ''}`);
-  }, 5000);
+    const lb = `${q.name} ${fmt(v.px)}${c !== null ? `, ${pctArrow(c)}` : ''}`;
+    if (pxEl.getAttribute('aria-label') !== lb) pxEl.setAttribute('aria-label', lb);
+  }));
 
   // ── 차트: 1일/1주/1개월 탭, 기준가 점선 + 라벨. 첫 가격 표시 후 로드. 주말엔 1주가 기본(주말 전체가 보이게)
   const ch = el('ch');
@@ -280,7 +291,7 @@ onPage('stock', (root) => {
     if (bt) bt.textContent = basisWord(lc.date, now, lang, isKR);
   }
   nextCard();
-  b.interval(nextCard, 60_000);
+  b.add(clock.minute(nextCard)); // 카운트다운: 분 경계에 맞춘 공용 타이머
 
   // ── 기준가: D1 공식/추정 → 없으면(Binance 방식) 브라우저가 추정해 크라우드 제출
   function showBase(px: number) {
@@ -294,13 +305,14 @@ onPage('stock', (root) => {
   //  - 1분봉이 아직 안 나왔으면 1분 간격으로 다시 계산(최대 10회). 계산할 수 없을 때만 "—"
   //  - 서버 확정값이 오면(제출 응답 또는 2분마다 /api/base 재확인) 조용히 교체
   let baseSrc: 'server' | 'own' | null = base !== null ? 'server' : null;
-  let ownTry = 0, ownT = 0, recheckT = 0;
-  b.add(() => { clearTimeout(ownT); clearInterval(recheckT); });
+  let ownTry = 0;
+  let ownT: () => void = () => {}, recheckT: () => void = () => {};
+  b.add(() => { ownT(); recheckT(); });
   function useServer(x: Awaited<ReturnType<typeof fetchBase>>, closeTs: number) {
     const y = x?.base[q.t];
     if (!y || y.ts !== closeTs || closeTs !== lc.close) return false;
     if (baseSrc !== 'server' || base !== y.px) { baseSrc = 'server'; showBase(y.px); }
-    clearInterval(recheckT);
+    recheckT();
     return true;
   }
   const isServer = () => baseSrc === 'server';
@@ -312,7 +324,7 @@ onPage('stock', (root) => {
     if (e) {
       if (base === null) { baseSrc = 'own'; showBase(e.px); }
       if (q.bm === 'bn' && e.src.startsWith('bn:')) m.submitBase(q.t, closeTs, e.px).then((px) => { if (px && closeTs === lc.close) { baseSrc = 'server'; showBase(px); } });
-    } else if (++ownTry < 10) ownT = window.setTimeout(() => own(closeTs), 60_000);
+    } else if (++ownTry < 10) ownT = clock.after(60_000, () => own(closeTs)); // 숨김 중이면 보일 때
   }
   function loadBase() {
     const closeTs = lc.close;
@@ -328,8 +340,8 @@ onPage('stock', (root) => {
       if (useServer(x, closeTs)) return;
       if (base === null || baseSrc !== 'server') own(closeTs);
       // 서버 확정 전이면 2분마다 다시 확인(엣지 캐시 60초)
-      clearInterval(recheckT);
-      recheckT = window.setInterval(() => fetchBase().then((y) => useServer(y, closeTs)), 120_000);
+      recheckT();
+      recheckT = clock.every(120_000, () => fetchBase().then((y) => useServer(y, closeTs)));
     });
   }
   loadBase();

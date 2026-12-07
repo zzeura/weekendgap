@@ -6,7 +6,7 @@
 //    (같은 기호의 코인 선물 오인 방지) → 그 자리에서 실시간 모드로 바꾸고 /api/listing/report로 보고(서로 다른 IP 2곳 이상 일치 시 서버 확정)
 import { onPage, bag } from './page';
 import { readHv, startRows } from './rows';
-import { watch, get, connected, type Ex } from './store';
+import { watch, get, connected, onState, type Ex } from './store';
 import { stockStatusText } from '../lib/market-session';
 import { usd } from '../lib/format';
 import { venueShort } from '../lib/venues';
@@ -42,7 +42,7 @@ onPage('nf', () => {
       px.classList.remove('sk');
     };
     b.add(watch(v, 'detail', paint));
-    b.interval(paint, 1000);
+    b.add(onState(paint));
   }
 
   if (nf.live?.length) { goLive(nf.live[0]); return () => b.dispose(); }

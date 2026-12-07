@@ -14,5 +14,3 @@ export const bnBook = (sym: string) => `${sym.toLowerCase()}@bookTicker`;
 export const bnDepth = (sym: string) => `${sym.toLowerCase()}@depth5@100ms`;
 export const bnUrl = (path: 'market' | 'public', streams: string[]) => `${BN_WS(path)}?streams=${streams.join('/')}`;
 
-/** 링크·요소에 붙이는 헤드라인 거래소 표기: "bn:IONQUSDT" / "hl:xyz:IONQ" */
-export const headAttr = (v: { ex: string; sym: string } | null | undefined) => (v ? `${v.ex}:${v.sym}` : undefined);

@@ -52,7 +52,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
 
   function paint(t: string) {
     const r = hv.q[t];
-    if (!r) return;
+    if (!r || !near.has(t)) return; // 화면 밖(LRU로 구독만 유지 중인) 행은 갱신하지 않는다. 다시 보이면 즉시 그린다
     const v = venueOf(r);
     const val = get(v.sym);
     const els = document.querySelectorAll<HTMLElement>(`[data-t="${CSS.escape(t)}"]:not(button)`);
@@ -70,18 +70,20 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     const flash = prev !== undefined && prev !== val.px;
     lastPx.set(t, val.px);
     els.forEach((row) => {
-      row.classList.remove('aged');
+      if (row.classList.contains('aged')) row.classList.remove('aged');
       const px = row.querySelector('.px');
       if (px) {
         const [cu, ck] = px.querySelectorAll('.c-usd, .c-krw');
         const up = val.px > (prev ?? val.px);
         if (cu) { setDigits(cu, u, flash, up); setDigits(ck, k, flash, up); } else setDigits(px, u, flash, up);
-        px.classList.remove('sk');
+        if (px.classList.contains('sk')) px.classList.remove('sk');
       }
       const ch = row.querySelector('.chg');
       if (ch) {
-        if (bs) { ch.textContent = pctArrow(c); ch.className = `chg num ${dir(c)}`; }
-        else { ch.textContent = '—'; ch.className = 'chg num flat'; }
+        // 값이 같으면 DOM을 건드리지 않는다
+        const txt = bs ? pctArrow(c) : '—', cls = `chg num ${bs ? dir(c) : 'flat'}`;
+        if (ch.textContent !== txt) ch.textContent = txt;
+        if (ch.className !== cls) ch.className = cls;
       }
     });
   }
@@ -125,7 +127,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     for (const e of es) {
       const t = seen.get(e.target)!;
       const n = (near.get(t) ?? 0) + (e.isIntersecting ? 1 : -1);
-      if (n > 0) { near.set(t, n); recent.delete(t); } else if (near.delete(t)) recent.set(t, Date.now());
+      if (n > 0) { const was = near.has(t); near.set(t, n); recent.delete(t); if (!was) paint(t); } else if (near.delete(t)) recent.set(t, Date.now());
     }
     clearTimeout(t0);
     t0 = window.setTimeout(resync, 0);
@@ -142,9 +144,8 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     }
   };
   scan();
+  // 연결 상태가 바뀌면(끊김 → 흐리게, 다시 연결 → 정상) 다시 그린다. 주기 타이머 없음
   b.add(onState(() => { for (const t of subs.keys()) paint(t); }));
-  // 연결 상태가 바뀌면(끊김 → 흐리게) 1초마다 확인
-  b.interval(() => { for (const t of subs.keys()) paint(t); }, 2000);
 
   // 기준가·환율 최신화(D1/KV). 이 브라우저가 계산해 둔 값도 사용
   const ready = fetchBase().then((x) => {

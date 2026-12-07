@@ -4,6 +4,7 @@ import { lastClose } from '../lib/market';
 import { LEVERAGED_RE } from '../config';
 import { iconHtml } from '../lib/icon-color';
 import { onPage, bag } from './page';
+import * as clock from './clock';
 import { readHv, startRows, type Hv } from './rows';
 import { markArrOnce } from './store';
 import { fetchBase } from './base';
@@ -30,14 +31,14 @@ onPage('home', () => {
           text = `한국장 개장 전 · ${String(p.getUTCHours()).padStart(2, '0')}:${String(p.getUTCMinutes()).padStart(2, '0')}까지 ${untilText(reg.start - now)}`;
         }
       }
-      box.classList.toggle('on', s.open && !soon);
-      box.classList.toggle('soon', soon);
+      if (box.classList.contains('on') !== (s.open && !soon)) box.classList.toggle('on', s.open && !soon);
+      if (box.classList.contains('soon') !== soon) box.classList.toggle('soon', soon);
       const st = box.querySelector('.mb-s')!;
       if (st.textContent !== text) st.textContent = text;
     }
   }
   status();
-  b.interval(status, 15_000);
+  b.add(clock.minute(status)); // 분 경계에 맞춘 공용 타이머(숨김 중 멈춤)
 
   // ── 실시간 행(지수 타일·관심종목·움직임 목록)
   const rows = startRows(hv, () => document.querySelectorAll<HTMLElement>('#home .ix-i[data-t], #wl .wr[data-t], #mv .wr[data-t]'));

@@ -29,7 +29,6 @@ export function bag() {
   const fs: (() => void)[] = [];
   return {
     add<T extends () => void>(f: T) { fs.push(f); return f; },
-    interval(f: () => void, ms: number) { const t = window.setInterval(f, ms); fs.push(() => clearInterval(t)); return t; },
     on(t: EventTarget, ev: string, f: EventListener) { t.addEventListener(ev, f); fs.push(() => t.removeEventListener(ev, f)); },
     dispose() { while (fs.length) try { fs.pop()!(); } catch { /* 계속 */ } },
   };
