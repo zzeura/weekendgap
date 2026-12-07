@@ -53,7 +53,7 @@ onPage('home', () => {
       const r = hv.q[t];
       if (!r || !r[5]) return null;
       const i = r[5].indexOf(':');
-      return { v: { ex: r[5].slice(0, i) as 'hl' | 'bn', sym: r[5].slice(i + 1) }, baseTs: r[4], base: rows.base(t) };
+      return { v: { ex: r[5].slice(0, i) as 'hl' | 'bn', sym: r[5].slice(i + 1) }, baseTs: lastClose(r[1], Date.now()).close, base: rows.base(t) };
     });
   }));
   const rerender = () => { (window as any).__wgRenderWL?.(); rows.rescan(); spark?.observe(); if (editing) document.getElementById('wl')?.classList.add('edit'); };
@@ -70,10 +70,11 @@ onPage('home', () => {
   });
   b.add(() => { if (editing) import('./wl-edit').then((m) => m.stopEdit()); });
 
-  // ── 주말에 많이 움직인 종목: Binance !markPrice@arr@1s를 한 번 받아 계산하고 즉시 해제(이후 5개만 개별 구독)
-  const mvH = document.getElementById('h-mv');
-  const weekend = isWeekendGap(Date.now());
-  if (mvH) mvH.textContent = weekend ? (ko ? '주말에 많이 움직인 종목' : 'Biggest weekend movers') : (ko ? '최근 많이 움직인 종목' : 'Recent movers');
+  // ── 주말에 많이 움직인 종목: 본장이 닫힌 주말·휴장일에만. Binance !markPrice@arr@1s 스냅샷(나눠 오는 메시지를 모아 합침)으로
+  //    계산하고 즉시 해제, 이후 상위 5개만 개별 구독. 5초 안에 결과가 없으면 섹션 전체를 숨긴다(오류 문구 없음)
+  const mvSec = document.getElementById('mvsec');
+  const showMv = isWeekendGap(Date.now());
+  if (mvSec) mvSec.hidden = !showMv;
   const note = document.getElementById('mvnote');
   if (note && ko) note.textContent = `레버리지·인버스 ETF 제외 · ${basisWord(lastClose('US', Date.now()).date, Date.now(), 'ko')} 대비`;
   let ranked: { t: string; c: number }[] = [];
@@ -83,7 +84,7 @@ onPage('home', () => {
     const ul = document.getElementById('mv');
     if (!ul || !ranked.length) return;
     const xs = (dirSel === 'up' ? ranked.filter((x) => x.c > 0) : [...ranked].reverse().filter((x) => x.c < 0)).slice(0, 5);
-    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+    const esc = (v: string) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     ul.innerHTML = xs.map(({ t }) => {
       const x = wld[t];
       return `<li class="wr m-${x[1]}" data-t="${t}"><a class="wr-a" href="/${lang}/stock/${t}"${x[5] ? ` data-h="${x[5]}"` : ''}>${iconHtml(t, !!x[4], 36)}<span class="wr-n"><b>${esc(x[0])}</b><small>${t}</small></span><span class="wr-p"><span class="px sk"><span class="c-usd">${x[6]}</span><span class="c-krw">${x[7]}</span></span><span class="chg sk">▲0.00%</span></span></a></li>`;
@@ -97,21 +98,30 @@ onPage('home', () => {
     document.querySelectorAll('button[data-mv]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
     renderMv();
   }) as EventListener);
-  fetchBase().then(() => markArrOnce()).then((arr) => {
-    if (!arr) { const ul = document.getElementById('mv'); if (ul) ul.innerHTML = `<li class="wr"><span class="wr-a" style="color:var(--mu)">${ko ? '지금은 불러올 수 없어요' : 'Unavailable right now'}</span></li>`; return; }
-    const mark = new Map(arr.map((x) => [x.s, x.p]));
-    const out: { t: string; c: number }[] = [];
+  if (showMv && mvSec) {
+    // 후보: 바이낸스 계약이 있고 레버리지·인버스·지수가 아닌 종목
+    const cand = new Map<string, string>();
     for (const [t, r] of Object.entries(hv.q)) {
-      if (r[2] === 'index' || r[8] || LEVERAGED_RE.test(r[0])) continue; // 지수·레버리지·인버스 제외
+      if (r[2] === 'index' || r[8] || LEVERAGED_RE.test(r[0])) continue;
       const bn = [r[5], ...r[6].split(',')].find((x) => x.startsWith('bn:'));
-      const base = rows.base(t);
-      const p = bn ? mark.get(bn.slice(3)) : undefined;
-      if (!p || !base) continue;
-      out.push({ t, c: p / base - 1 });
+      if (bn) cand.set(t, bn.slice(3));
     }
-    ranked = out.sort((a, z) => z.c - a.c);
-    renderMv();
-  });
+    const hide = () => { if (!ranked.length) mvSec.hidden = true; };
+    const hideT = window.setTimeout(hide, 5000);
+    b.add(() => clearTimeout(hideT));
+    Promise.all([rows.ready, markArrOnce(new Set(cand.values()), 4800)]).then(([, mark]) => {
+      if (!mark) return hide();
+      const out: { t: string; c: number }[] = [];
+      for (const [t, sym] of cand) {
+        const p = mark.get(sym), base = rows.base(t);
+        if (p && base) out.push({ t, c: p / base - 1 });
+      }
+      ranked = out.sort((a, z) => z.c - a.c);
+      if (!ranked.length) return hide();
+      clearTimeout(hideT);
+      renderMv();
+    });
+  }
 
   return () => b.dispose();
 });

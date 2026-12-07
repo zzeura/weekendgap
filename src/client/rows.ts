@@ -9,6 +9,7 @@ import { watch, get, last, onState, isBinanceDown, type Ex } from './store';
 import { fetchBase, cachedBase } from './base';
 import { liveChg } from './state';
 import { bag } from './page';
+import { lastClose } from '../lib/market';
 
 /** hv 행: [이름, 상장시장, 종류, 기준가, 기준시각, 헤드라인 "ex:sym", 다른 거래소 "ex:sym,…"(거래대금 순), 로고, 레버리지, 기준가방식, 펀딩주기] */
 export type HvRow = [string, 'US' | 'KR', 'stock' | 'etf' | 'index', number | null, number | null, string, string, 0 | 1, 0 | 1, string, number];
@@ -37,7 +38,11 @@ export function venueOf(r: HvRow) {
 export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   const b = bag();
   let rate = hv.fx;
-  const base = new Map<string, number | null>(Object.entries(hv.q).map(([t, r]) => [t, r[3]]));
+  // 기준가는 "지금 기준 직전 정규장 마감"의 값만 쓴다(미국 16:00 ET 종가 추정, 한국 15:30 선물 마감). 빌드 때 값이 그 마감이 아니면 쓰지 않는다
+  //  → 평일에도 매 거래일 바뀐다. 순서: /api/base(서버 기록·크라우드 확정) → 빌드 스냅샷(같은 마감일 때) → 이 브라우저가 구해 둔 값
+  const close = { US: lastClose('US', Date.now()).close, KR: lastClose('KR', Date.now()).close };
+  const closeOf = (r: HvRow) => close[r[1]];
+  const base = new Map<string, number | null>(Object.entries(hv.q).map(([t, r]) => [t, r[4] === closeOf(r) ? r[3] : null]));
   const subs = new Map<string, () => void>(); // 티커 → 해제
   const lastPx = new Map<string, number>();
 
@@ -73,6 +78,19 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
         if (bs) { ch.textContent = pctArrow(c); ch.className = `chg num ${dir(c)}`; }
         else { ch.textContent = '—'; ch.className = 'chg num flat'; }
       }
+    });
+  }
+
+  /** 관심종목 "TICKER · 기준 $x": 지금 기준 마감의 기준가(없으면 —) */
+  function paintBase(t: string) {
+    const r = hv.q[t];
+    if (!r) return;
+    const bs = base.get(t) ?? null;
+    const [u, k] = bs ? priceTexts(r, bs, rate) : ['—', '—'];
+    document.querySelectorAll(`.wr[data-t="${CSS.escape(t)}"] .wr-n small`).forEach((sm) => {
+      const [a, c] = sm.querySelectorAll('.c-usd, .c-krw');
+      if (a && a.textContent !== u) a.textContent = u;
+      if (c && c.textContent !== k) c.textContent = k;
     });
   }
 
@@ -114,6 +132,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
       if (seen.has(el) || !hv.q[t]) continue;
       seen.set(el, t);
       io.observe(el);
+      paintBase(t);
     }
   };
   scan();
@@ -122,15 +141,16 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   b.interval(() => { for (const t of subs.keys()) paint(t); }, 2000);
 
   // 기준가·환율 최신화(D1/KV). 이 브라우저가 계산해 둔 값도 사용
-  fetchBase().then((x) => {
+  const ready = fetchBase().then((x) => {
     if (x?.fx?.rate) rate = x.fx.rate;
     for (const [t, r] of Object.entries(hv.q)) {
-      const y = x?.base[t];
-      if (y && r[4] !== null && y.ts === r[4]) base.set(t, y.px);
-      else if (base.get(t) == null && r[4] !== null) { const c = cachedBase(t, r[4]); if (c) base.set(t, c.px); }
+      const y = x?.base[t], c = closeOf(r);
+      if (y && y.ts === c) base.set(t, y.px);
+      else if (base.get(t) == null) { const z = cachedBase(t, c); if (z) base.set(t, z.px); }
     }
     for (const t of subs.keys()) paint(t);
+    for (const t of new Set(seen.values())) paintBase(t);
   });
 
-  return { rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, dispose: () => b.dispose() };
+  return { rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, dispose: () => b.dispose() };
 }

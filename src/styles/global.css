@@ -272,3 +272,33 @@ html[data-theme=light] .star[aria-pressed=true]{color:var(--link)}
 .wl.edit .star,.wl.edit .wsp,.wl.edit .wr-p{display:none}
 .wl.edit .wr{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .wr.drag{opacity:.6;background:var(--line)}
+
+/* ── 2026-12 모바일 가로 넘침 수정 ──
+   iOS Safari는 16px 미만 입력창에 포커스하면 화면을 확대해 가로로 넘친 것처럼 보인다 → 입력 요소는 모두 16px 이상
+   (viewport에 maximum-scale·user-scalable=no는 넣지 않는다: 접근성) */
+input,select,textarea,.sr-in{font-size:16px}
+[hidden]{display:none!important}
+/* 안전망: hidden이 아니라 clip(스크롤 컨테이너를 만들지 않아 sticky 헤더 유지) */
+body,main{overflow-x:clip}
+.hd-in,.sr,.dd{min-width:0;max-width:100%}
+.hd-st.sopen .sr{width:auto;max-width:none}
+.dd-i{min-width:0}.dd-n{min-width:0;flex:0 1 auto}
+.sg>*,.mc>*,.sc>*,.ch,.sp-box,.sp-c{min-width:0;max-width:100%}
+/* 이름 줄: 공유·$|원이 들어가도록 이름이 먼저 말줄임 */
+.nm h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm .ic,.nm .share,.nm .seg{flex:none}
+/* 상태 줄: 오른쪽 거래소명도 줄어들 수 있게 */
+.stl #stx{flex:1 1 auto}
+.stl .ven{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exl .en small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 관심종목 행: 이름이 먼저 줄고 "TICKER · 기준 $x"는 잘리지 않게 */
+.wl .wr-n{flex:1 1 0}
+.wl .wr-n small{overflow:visible;text-overflow:clip}
+.wl .wr-a{padding-right:12px}
+@media (max-width:374px){.wl .wsp{display:none}}
+/* 토스트·홈 화면 추가 안내: 테마 토큰(다크에서 흰 띠 금지), 하단 안전 영역 */
+.toast{background:var(--card);color:var(--tx);border:1px solid var(--line);bottom:calc(16px + env(safe-area-inset-bottom));font-weight:500;font-size:14px}
+.toast button[data-a=i]{color:var(--brand);font-weight:700}
+html[data-theme=light] .toast button[data-a=i]{color:var(--link)}
+.toast.pwa{border-color:var(--brand)}

@@ -33,7 +33,10 @@ onPage('stock', (root) => {
   const ko = lang === 'ko';
   const isIdx = q.kind === 'index', isKR = q.lst === 'KR';
   let rate = q.fx.rate;
-  let base = q.base;
+  // 기준가 = 지금 기준 직전 정규장 마감(미국 16:00 ET 종가 추정, 한국 15:30 선물 마감). 빌드 때 값이 다른 마감이면 쓰지 않는다.
+  // 장이 새로 마감되면(평일 매일) 1분 안에 새 마감 기준으로 바꾼다
+  let lc = lastClose(q.lst, Date.now());
+  let base = q.baseTs === lc.close ? q.base : null;
   const html = document.documentElement;
   const krwMode = () => !isIdx && (isKR ? html.dataset.kr !== 'usd' : html.dataset.us === 'krw');
   const fmtU = (v: number) => (isIdx ? pts(v) : usdF(v));
@@ -200,7 +203,7 @@ onPage('stock', (root) => {
     canvas: el('spark') as HTMLCanvasElement,
     tip: el('sptip')!,
     base: () => base,
-    baseLabel: () => (base && q.baseDate ? `${basisWord(q.baseDate, Date.now(), lang, isKR)} ${fmt(base)}` : ''),
+    baseLabel: () => (base ? `${basisWord(lc.date, Date.now(), lang, isKR)} ${fmt(base)}` : ''),
     fmt,
     tipLabel: (t, p) => {
       const d = new Date(t + 9 * 3_600_000);
@@ -245,7 +248,7 @@ onPage('stock', (root) => {
     const w = el('wrg');
     if (!w) return;
     const d = spark?.data();
-    const bt = q.baseTs ?? 0;
+    const bt = lc.close;
     if (!d) { w.hidden = true; return; }
     if (!weekend || !d.px.length || !bt || d.t0 > bt) { w.hidden = true; return; }
     const from = Math.max(0, Math.ceil((bt - d.t0) / d.step));
@@ -271,8 +274,10 @@ onPage('stock', (root) => {
     if (c) c.textContent = st.current ? `${ko ? '지금' : 'Now'}: ${st.label.split(' · ')[1]} · ${countdownText(q.lst, now, lang)}` : countdownText(q.lst, now, lang);
     const n = el('nxn');
     if (n) n.textContent = usDayNote(st.day);
+    const nl = lastClose(q.lst, now);
+    if (nl.close !== lc.close) { lc = nl; base = null; loadBase(); }
     const bt = el('basis-t');
-    if (bt && q.baseDate) bt.textContent = basisWord(q.baseDate, now, lang, isKR);
+    if (bt) bt.textContent = basisWord(lc.date, now, lang, isKR);
   }
   nextCard();
   b.interval(nextCard, 60_000);
@@ -284,17 +289,27 @@ onPage('stock', (root) => {
     spark?.redraw();
     paint();
   }
-  fetchBase().then(async (x) => {
-    if (x?.fx?.rate) rate = x.fx.rate;
-    const closeTs = q.baseTs ?? lastClose(q.lst, Date.now()).close;
-    const y = x?.base[q.t];
-    if (y && y.ts === closeTs) return showBase(y.px);
+  function loadBase() {
+    const closeTs = lc.close;
     if (base === null) {
-      const m = await import('./base-est');
-      const e = await m.estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
-      if (e) { showBase(e.px); if (q.bm === 'bn' && e.src.startsWith('bn:')) m.submitBase(q.t, closeTs, e.px); }
-    } else paint();
-  });
+      // 기준가가 정해지기 전에는 기준 숫자·변화액을 비워 둔다(지난 마감 값을 보여 주지 않음)
+      pairSet(el('basis-v'), '—', '—');
+      const c = el('chg'); if (c && shown) { c.textContent = '—'; c.className = 'pchg flat'; }
+    }
+    fetchBase().then(async (x) => {
+      if (x?.fx?.rate) rate = x.fx.rate;
+      if (closeTs !== lc.close) return;
+      const y = x?.base[q.t];
+      if (y && y.ts === closeTs) return showBase(y.px);
+      if (base === null) {
+        const m = await import('./base-est');
+        // 서버 기록(HL 1분봉)·크라우드 확정이 아직 없으면 이 브라우저가 같은 방식으로 구하고, Binance 방식이면 서버에 제출(2곳 이상 일치 시 확정)
+        const e = await m.estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
+        if (e && closeTs === lc.close) { showBase(e.px); if (q.bm === 'bn' && e.src.startsWith('bn:')) m.submitBase(q.t, closeTs, e.px); }
+      } else paint();
+    });
+  }
+  loadBase();
 
   // ── ⓘ 기준가 팝오버
   const binfo = el('binfo'), bpop = el('bpop');

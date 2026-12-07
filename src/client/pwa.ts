@@ -19,7 +19,10 @@ export function showInstall() {
     if (!a) return;
     set('wg:pwa', 1);
     bar.remove();
+    document.body.style.paddingBottom = '';
     if (a === 'i' && ev) { ev.prompt(); w.__wgInstall = null; }
   });
   document.body.appendChild(bar);
+  // 띠가 맨 아래 내용을 가리지 않게 그 높이만큼 아래 여백
+  document.body.style.paddingBottom = `${bar.offsetHeight + 24}px`;
 }

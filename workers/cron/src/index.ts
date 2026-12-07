@@ -1,4 +1,5 @@
-// WeekendGap cron Worker (1분마다)
+// WeekendGap cron Worker (5분마다, 2026-12: 1분이 꼭 필요한 작업이 없어 되돌림. 모든 시각 창이 5분 경계에 맞는다)
+// KV 쓰기는 값이 바뀔 때만(무료 한도 1,000회/일): fx·base·hl:coins·hl:new. venues 캐시는 6시간 TTL
 //  (2026-12: 서버가 HTML 가격을 바꾸던 D1 live 기록은 없앴다. 가격은 브라우저가 WebSocket으로만 받는다)
 //  1) 기준가 추정: 실험(data/base-experiment.json)으로 채택한 HL 1분봉(미국 16:00, 한국 15:35) → D1 closes(provisional).
 //     Binance 인덱스 방식 종목은 서버가 Binance에 막혀(403/451) 기록하지 않고 방문자 브라우저가 계산한다
@@ -48,7 +49,7 @@ async function stocks(env: Env): Promise<Stock[]> {
     const r = await fetch(`${env.SITE_ORIGIN}/venues.json`);
     if (r.ok) {
       const xs = (await r.json()) as Stock[];
-      await env.KV.put('venues', JSON.stringify(xs), { expirationTtl: 3600 });
+      await env.KV.put('venues', JSON.stringify(xs), { expirationTtl: 21_600 }); // 6시간(쓰기 하루 4회)
       return xs;
     }
   } catch { /* 번들 사용 */ }
@@ -200,7 +201,11 @@ async function refreshFx(env: Env) {
     const j = (await r.json()) as { trade_price: number; trade_timestamp: number }[];
     fx = { rate: j[0].trade_price, src: 'usdt', date: new Date(j[0].trade_timestamp).toISOString().slice(0, 10) };
   }
-  await env.KV.put('fx', JSON.stringify(fx));
+  // 값이 바뀔 때만 쓴다(ECB 환율은 하루 1번 바뀐다)
+  const next = JSON.stringify(fx);
+  if ((await env.KV.get('fx')) === next) return false;
+  await env.KV.put('fx', next);
+  return true;
 }
 
 /** /api/base 응답을 미리 만들어 KV에 둔다: 종목별 가장 최근 종가 + 환율 */
@@ -209,6 +214,9 @@ async function rebuildBase(env: Env) {
     .all<{ t: string; px: number; ts: number; kind: string; src: string }>();
   const fx = await env.KV.get('fx', 'json');
   const base = Object.fromEntries(rows.results.map((r) => [r.t, { px: r.px, ts: r.ts, kind: r.kind, src: r.src }]));
+  // 내용(fx·base)이 바뀔 때만 쓴다
+  const cur = await env.KV.get<{ fx: unknown; base: unknown }>('base', 'json');
+  if (cur && JSON.stringify({ fx: cur.fx, base: cur.base }) === JSON.stringify({ fx, base })) return;
   await env.KV.put('base', JSON.stringify({ fx, base, updated: Date.now() }));
 }
 
@@ -288,7 +296,7 @@ async function run(env: Env, now: number) {
     if (now >= lc.close + 30 * MIN && now < nextSession(mkt, lc.close).open) {
       jobs.push(recordOfficialCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
     }
-    // 기준가 추정: 근사 시각(미국 16:00, 한국 15:30)의 1분봉이 확정된 뒤 15분 동안 매 분 시도(남은 종목만)
+    // 기준가 추정: 근사 시각(미국 16:00, 한국 15:30)의 1분봉이 확정된 뒤 15분 동안(5분마다 3회) 시도(남은 종목만)
     const at = baseAt(mkt, 'hl', lc.close);
     if (now >= at + 2 * MIN && now < at + 17 * MIN) jobs.push(recordCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
     const cands = [todaySession(mkt, now)].filter((x): x is Session => !!x);
@@ -298,15 +306,15 @@ async function run(env: Env, now: number) {
       const first = s.open;
       const est = first - 5 * MIN, open = first + 5 * MIN;
       const basis = 'regular';
-      if (now >= est && now < est + 3 * MIN) jobs.push(recordEstimates(env, mkt, s, list, basis));
+      if (now >= est && now < est + 5 * MIN) jobs.push(recordEstimates(env, mkt, s, list, basis));
       if (now >= open && now < open + 5 * MIN) jobs.push(recordOpens(env, mkt, s, list));
     }
     }
   }
-  if (minute % 10 === 0) jobs.push(refreshFx(env).then(() => { dirty = true; }));
+  if (minute % 10 === 0) jobs.push(refreshFx(env).then((changed) => { if (changed) dirty = true; }));
   if (minute % 5 === 0) jobs.push(checkListings(env, all));
   if (minute === 5) jobs.push(checkWsHealth(env, now));
-  if (minute === 7 && new Date(now).getUTCHours() === 0) jobs.push(pruneSubmissions(env, now));
+  if (minute === 10 && new Date(now).getUTCHours() === 0) jobs.push(pruneSubmissions(env, now));
 
   const res = await Promise.allSettled(jobs);
   res.forEach((r) => r.status === 'rejected' && console.error(r.reason));

@@ -288,22 +288,34 @@ export const isBinanceDown = () => bnDown;
 export const connected = (ex: Ex) => (ex === 'hl' ? sockOpen('hl') : sockOpen('bn:market') || sockOpen('bn:public'));
 export const fundingHours = (sym: string) => fiOf.get(sym) ?? 8;
 
-/** Binance 전 종목 마크가를 한 번만 받고 즉시 구독 해제(!markPrice@arr@1s) */
-export function markArrOnce(timeoutMs = 8000): Promise<{ s: string; p: number }[] | null> {
+/**
+ * Binance 전 종목 마크가 스냅샷(!markPrice@arr@1s): 바이낸스는 이 스트림을 1초마다 여러 메시지로 나눠 보낸다
+ * (2026-12-07 실측: 첫 메시지에 코인 선물만 747개 오고 주식 선물은 다음 메시지에). 그래서 첫 메시지 뒤 collectMs 동안 모아 합친 뒤 해제한다.
+ * want(symbol)를 주면 원하는 심볼이 모두 모이는 즉시 끝낸다. timeoutMs 안에 아무것도 없으면 null.
+ */
+export function markArrOnce(want?: Set<string>, timeoutMs = 5000, collectMs = 2200): Promise<Map<string, number> | null> {
   return new Promise((res) => {
     const k = 'bn:market|!markPrice@arr@1s';
-    refs.set(k, (refs.get(k) ?? 0) + 1);
-    bnSync('market');
-    const done = (xs: { s: string; p: number }[] | null) => {
-      clearTimeout(t);
+    const got = new Map<string, number>();
+    let collectT = 0, finished = false;
+    const done = (ok: boolean) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(t); clearTimeout(collectT);
       arrWaiters.delete(on);
       const n = (refs.get(k) ?? 1) - 1;
       if (n > 0) refs.set(k, n); else { refs.delete(k); bnSync('market'); }
-      res(xs);
+      res(ok && got.size ? got : null);
     };
-    const on = (xs: { s: string; p: number }[]) => done(xs);
-    const t = window.setTimeout(() => done(null), timeoutMs);
+    const on = (xs: { s: string; p: number }[]) => {
+      for (const x of xs) if (x.p > 0) got.set(x.s, x.p);
+      if (want && [...want].every((s) => got.has(s))) return done(true);
+      if (!collectT) collectT = window.setTimeout(() => done(true), collectMs);
+    };
+    const t = window.setTimeout(() => done(got.size > 0), timeoutMs);
     arrWaiters.add(on);
+    refs.set(k, (refs.get(k) ?? 0) + 1);
+    bnSync('market');
   });
 }
 

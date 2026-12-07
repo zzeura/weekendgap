@@ -51,7 +51,7 @@ const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥10
     <section class="sec" aria-labelledby="h-wl">
       <div class="sec-h"><h2 id="h-wl" style="font-size:inherit">{d.watch}</h2><button type="button" class="lk wl-ed" id="wledit" aria-pressed="false" hidden>{ko ? '편집' : 'Edit'}</button></div>
       <div class="card">
-        <p class="wl-hint" id="wlhint" hidden>{ko ? '관심종목에 추가해 보세요. ☆를 누르면 여기에 모여요.' : 'Tap ☆ to add to your watchlist.'}</p>
+        <p class="wl-hint" id="wlhint" hidden>{ko ? '관심종목에 추가해 보세요. 종목 페이지 위쪽 ☆를 누르면 여기에 모여요.' : 'Tap ☆ to add to your watchlist.'}</p>
         <ul class="list wl" id="wl"></ul>
       </div>
       <script type="application/json" id="wld" set:html={JSON.stringify(wld)} />
@@ -62,13 +62,15 @@ function e(s){return String(s).replace(/[&<>"]/g,function(c){return'&#'+c.charCo
 function ic(t,l){var C=['#1D4ED8','#6D28D9','#BE185D','#B91C1C','#C2410C','#8A5A00','#15803D','#0F766E','#0E7490','#4338CA'],h=0;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;
 return l?'<span class="ic ic36" aria-hidden="true"><img src="/icons/'+t+'.webp" width="36" height="36" alt="" decoding="async"></span>':'<span class="ic ic36 icf" style="background:'+C[h%10]+'" aria-hidden="true">'+((t.match(/[A-Z]/)||[t[0]])[0])+'</span>'}
 function R(){var w=[];try{w=JSON.parse(localStorage.getItem('wg:watch')||'[]')}catch(x){}w=w.filter(function(t){return D[t]});var def=!w.length;if(def)w=DEF.filter(function(t){return D[t]});
-var h='';w.forEach(function(t){var x=D[t];h+='<li class="wr m-'+x[1]+'" data-t="'+t+'"><a class="wr-a" href="/'+L+'/stock/'+t+'"'+(x[5]?' data-h="'+x[5]+'"':'')+'>'+ic(t,x[4])+'<span class="wr-n"><b>'+e(x[0])+'</b><small>'+t+' · '+BW+' <span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span></small></span><span class="wsp sk" data-t="'+t+'" aria-hidden="true"></span><span class="wr-p"><span class="px sk"><span class="c-usd">'+x[6]+'</span><span class="c-krw">'+x[7]+'</span></span><span class="chg sk">▲0.00%</span></span></a><button class="star" type="button" data-t="'+t+'" aria-pressed="'+(!def)+'" aria-label="'+ADD+'"></button><span class="wh" aria-hidden="true">≡</span><button class="wdel" type="button" data-del="'+t+'" aria-label="'+DEL+' '+e(x[0])+'">−</button></li>'});
+var h='';w.forEach(function(t){var x=D[t];h+='<li class="wr m-'+x[1]+'" data-t="'+t+'"><a class="wr-a" href="/'+L+'/stock/'+t+'"'+(x[5]?' data-h="'+x[5]+'"':'')+'>'+ic(t,x[4])+'<span class="wr-n"><b>'+e(x[0])+'</b><small>'+t+' · '+BW+' <span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span></small></span><span class="wsp sk" data-t="'+t+'" aria-hidden="true"></span><span class="wr-p"><span class="px sk"><span class="c-usd">'+x[6]+'</span><span class="c-krw">'+x[7]+'</span></span><span class="chg sk">▲0.00%</span></span></a><span class="wh" aria-hidden="true">≡</span><button class="wdel" type="button" data-del="'+t+'" aria-label="'+DEL+' '+e(x[0])+'">−</button></li>'});
 document.getElementById('wl').innerHTML=h;document.getElementById('wlhint').hidden=!def;document.getElementById('wledit').hidden=def}
 window.__wgRenderWL=R;R()})();
       </script>
     </section>
 
-    <section class="sec" aria-labelledby="h-mv">
+    <section class="sec" aria-labelledby="h-mv" id="mvsec" hidden>
+      {/* 본장이 닫힌 주말에만 보인다: 첫 페인트 전에 판단(휴장일은 home.ts가 장 상태 함수로 다시 판단) */}
+      <script is:inline data-astro-rerun>(function(){try{var p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value});var h=+p.hour,d=p.weekday;if(d==='Sat'||(d==='Fri'&&h>=20)||(d==='Sun'&&h<20))document.getElementById('mvsec').hidden=false}catch(e){}})()</script>
       <div class="sec-h">
         <h2 id="h-mv" style="font-size:inherit">{ko ? '주말에 많이 움직인 종목' : 'Biggest weekend movers'}</h2>
         <div class="seg" role="group" aria-label={ko ? '상승·하락' : 'Up/Down'}>
