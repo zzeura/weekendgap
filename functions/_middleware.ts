@@ -18,6 +18,14 @@ const STOCK = /^\/(ko|en)\/stock\/([A-Za-z0-9.]{1,12})$/;
 const SITE = 'https://weekendgap.com';
 
 export const onRequest: PagesFunction<Env> = async (ctx) => {
+  // 배포 확인용: 모든 응답에 빌드 ID(커밋 SHA 앞 12자리-시각) 헤더. scripts/wait-deploy.sh가 커밋과 비교한다
+  const r = await handle(ctx);
+  const out = new Response(r.body, r);
+  out.headers.set('x-wg-build', BUILD_ID);
+  return out;
+};
+
+const handle: PagesFunction<Env> = async (ctx) => {
   const url = new URL(ctx.request.url);
   if (ALIASES.has(url.hostname)) {
     return new Response(null, { status: 301, headers: { location: `https://${CANONICAL}${url.pathname}${url.search}`, 'cache-control': 'public, max-age=86400' } });
