@@ -257,14 +257,14 @@ export function mondayOpenSentence(mkt: Market): string {
 }
 
 /**
- * 기준 문구: 기준 종가의 거래일(시장 현지) 요일. "금요일 종가", 한국 상장은 "금요일 선물 마감".
+ * 기준 문구: 기준 종가의 거래일(시장 현지) 요일 + "종가". 미국·한국 모두 같은 형식("금요일 종가").
+ * 해외 선물은 24시간 거래라 선물 쪽 "마감" 표현은 쓰지 않고 "종가"로 통일한다. 추정값이면 화면이 뒤에 " · 추정"을 붙인다(StockPage.astro)
  */
-export function basisWord(baseDate: string, _now: number, lang: 'ko' | 'en', futuresClose = false): string {
-  // "어제/오늘"은 미국·한국 시차 때문에 애매해서(06:00 KST 미국 마감 등) 항상 요일로 쓴다: "월요일 종가", "월요일 선물 마감"
+export function basisWord(baseDate: string, _now: number, lang: 'ko' | 'en'): string {
+  // "어제/오늘"은 미국·한국 시차 때문에 애매해서(06:00 KST 미국 마감 등) 항상 요일로 쓴다: "월요일 종가"
   const [cy, cm, cd] = baseDate.split('-').map(Number);
   const wd = weekdayOf(cy, cm, cd);
-  const w = lang === 'ko' ? (futuresClose ? '선물 마감' : '종가') : (futuresClose ? 'futures close' : 'close');
-  return lang === 'ko' ? `${WD_KO[wd]}요일 ${w}` : `${WD_EN[wd]} ${w}`;
+  return lang === 'ko' ? `${WD_KO[wd]}요일 종가` : `${WD_EN[wd]} close`;
 }
 
 /** 지금이 "주말 갭" 구간인지(미국 기준 닫혀 있고 닫힌 구간에 주말이 포함): 홈 "주말에 많이 움직인 종목" 라벨 */

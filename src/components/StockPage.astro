@@ -42,9 +42,10 @@ const desc = ko
   : `Live weekend & overnight futures price for ${s.en} (${s.t}) from the top-volume venue.${baseWhen ? ` Change vs the ${baseWhen}.` : ''}`;
 const baseDate = s.baseTs ? (() => { const p = localParts(marketTz(lst), s.baseTs!); return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; })() : null;
 const now = Date.now();
-const est = s.baseKind !== 'official' && !isKR;
+// 확정(공식) 종가가 아니면 미국·한국 모두 "· 추정". 한국 종목은 공식 종가 수집이 없어 항상 추정
+const est = s.baseKind !== 'official';
 const basisNote = isKR
-  ? (ko ? `정규장이 끝난 15:30의 선물 가격을 한국 주식 가격 단위로 반올림한 값이에요. 마감 직전 몰린 주문이 반영되지 않아 실제 종가와 다를 수 있어요${s.baseErr !== null ? `(실측 최대 ${s.baseErr.toFixed(1)}%)` : ''}.` : 'Futures price at the 15:30 KST close, rounded to the KRX tick size.')
+  ? d.baseNoteKR
   : s.baseKind === 'official'
     ? (ko ? `정규장 실제 종가예요 · 출처 ${sourceLabel(s.baseSrc, lang)}` : `Official close · ${sourceLabel(s.baseSrc, lang)}`)
     : s.baseErr !== null
@@ -108,7 +109,7 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
               <p class="rgn" id="rgn" hidden>{ko ? '지금은 정규장 거래 중 · 이 가격은 해외 선물 기준이에요' : 'Regular session is open · this price is from offshore futures'}</p>
             </div>
             <div class="bl" id="basis">
-              <span id="basis-t">{baseDate ? basisWord(baseDate, now, lang, isKR) : (ko ? '기준가' : 'Base')}</span>
+              <span id="basis-t">{baseDate ? basisWord(baseDate, now, lang) : (ko ? '기준가' : 'Base')}</span>
               <b class="num" id="basis-v"><span class="c-usd">{s.base !== null ? pair(s.base)[0] : '—'}</span><span class="c-krw">{s.base !== null ? pair(s.base)[1] : '—'}</span></b>
               <span>{ko ? '대비' : ''}</span>
               {est && <span id="basis-k2">· {ko ? '추정' : 'est.'}</span>}

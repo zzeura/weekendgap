@@ -39,7 +39,7 @@ onPage('stock', (root) => {
   const isIdx = q.kind === 'index', isKR = q.lst === 'KR';
   let rate = q.fx.rate;
   let fx: FxInfo = q.fx;
-  // 기준가 = 지금 기준 직전 정규장 마감(미국 16:00 ET 종가 추정, 한국 15:30 선물 마감). 빌드 때 값이 다른 마감이면 쓰지 않는다.
+  // 기준가 = 지금 기준 직전 정규장 마감(미국 16:00 ET, 한국 15:30 KST 선물 가격으로 추정한 종가). 빌드 때 값이 다른 마감이면 쓰지 않는다.
   // 장이 새로 마감되면(평일 매일) 1분 안에 새 마감 기준으로 바꾼다
   let lc = lastClose(q.lst, Date.now());
   let base = q.baseTs === lc.close ? q.base : null;
@@ -255,7 +255,7 @@ onPage('stock', (root) => {
     canvas: el('spark') as HTMLCanvasElement,
     tip: el('sptip')!,
     base: () => base,
-    baseLabel: () => (base ? `${basisWord(lc.date, Date.now(), lang, isKR)} ${fmt(base)}` : ''),
+    baseLabel: () => (base ? `${basisWord(lc.date, Date.now(), lang)} ${fmt(base)}` : ''),
     fmt,
     tipLabel: (t, p) => {
       const d = new Date(t + 9 * 3_600_000);
@@ -356,7 +356,7 @@ onPage('stock', (root) => {
     const nl = lastClose(q.lst, now);
     if (nl.close !== lc.close) { lc = nl; base = null; loadBase(); }
     const bt = el('basis-t');
-    if (bt) bt.textContent = basisWord(lc.date, now, lang, isKR);
+    if (bt) bt.textContent = basisWord(lc.date, now, lang);
   }
   nextCard();
   b.add(clock.minute(nextCard)); // 카운트다운: 분 경계에 맞춘 공용 타이머

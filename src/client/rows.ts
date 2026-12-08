@@ -38,7 +38,7 @@ export function venueOf(r: HvRow) {
 export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   const b = bag();
   let rate = hv.fx;
-  // 기준가는 "지금 기준 직전 정규장 마감"의 값만 쓴다(미국 16:00 ET 종가 추정, 한국 15:30 선물 마감). 빌드 때 값이 그 마감이 아니면 쓰지 않는다
+  // 기준가는 "지금 기준 직전 정규장 마감"의 값만 쓴다(미국 16:00 ET, 한국 15:30 KST 선물 가격으로 추정한 종가). 빌드 때 값이 그 마감이 아니면 쓰지 않는다
   //  → 평일에도 매 거래일 바뀐다. 순서: /api/base(서버 기록·크라우드 확정) → 빌드 스냅샷(같은 마감일 때) → 이 브라우저가 구해 둔 값
   const close = { US: lastClose('US', Date.now()).close, KR: lastClose('KR', Date.now()).close };
   const closeOf = (r: HvRow) => close[r[1]];

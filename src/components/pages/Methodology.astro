@@ -54,7 +54,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <ul>
         <li>미국 일반 종목: 하이퍼리퀴드(xyz) 최대 ±{BASE_ERR_MAX.US.hl.reg}%, Binance 인덱스 최대 ±{BASE_ERR_MAX.US.bn.reg}%</li>
         <li>미국 레버리지·인버스 ETF: 하이퍼리퀴드(xyz) 최대 ±{BASE_ERR_MAX.US.hl.lev}%, Binance 인덱스 최대 ±{BASE_ERR_MAX.US.bn.lev}% (레버리지 ETF는 기초자산 변동이 배수로 커져 오차도 커요)</li>
-        <li>한국(KRX 상장 종목): 기준가를 공식 종가가 아닌 <b>“선물 마감”</b>(예: “금요일 선물 마감”)으로 불러요. 화면의 원화 기준가와 KRX 공식 종가의 실측 최대 차이는 하이퍼리퀴드(xyz) ±{BASE_ERR_MAX.KR.hl.reg}%, Binance 인덱스 ±{BASE_ERR_MAX.KR.bn.reg}%예요. SKHY·EWY·KORU처럼 미국에 상장된 한국 관련 상품은 미국 종목과 같이 “종가 · 추정”으로 표시해요. 등락률은 달러 선물 가격끼리 계산해요(원화 가격 = 원화 기준가 × (1 + 등락률)). trade[XYZ] 오라클은 15:20~16:05 KST에 외부 가격을 받지 않아 장 마감 동시호가 결과가 반영되지 않으므로 한국 종목 오차가 커요.</li>
+        <li>한국(KRX 상장 종목): 기준가는 정규장이 끝난 15:30의 선물 가격으로 추정한 종가라, 미국 종목과 같이 <b>“종가 · 추정”</b>(예: “금요일 종가 ₩x 대비 · 추정”)으로 표시해요. 화면의 원화 기준가와 KRX 공식 종가의 실측 최대 차이는 하이퍼리퀴드(xyz) ±{BASE_ERR_MAX.KR.hl.reg}%, Binance 인덱스 ±{BASE_ERR_MAX.KR.bn.reg}%예요. SKHY·EWY·KORU처럼 미국에 상장된 한국 관련 상품도 같은 형식이에요. 등락률은 달러 선물 가격끼리 계산해요(원화 가격 = 원화 기준가 × (1 + 등락률)). trade[XYZ] 오라클은 15:20~16:05 KST에 외부 가격을 받지 않아 장 마감 동시호가 결과가 반영되지 않으므로 한국 종목 오차가 커요.</li>
       </ul>
 
       <h3>실험: 정규장 종가 근사 오차 (2026-12-01~04)</h3>
