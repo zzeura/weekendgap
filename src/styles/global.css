@@ -341,3 +341,12 @@ html[data-theme=light] .nx-bar span.nxt i{color:var(--link)}
 .nx-bar.tight span b{font-size:11px}
 .nx-bar.tight span{padding:4px 1px}
 .nx-bar.tight{gap:3px}
+/* 검색창: 초성 안내 한 줄, 데스크톱 "/" 칩, 데스크톱 최대 폭 560px */
+.dd-tip{padding:10px 12px;font-size:12px;color:var(--lb)}
+.sr-k{display:none;position:absolute;right:10px;top:10px;min-width:20px;height:20px;padding:0 5px;border:1px solid var(--line);border-radius:6px;font:600 12px/18px system-ui,sans-serif;color:var(--lb);text-align:center;pointer-events:none}
+@media (hover:hover) and (pointer:fine){
+  .sr-k{display:block}
+  .sr-in:focus~.sr-k,.sr-in:not(:placeholder-shown)~.sr-k{display:none}
+  .sr-in{padding-right:40px}
+}
+@media (min-width:640px){.sr{max-width:560px}}

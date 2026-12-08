@@ -81,8 +81,9 @@ var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d.dataset.
 <Header lang={lang} stock={stock} />
 <main id="main"><slot /></main>
 <Footer lang={lang} path={path} />
+{/* Cloudflare Web Analytics: spa: true(공식 옵션) = ClientRouter의 history.pushState 이동도 page view로 센다. defer·한 번만 실행되어 첫 가격 경로와 무관 */}
 {CF_ANALYTICS_TOKEN && (
-  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_ANALYTICS_TOKEN })}></script>
+  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_ANALYTICS_TOKEN, spa: true })}></script>
 )}
 <script>
   import '../client/common';

@@ -10,7 +10,7 @@ import type { Lang } from './format';
 
 const ko = {
   siteDesc: '미국 개별주와 한국 주요 종목의 주말·야간 참고 시세를 가장 빠르고 정직하게.',
-  search: '종목 검색 (아이온큐, ㅇㅇㅋ)',
+  search: '종목 이름이나 티커로 검색',
   searchLabel: '종목 검색',
   themeToggle: '테마 전환',
   watch: '관심종목',
@@ -63,7 +63,7 @@ type Dict = typeof ko;
 
 const en: Dict = {
   siteDesc: 'The fastest, most honest weekend & overnight reference prices for US stocks and major Korean names.',
-  search: 'Search (IONQ, Samsung)',
+  search: 'Search by name or ticker',
   searchLabel: 'Search',
   themeToggle: 'Toggle theme',
   watch: 'Watchlist',
@@ -147,8 +147,8 @@ export const copy = (lang: Lang) => extra[lang];
 /** 홈 편집 버튼 */
 /** 검색 드롭다운 */
 export const SEARCH_COPY = {
-  ko: { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음' },
-  en: { un: 'No futures', none: 'No match', recent: 'Recent', low: 'Thin trading' },
+  ko: { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음', hint: '초성으로도 찾을 수 있어요 · ㅇㅇㅋ → 아이온큐' },
+  en: { un: 'No futures', none: 'No match', recent: 'Recent', low: 'Thin trading', hint: 'Type a name or ticker · e.g. IONQ' },
 };
 /** 종목 페이지(브라우저 갱신 문구) */
 export const STOCK_COPY = {

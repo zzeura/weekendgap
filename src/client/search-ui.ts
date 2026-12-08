@@ -73,8 +73,9 @@ export function initSearch() {
     if (!q) {
       items = get<Prepared[]>('wg:recent', []).filter((x) => x && x.t).map((x) => (x.s && bySym.get(x.t)) || x);
       sel = -1;
-      dd!.innerHTML = items.length ? `<div class="dd-h">${L.recent}</div>${items.map(row).join('')}` : '';
-      open(items.length > 0);
+      // 최근 검색이 없으면 그 자리에 초성 검색 안내 한 줄(최근 검색이 있으면 표시 안 함)
+      dd!.innerHTML = items.length ? `<div class="dd-h">${L.recent}</div>${items.map(row).join('')}` : `<div class="dd-tip">${L.hint}</div>`;
+      open(true);
       return;
     }
     items = search(all ? [...supported, ...all] : supported, q);

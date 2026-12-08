@@ -22,7 +22,9 @@ const d = t(lang);
       <svg class="sr-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <label class="vh" for="q">{d.searchLabel}</label>
       <input id="q" class="sr-in" type="search" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-        enterkeyhint="go" placeholder={d.search} role="combobox" aria-expanded="false" aria-controls="dd" aria-autocomplete="list" />
+        enterkeyhint="go" placeholder={d.search} role="combobox" aria-expanded="false" aria-controls="dd" aria-autocomplete="list" aria-keyshortcuts="/" />
+      {/* 데스크톱(마우스 포인터)만: "/"로 검색창 포커스(common.ts). 입력 중이거나 포커스되면 숨김 */}
+      <kbd class="sr-k" aria-hidden="true">/</kbd>
       <div id="dd" class="dd" role="listbox" hidden></div>
     </div>
     {stock && (
