@@ -2,7 +2,7 @@
 // 선물 있는 종목(+지수)은 위, 선물 없는 종목은 회색 "선물 없음". 거래대금이 적은 종목(24h $50만 미만)은 "거래 적음". 영문명·티커·한글 별명·초성 모두 매칭.
 // 아이콘: 검색 결과·최근 검색 모두 같은 아이콘 마크업(iconHtml). 최근 검색은 저장된 값이 아니라 티커로 지원 인덱스를 다시 찾아 그린다.
 import { prepare, search, type Prepared, type SearchItem } from '../lib/search';
-import { iconHtml } from '../lib/icon-color';
+import { iconHtml, iconSrc } from '../lib/icon-color';
 import { get, set } from './prefs';
 import { lang as getLang } from './state';
 import { SEARCH_COPY } from '../lib/copy';
@@ -45,7 +45,8 @@ export function initSearch() {
   const hrefOf = (p: SearchItem) => `/${lang}/stock/${encodeURIComponent(p.t)}`;
   function go(p: SearchItem) {
     const recent = get<{ t: string }[]>('wg:recent', []).filter((x) => x && x.t && x.t !== p.t);
-    set('wg:recent', [{ t: p.t, ko: p.ko, en: p.en, m: p.m, s: p.s }, ...recent].slice(0, MAX_RECENT));
+    // i(로고 있음)도 저장: 인덱스가 오기 전 첫 그리기에서도 로고 칸으로(대체 글자 → 로고 깜빡임 없음)
+    set('wg:recent', [{ t: p.t, ko: p.ko, en: p.en, m: p.m, s: p.s, i: p.i }, ...recent].slice(0, MAX_RECENT));
     open(false);
     input!.blur();
     const a = document.createElement('a');
@@ -99,11 +100,20 @@ export function initSearch() {
     input!.setAttribute('aria-activedescendant', `ddo${sel}`);
   }
   const ensure = () => loadIndex().then(() => { if (document.activeElement === input) render(); });
+  // 최근 검색 종목 로고 미리 받기: 포커스보다 먼저(손가락·마우스가 닿을 때) 한 번. 화면의 <img>와 같은 URL(?v= 포함)이라 캐시가 그대로 쓰인다.
+  // 로고 없음이 확실한 항목(지원 종목인데 i 없음)은 받지 않는다(404 방지). 예전 저장값(i 정보 없음, s 없음)은 건너뛴다
+  let warmed = false;
+  const warm = () => {
+    if (warmed) return;
+    warmed = true;
+    for (const x of get<{ t: string; s?: unknown; i?: 1 }[]>('wg:recent', [])) if (x?.t && x.i && /^[A-Z0-9.]+$/.test(x.t)) new Image().src = iconSrc(x.t);
+  };
+  input.addEventListener('pointerdown', warm, { passive: true });
+  input.addEventListener('mouseenter', warm, { passive: true });
   input.addEventListener('focus', () => {
+    warm();
     ensure();
     render();
-    // 최근 검색 종목 로고 미리 받기
-    for (const x of get<{ t: string }[]>('wg:recent', [])) if (x?.t && /^[A-Z0-9.]+$/.test(x.t)) new Image().src = `/icons/${x.t}.webp`;
   });
   input.addEventListener('input', () => { ensure(); render(); });
   input.addEventListener('keydown', (e) => {

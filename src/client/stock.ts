@@ -4,7 +4,7 @@
 // - 연결 끊김: 점 회색 + "재연결 중", 마지막 값 흐리게, 10초 넘으면 스켈레톤.
 // - 메인 거래소 값 없음·점검: 다음 거래대금 순위 거래소로 헤드라인 전환(상태 줄 거래소명·차트도 전환).
 // - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
-import { usd as usdF, krw as krwF, krwTick, pts, moveOf, compactUsd, type Lang } from '../lib/format';
+import { pricePair, moveOf, compactUsd, type Lang } from '../lib/format';
 import type { FxInfo } from '../lib/fx';
 import { STOCK_COPY } from '../lib/copy';
 import { pushRecent } from '../lib/watchlist';
@@ -45,8 +45,9 @@ onPage('stock', (root) => {
   let base = q.baseTs === lc.close ? q.base : null;
   const html = document.documentElement;
   const krwMode = () => !isIdx && (isKR ? html.dataset.kr !== 'usd' : html.dataset.us === 'krw');
-  const fmtU = (v: number) => (isIdx ? pts(v) : usdF(v));
-  const fmtK = (v: number) => (isIdx ? pts(v) : isKR ? krwTick(v * rate) : krwF(v * rate));
+  // 두 통화 표시는 공용 함수(src/lib/format.ts pricePair): 다른 통화 = 본래 통화의 표시값에서 환산
+  const fmtU = (v: number) => pricePair(q.kind, q.lst, v, rate)[0];
+  const fmtK = (v: number) => pricePair(q.kind, q.lst, v, rate)[1];
   const fmt = (v: number) => (krwMode() ? fmtK(v) : fmtU(v));
   /** 등락(기준가가 있을 때만 부른다) */
   const mv = (px: number) => moveOf(q.kind, q.lst, px, base!, rate);

@@ -6,7 +6,7 @@ import AdSlot from './AdSlot.astro';
 import Icon from './Icon.astro';
 import { related, clientQuote, snapshot, listing, hvRow, headOf, type StockVM } from '../lib/data';
 import { stockFaq, faqJsonLd } from '../lib/faq';
-import { usd as usdF, krw as krwF, krwTick, pts, mask, compactUsd, type Lang } from '../lib/format';
+import { pricePair, pts, mask, compactUsd, type Lang } from '../lib/format';
 import { localParts, marketTz } from '../lib/market';
 import { marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
 import { venueShort, dupEx } from '../lib/venues';
@@ -25,8 +25,8 @@ const isIdx = s.kind === 'index';
 const lst = listing(s);
 const isKR = lst === 'KR';
 const name = ko ? s.ko : s.en;
-const usd = (v: number) => (isIdx ? pts(v) : usdF(v));
-const krw = (v: number) => (isIdx ? pts(v / rate) : isKR ? krwTick(v) : krwF(v));
+// 두 통화 표시(공용): 다른 통화 = 본래 통화의 표시값에서 환산(src/lib/format.ts pricePair)
+const pair = (v: number) => pricePair(s.kind, lst, v, rate);
 const title = ko
   ? `${s.ko}(${s.t}) 주말 선물가 실시간 | WeekendGap`
   : `${s.en} (${s.t}) weekend futures price, live | WeekendGap`;
@@ -72,8 +72,7 @@ const rows = [...s.quotes].sort((a, b) => (a.sym === s.headSym ? -1 : b.sym === 
 const head = s.headVenue;
 const plan: [string, string, number][] = head && !s.retired ? [[head.ex, head.sym, 1]] : [];
 const curm = isKR ? 'kr' : 'us';
-const pxU = s.rep !== null ? mask(usd(s.rep)) : '$00.00';
-const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
+const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,000'];
 ---
 <Base lang={lang} title={title} description={desc} path={`/stock/${s.t}`} noindex={s.retiredNoindex} jsonLd={jsonLd} early={plan.length ? { plan } : undefined} stock={{ t: s.t }}>
   <div class={`sg m-${lst}`} id="stock" data-t={s.t}>
@@ -110,7 +109,7 @@ const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
             </div>
             <div class="bl" id="basis">
               <span id="basis-t">{baseDate ? basisWord(baseDate, now, lang, isKR) : (ko ? '기준가' : 'Base')}</span>
-              <b class="num" id="basis-v"><span class="c-usd">{s.base !== null ? usd(s.base) : '—'}</span><span class="c-krw">{s.base !== null ? krw(s.base * rate) : '—'}</span></b>
+              <b class="num" id="basis-v"><span class="c-usd">{s.base !== null ? pair(s.base)[0] : '—'}</span><span class="c-krw">{s.base !== null ? pair(s.base)[1] : '—'}</span></b>
               <span>{ko ? '대비' : ''}</span>
               {est && <span id="basis-k2">· {ko ? '추정' : 'est.'}</span>}
               <span class="btm num" id="btm" hidden></span>
@@ -156,7 +155,7 @@ const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
                   <small>{ko ? '거래대금' : 'Vol'} <span data-f="vol">{mask(compactUsd(q.vol))}</span> · {ko ? '펀딩비' : 'Funding'} <span data-f="f">+0.000%</span></small>
                 </div>
                 <div class="ep">
-                  <span data-f="px"><span class="c-usd">{q.px > 0 ? mask(usd(q.px)) : '$00.00'}</span><span class="c-krw">{q.px > 0 ? mask(krw(q.px * rate)) : '₩00,000'}</span></span>
+                  <span data-f="px"><span class="c-usd">{q.px > 0 ? mask(pair(q.px)[0]) : '$00.00'}</span><span class="c-krw">{q.px > 0 ? mask(pair(q.px)[1]) : '₩00,000'}</span></span>
                   <small data-f="vh" hidden={q.sym === s.headSym}>{ko ? '메인 대비' : 'vs main'} +0.00%</small>
                 </div>
               </li>

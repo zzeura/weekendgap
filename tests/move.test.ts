@@ -1,6 +1,22 @@
 // 등락 공용 함수: 화면에 보이는 가격·기준가끼리(src/lib/format.ts move/moveOf)
 import { describe, it, expect } from 'vitest';
-import { move, moveOf } from '../src/lib/format';
+import { move, moveOf, pricePair } from '../src/lib/format';
+
+describe('pricePair: 다른 통화 = 화면 표시값에서 환산', () => {
+  const rate = 1312.34;
+  it('원값 $31.6512와 $31.6489가 둘 다 $31.65면 원화도 같은 값', () => {
+    const a = pricePair('stock', 'US', 31.6512, rate), b = pricePair('stock', 'US', 31.6489, rate);
+    expect(a[0]).toBe('$31.65');
+    expect(a).toEqual(b);
+    expect(a[1]).toBe(`₩${Math.round(31.65 * rate).toLocaleString('en-US')}`);
+  });
+  it('한국 종목: 호가 단위 원화가 같으면 달러(소수 2자리)도 같은 값', () => {
+    const a = pricePair('stock', 'KR', 160_220 / rate, rate), b = pricePair('stock', 'KR', 160_180 / rate, rate);
+    expect(a[1]).toBe('₩160,200');
+    expect(a).toEqual(b);
+    expect(a[0]).toBe(`$${(160_200 / rate).toFixed(2)}`);
+  });
+});
 
 const view = (m: ReturnType<typeof move>) => [m.dir, m.pct, m.amt ? `${m.sign}${m.amt}` : ''];
 

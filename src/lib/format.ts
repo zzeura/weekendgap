@@ -97,6 +97,22 @@ export function move(px: number, base: number, u: Unit): Move {
 export const moveOf = (kind: string, lst: string, px: number, base: number, rate: number): Move =>
   kind === 'index' ? move(px, base, 'pts') : lst === 'KR' ? move(px * rate, base * rate, 'krw') : move(px, base, 'usd');
 
+/**
+ * 가격 두 통화 표시 [달러, 원화](사이트 공용: 큰 가격·병기·거래소별 가격·스티키 작은 가격·차트 툴팁·기준가·목록 행).
+ * 본래 통화로 먼저 "화면에 보이는 값"을 정하고, 다른 통화는 그 표시값에서 환산한다(반올림 전 원값 × 환율이 아님):
+ *  - 미국 상장: 달러 표시값($1 이상 2자리, 미만 4자리) × 환율 → 1원 단위 반올림
+ *  - 한국 상장: 원화 표시값(KRX 호가 단위) ÷ 환율 → 소수 2자리
+ *  - 지수: 포인트(소수 2자리) 둘 다
+ * 원값이 $31.6512 ↔ $31.6489로 흔들려도 화면이 $31.65면 원화도 그대로: 큰 가격이나 환율이 바뀔 때만 바뀐다.
+ * px는 달러(거래소 가격).
+ */
+export function pricePair(kind: string, lst: string, px: number, rate: number): [string, string] {
+  if (kind === 'index') { const t = pts(px); return [t, t]; }
+  if (lst === 'KR') { const k = krxRound(px * rate); return [`$${n(2, 2).format(k / rate)}`, krw(k)]; }
+  const u = shownVal(px, 'usd');
+  return [usd(u), krw(u * rate)];
+}
+
 /** 거래대금 축약: $1.2M, $850K, 12억 원 */
 export function compactUsd(v: number): string {
   if (!(v > 0)) return '$0';

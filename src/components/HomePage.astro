@@ -8,6 +8,7 @@ import { pts, mask, moveOf } from '../lib/format';
 import { hasIcon } from '../lib/icons';
 import { rowData, rowHtml } from '../lib/home-row';
 import { copy } from '../lib/copy';
+import { ICON_V, IC_LOAD, IC_ERR } from '../lib/icon-color';
 import type { Lang } from '../lib/format';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
@@ -64,11 +65,12 @@ const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥10
       <script type="application/json" id="wld" set:html={JSON.stringify(wld)} />
       {/* 첫 페인트 전에 탭과 행을 만든다(레이아웃 이동 없음). 규칙은 src/lib/watchlist.ts(wlView·homeTab)와 같다. 사이트 내 이동으로 돌아와도 다시 실행.
           행 마크업은 src/lib/home-row.ts rowHtml과 같다. 저장소 정리(wlMigrate와 같은 규칙): 직접 추가 기록(wg:wadd) 없는 기본값은 뺀다 */}
-      <script is:inline data-astro-rerun define:vars={{ L: lang, DEF: DEFAULT_WATCH, BW: ko ? '기준' : 'Base', ADD: ko ? '관심종목에 추가' : 'Add to watchlist', DEL: ko ? '삭제' : 'Remove', EW: c.home.emptyW, ER: c.home.emptyR }}>
+      <script is:inline data-astro-rerun define:vars={{ L: lang, DEF: DEFAULT_WATCH, BW: ko ? '기준' : 'Base', ADD: ko ? '관심종목에 추가' : 'Add to watchlist', DEL: ko ? '삭제' : 'Remove', EW: c.home.emptyW, ER: c.home.emptyR, IV: ICON_V ? `?v=${ICON_V}` : '', IL: IC_LOAD, IE: IC_ERR }}>
 (function(){var D=JSON.parse(document.getElementById('wld').textContent),S=localStorage,$=function(i){return document.getElementById(i)};
 function e(s){return String(s).replace(/[&<>"]/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
 function ic(t,l){var C=['#1D4ED8','#6D28D9','#BE185D','#B91C1C','#C2410C','#8A5A00','#15803D','#0F766E','#0E7490','#4338CA'],h=0;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;
-return l?'<span class="ic ic36" aria-hidden="true"><img src="/icons/'+t+'.webp" width="36" height="36" alt="" decoding="async"></span>':'<span class="ic ic36 icf" style="background:'+C[h%10]+'" aria-hidden="true">'+((t.match(/[A-Z]/)||[t[0]])[0])+'</span>'}
+var c=C[h%10],a=(t.match(/[A-Z]/)||[t[0]])[0];
+return l?'<span class="ic ic36" data-c="'+c+'" data-l="'+a+'" aria-hidden="true"><img src="/icons/'+t+'.webp'+IV+'" width="36" height="36" alt="" decoding="async" onload="'+IL+'" onerror="'+IE+'"></span>':'<span class="ic ic36 icf" style="background:'+c+'" aria-hidden="true">'+a+'</span>'}
 function row(t,w){var x=D[t],n=e(x[0]);return '<li class="wr m-'+x[1]+'" data-t="'+t+'"><a class="wr-a" href="/'+L+'/stock/'+t+'"'+(x[5]?' data-h="'+x[5]+'"':'')+'>'+ic(t,x[4])+'<span class="wr-n"><b>'+n+'</b><small>'+t+' · '+BW+' <span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span></small></span><span class="wsp sk" data-t="'+t+'" aria-hidden="true"></span><span class="wr-p"><span class="px sk"><span class="c-usd">'+x[6]+'</span><span class="c-krw">'+x[7]+'</span></span><span class="chg sk">▲0.00%</span></span></a><button class="star" type="button" data-t="'+t+'" aria-pressed="false" aria-label="'+ADD+': '+n+'"></button>'+(w?'<span class="wh" aria-hidden="true">≡</span><button class="wdel" type="button" data-del="'+t+'" aria-label="'+DEL+' '+n+'">−</button>':'')+'</li>'}
 function g(k,d){try{var v=JSON.parse(S.getItem(k));return v==null?d:v}catch(x){return d}}
 function R(cur){var w=g('wg:watch',[]),A=g('wg:wadd',null);if(!Array.isArray(w))w=[];

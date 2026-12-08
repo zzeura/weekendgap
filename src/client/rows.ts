@@ -3,7 +3,7 @@
 // - 화면에 보이는 행만 구독(위아래 한 화면 여유), 화면 밖으로 나간 행은 최근 본 순서로 40개까지 유지(LRU), 전체 상한 80.
 // - 첫 실시간 값 전에는 스켈레톤. 메모리 값은 "같은 소켓에서 받은 실시간 값"(store.get)일 때만 즉시 표시.
 // - 연결이 끊기면 마지막 값을 흐리게(.aged). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
-import { usd, krw, krwTick, pts, moveOf } from '../lib/format';
+import { pricePair, moveOf } from '../lib/format';
 import { setDigits } from './flash';
 import { watch, get, last, onState, isBinanceDown, type Ex } from './store';
 import { fetchBase, cachedBase } from './base';
@@ -23,10 +23,9 @@ export function readHv(): Hv | null {
   return el ? (JSON.parse(el.textContent!) as Hv) : null;
 }
 
-/** 표시 문자열: [USD, KRW]. 한국 상장은 KRX 호가 단위로 반올림한 원화 */
+/** 표시 문자열: [USD, KRW] */
 export function priceTexts(r: HvRow, px: number, rate: number): [string, string] {
-  if (r[2] === 'index') return [pts(px), pts(px)];
-  return [usd(px), r[1] === 'KR' ? krwTick(px * rate) : krw(px * rate)];
+  return pricePair(r[2], r[1], px, rate); // 다른 통화 = 본래 통화의 표시값에서 환산(src/lib/format.ts)
 }
 
 /** 그 종목이 지금 쓸 거래소(헤드라인, Binance 불가면 다음 순위) */
