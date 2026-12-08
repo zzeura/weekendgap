@@ -37,6 +37,7 @@ let bnDown = false;
 // ── 화면 알림: 프레임당 1회, 바뀐 심볼만. 단, 심볼의 첫 값은 기다리지 않고 바로 알린다(첫 가격 최단)
 const dirty = new Set<string>();
 const told = new Set<string>(); // 첫 값을 이미 알린 심볼
+let firstSent = false;
 let raf = 0;
 function flush() {
   raf = 0;
@@ -49,7 +50,12 @@ function emit(sym: string) {
   const ls = listeners.get(sym);
   if (!ls) return;
   // 첫 값(화면에 쓸 수 있는 값일 때)은 즉시. 소켓이 아직 열리기 전이면 열릴 때 다시 알린다(reemit)
-  if (!told.has(sym) && !document.hidden && get(sym)) { told.add(sym); ls.forEach((f) => f(sym)); return; }
+  if (!told.has(sym) && !document.hidden && get(sym)) {
+    told.add(sym); ls.forEach((f) => f(sym));
+    // 탭에서 첫 실시간 가격이 화면에 나간 순간(1회): 부가 작업(접속 세기 등)은 이 뒤 유휴 시간에
+    if (!firstSent) { firstSent = true; document.dispatchEvent(new Event('wg:first-price')); }
+    return;
+  }
   dirty.add(sym);
   if (!raf && !document.hidden) raf = requestAnimationFrame(flush);
 }

@@ -165,3 +165,12 @@ export const STOCK_COPY = {
     main: 'Main', vsMain: 'vs main', now: 'Now', next: 'Next',
   },
 };
+
+/** 관리 화면(/admin/live, 한국어 전용) */
+export const ADMIN_COPY = {
+  title: '실시간 접속', appName: '위켄드갭 관리',
+  now: '지금 접속 중', peak: '오늘 최고 동시 접속', pages: '지금 보고 있는 페이지', refs: '오늘 유입 경로', hist: '최근 24시간 동시 접속(5분 단위)',
+  unit: '명', none: '아직 없어요', wait: '준비 중이에요. cron Worker 배포와 D1 마이그레이션이 끝나면 보여요.', err: '불러오지 못했어요. 잠시 뒤 다시 시도해요.',
+  ref: { blind: '블라인드', google: '구글', naver: '네이버', kakao: '카카오', direct: '직접', other: '기타' } as Record<string, string>,
+  page: { '/ko': '홈', '/en': '홈(영문)', '/ko/stocks': '전체 종목', '/ko/methodology': '가격 안내', '/ko/accuracy': '정확도 기록' } as Record<string, string>,
+};

@@ -12,3 +12,9 @@ migrations_dir = "workers/cron/migrations"
 [[kv_namespaces]]
 binding = "KV"
 id = "abd7a6106ac24227898fe2f1a2d5c2e2"
+
+# 실시간 접속 세기: cron Worker(weekendgap-cron)의 Durable Object로 넘긴다(/api/presence, /api/admin/live).
+# DO 바인딩 대신 서비스 바인딩: Worker에 Presence가 배포되기 전에도 Pages 배포가 깨지지 않고, 그동안은 "준비 중"
+[[services]]
+binding = "CRON"
+service = "weekendgap-cron"

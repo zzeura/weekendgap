@@ -1,0 +1,110 @@
+// 실시간 접속 세기 Durable Object(SQLite 기반, 무료 플랜 호환). 인스턴스 하나('global')가 사이트 전체 연결을 받는다.
+// - WebSocket Hibernation API: 연결을 붙잡고 있어도 메시지가 없을 때는 잠들어 과금 시간이 거의 없다. 연결 수 = 지금 접속 중.
+// - 소켓마다 지금 경로만 붙여 둔다(serializeAttachment). IP·식별자는 받지도 저장하지도 않는다.
+// - 오늘(KST) 최고 동시 접속·유입 경로 집계는 DO 저장소(SQLite)에. 유입은 탭의 첫 연결 때 브라우저가 보낸 referrer 호스트로만 분류하고 호스트는 버린다.
+// - 5분마다 cron(scheduled)이 /tick을 불러 D1 presence_5m에 1행(하루 288행). 14일 지난 행은 cron이 지운다.
+// - /stats: 관리 화면(/api/admin/live, Cloudflare Access로 잠금)이 서비스 바인딩으로만 부른다. 이 Worker는 공개 주소가 없다(workers_dev = false).
+import { DurableObject } from 'cloudflare:workers';
+
+interface Env { DB: D1Database }
+type Att = { p: string | null };
+
+export const REF_KEYS = ['blind', 'google', 'naver', 'kakao', 'direct', 'other'] as const;
+type Ref = (typeof REF_KEYS)[number];
+
+/** referrer 호스트 → 유입 경로(블라인드·구글·네이버·카카오·직접·기타) */
+export function refOf(host: string): Ref {
+  const h = host.toLowerCase();
+  if (!h) return 'direct';
+  if (h.includes('teamblind') || h === 'blind.com' || h.endsWith('.blind.com')) return 'blind';
+  if (/(^|\.)google\./.test(h) || h.endsWith('.googleapis.com')) return 'google';
+  if (h === 'naver.com' || h.endsWith('.naver.com') || h === 'naver.me') return 'naver';
+  if (h.includes('kakao') || h.endsWith('.daum.net') || h === 'daum.net') return 'kakao';
+  return 'other';
+}
+
+const kstDay = (now: number) => new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
+const cleanPath = (p: unknown) => (typeof p === 'string' && p.startsWith('/') ? p.split(/[?#]/)[0].slice(0, 80) : null);
+
+export class Presence extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS st (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+  }
+
+  private getSt<T>(k: string, d: T): T {
+    const r = this.ctx.storage.sql.exec<{ v: string }>('SELECT v FROM st WHERE k = ?', k).toArray()[0];
+    try { return r ? (JSON.parse(r.v) as T) : d; } catch { return d; }
+  }
+  private setSt(k: string, v: unknown) {
+    this.ctx.storage.sql.exec('INSERT INTO st (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', k, JSON.stringify(v));
+  }
+  /** 오늘 값(날짜가 바뀌면 새로) */
+  private today(now: number) {
+    const day = kstDay(now);
+    const peak = this.getSt<{ day: string; n: number; ts: number }>('peak', { day, n: 0, ts: now });
+    const refs = this.getSt<{ day: string; c: Partial<Record<Ref, number>> }>('refs', { day, c: {} });
+    return { day, peak: peak.day === day ? peak : { day, n: 0, ts: now }, refs: refs.day === day ? refs : { day, c: {} } };
+  }
+  private bumpPeak(now: number) {
+    const n = this.ctx.getWebSockets().length;
+    const t = this.today(now);
+    if (n > t.peak.n) this.setSt('peak', { day: t.day, n, ts: now }); // 새 최고일 때만 쓴다
+  }
+
+  private snapshot(now: number) {
+    const socks = this.ctx.getWebSockets();
+    const paths = new Map<string, number>();
+    for (const s of socks) {
+      const a = s.deserializeAttachment() as Att | null;
+      if (a?.p) paths.set(a.p, (paths.get(a.p) ?? 0) + 1);
+    }
+    const top = [...paths].sort((a, z) => z[1] - a[1]).slice(0, 10);
+    const t = this.today(now);
+    return { now: socks.length, top, peak: { n: t.peak.n, ts: t.peak.ts }, refs: t.refs.c, day: t.day };
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    const now = Date.now();
+    if (url.pathname === '/presence') {
+      if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('expected websocket', { status: 426 });
+      const pair = new WebSocketPair();
+      this.ctx.acceptWebSocket(pair[1]);
+      pair[1].serializeAttachment({ p: null } satisfies Att);
+      this.bumpPeak(now);
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    if (url.pathname === '/stats') return Response.json(this.snapshot(now));
+    if (url.pathname === '/tick') {
+      const s = this.snapshot(now);
+      await this.env.DB.prepare('INSERT OR REPLACE INTO presence_5m (ts, n, top, refs, peak, peak_ts) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(Math.floor(now / 300_000) * 300_000, s.now, JSON.stringify(s.top), JSON.stringify(s.refs), s.peak.n, s.peak.ts).run();
+      return Response.json({ ok: true, n: s.now });
+    }
+    return new Response('Not found', { status: 404 });
+  }
+
+  async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
+    if (typeof msg !== 'string' || msg.length > 300) return;
+    let m: { p?: unknown; r?: unknown };
+    try { m = JSON.parse(msg); } catch { return; }
+    const p = cleanPath(m.p);
+    if (p) ws.serializeAttachment({ p } satisfies Att);
+    // 유입: 탭의 첫 연결에서만 r이 온다(브라우저 sessionStorage로 1회). 호스트는 분류만 하고 버린다
+    if (typeof m.r === 'string') {
+      const now = Date.now();
+      const t = this.today(now);
+      const k = refOf(m.r.slice(0, 80));
+      t.refs.c[k] = (t.refs.c[k] ?? 0) + 1;
+      this.setSt('refs', t.refs);
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number) {
+    try { ws.close(code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 && code !== 1015 ? code : 1000); } catch { /* 이미 닫힘 */ }
+  }
+  async webSocketError(ws: WebSocket) {
+    try { ws.close(1011); } catch { /* 이미 닫힘 */ }
+  }
+}

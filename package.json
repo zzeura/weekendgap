@@ -15,7 +15,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p workers/cron && tsc --noEmit -p functions",
     "cron:deploy": "wrangler deploy -c workers/cron/wrangler.toml",
-    "db:migrate": "wrangler d1 migrations apply weekendgap --remote -c workers/cron/wrangler.toml"
+    "db:migrate": "wrangler d1 migrations apply weekendgap --remote -c workers/cron/wrangler.toml",
+    "cron:ci": "wrangler d1 migrations apply weekendgap --remote -c workers/cron/wrangler.toml && wrangler deploy -c workers/cron/wrangler.toml"
   },
   "license": "UNLICENSED",
   "dependencies": {

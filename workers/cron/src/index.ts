@@ -23,6 +23,7 @@ import { fetchKrw } from '../../../src/lib/fx-fetch';
 import { popularRank, kstDate } from '../../../src/lib/popular';
 import { DEFAULT_WATCH } from '../../../src/lib/watchlist';
 import type { FxInfo } from '../../../src/lib/fx';
+export { Presence } from './presence';
 
 interface Env {
   DB: D1Database;
@@ -32,6 +33,7 @@ interface Env {
   EOD_PROVIDER?: string; // 'tiingo'
   EOD_API_KEY?: string; // secret: wrangler secret put EOD_API_KEY
   DEV_RUN?: string; // 로컬 점검용: wrangler dev --var DEV_RUN:1 일 때만 /__run 허용
+  PRESENCE: DurableObjectNamespace; // 실시간 접속 세기(src/presence.ts)
 }
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string }
 interface Stock { t: string; mkt: Market; kind?: string; head?: string; bm?: BaseMethod; lev?: 0 | 1; venues: Venue[] }
@@ -299,6 +301,8 @@ async function pruneSubmissions(env: Env, now: number) {
   // IP 해시가 든 기록은 14일 뒤 삭제, 집계 테이블은 180일 보관
   await env.DB.prepare('DELETE FROM listing_reports WHERE ts < ?').bind(now - 14 * 86_400_000).run().catch(() => {});
   // 인기 순위 방문 기록(IP 해시 포함)·일별 집계: 14일 뒤 삭제
+  // 접속 세기 5분 기록: 14일 뒤 삭제
+  await env.DB.prepare('DELETE FROM presence_5m WHERE ts < ?').bind(now - 14 * 86_400_000).run().catch(() => {});
   for (const tb of ['pop_seen', 'pop_daily']) await env.DB.prepare(`DELETE FROM ${tb} WHERE date < ?`).bind(kstDate(now, 14)).run().catch(() => {});
   const old = new Date(now - 180 * 86_400_000).toISOString().slice(0, 10);
   for (const tb of ['search_miss', 'nofut_visits', 'fp_daily', 'ws_daily', 'telemetry_daily']) await env.DB.prepare(`DELETE FROM ${tb} WHERE date < ?`).bind(old).run().catch(() => {});
@@ -314,6 +318,8 @@ async function recordCover(env: Env, mkt: Market, s: Session, list: Stock[], aft
   await env.DB.prepare('INSERT OR IGNORE INTO base_cover (date, mkt, after_min, n, have, fb, crowd, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(s.date, mkt, afterMin, list.length, r?.have ?? 0, r?.fb ?? 0, r?.crowd ?? 0, now).run();
 }
+
+const presenceDO = (env: Env) => env.PRESENCE.get(env.PRESENCE.idFromName('global'));
 
 async function run(env: Env, now: number) {
   const minute = new Date(now).getUTCMinutes();
@@ -350,6 +356,8 @@ async function run(env: Env, now: number) {
   if (minute === 5) jobs.push(checkWsHealth(env, now));
   if (minute === 20) jobs.push(refreshPopular(env, all, now));
   if (minute === 10 && new Date(now).getUTCHours() === 0) jobs.push(pruneSubmissions(env, now));
+  // 접속 세기: 5분마다 D1 presence_5m에 1행(하루 288행 이하). DO가 없으면(배포 전) 조용히 건너뛴다
+  if (env.PRESENCE) jobs.push(presenceDO(env).fetch('https://presence/tick').catch(() => {}));
 
   const res = await Promise.allSettled(jobs);
   res.forEach((r) => r.status === 'rejected' && console.error(r.reason));
@@ -363,6 +371,9 @@ export default {
   // 사용자 요청은 받지 않는다. 로컬 점검: GET /__run?at=2026-12-07T14:25:00Z (DEV_RUN=1일 때만)
   async fetch(req: Request, env: Env) {
     const url = new URL(req.url);
+    // 접속 세기: Pages Functions가 서비스 바인딩(CRON)으로만 부른다(이 Worker는 공개 주소 없음: wrangler.toml workers_dev = false).
+    //  /presence = 브라우저 WebSocket(/api/presence가 넘김), /stats = 관리 화면(/api/admin/live, Access 검증 뒤)
+    if ((url.pathname === '/presence' || url.pathname === '/stats') && env.PRESENCE) return presenceDO(env).fetch(new Request(`https://presence${url.pathname}`, req));
     if (env.DEV_RUN !== '1' || url.pathname !== '/__run') return new Response('Not found', { status: 404 });
     const at = Date.parse(url.searchParams.get('at') ?? '') || Date.now();
     await run(env, at);

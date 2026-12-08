@@ -2,6 +2,8 @@
 name = "weekendgap-cron"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
+# 공개 주소(workers.dev) 없음: 접속 세기(/presence·/stats)는 Pages Functions가 서비스 바인딩(CRON)으로만 부른다
+workers_dev = false
 
 [triggers]
 # 5분마다 깨어나 market.ts로 "지금 할 일"을 판단한다(서머타임·휴장일·지연 개장을 코드에서 처리하기 위해 고정 시각 cron을 쓰지 않는다).
@@ -24,3 +26,13 @@ binding = "KV"
 id = "abd7a6106ac24227898fe2f1a2d5c2e2" # wrangler kv namespace create weekendgap 출력값
 
 # secret: PAGES_DEPLOY_HOOK  (wrangler secret put PAGES_DEPLOY_HOOK)
+
+
+# 실시간 접속 세기 Durable Object(src/presence.ts). SQLite 기반(무료 플랜은 SQLite 클래스만 가능)
+[[durable_objects.bindings]]
+name = "PRESENCE"
+class_name = "Presence"
+
+[[migrations]]
+tag = "v1-presence"
+new_sqlite_classes = ["Presence"]

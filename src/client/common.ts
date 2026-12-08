@@ -105,3 +105,17 @@ if (visits >= 2 && !get<number>('wg:pwa', 0)) setTimeout(() => import('./pwa').t
 syncStars();
 syncCur();
 initSearch();
+
+// ── 접속 세기(관리 화면용, 개인정보 없음): 첫 실시간 가격이 화면에 나간 뒤 유휴 시간에 불러온다.
+//    가격이 없는 페이지(가격 안내 등)는 8초 뒤. 관리 화면 자신은 세지 않는다
+if (!location.pathname.startsWith('/admin')) {
+  let go = false;
+  const start = () => {
+    if (go) return;
+    go = true;
+    const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 5000 }) : setTimeout(f, 1500));
+    idle(() => import('./presence').then((m) => m.startPresence()).catch(() => {}));
+  };
+  document.addEventListener('wg:first-price', start, { once: true });
+  setTimeout(start, 8000);
+}

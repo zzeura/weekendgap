@@ -198,6 +198,12 @@ npm run refresh    # universe + 전체 검색 목록 + 스냅샷 재생성(네�
 - 사이트 기준 주소는 `src/config.ts`의 `SITE`(canonical·hreflang·sitemap·robots·OG), cron Worker는 `workers/cron/wrangler.toml`의 `SITE_ORIGIN`. 바꾸면 `npm run cron:deploy`
 - Google Search Console에 `https://weekendgap.com/sitemap.xml` 제출
 
+## 실시간 접속 관리 화면 (/admin/live)
+- 브라우저: 첫 실시간 가격 뒤 유휴 시간에 `/api/presence` WebSocket 1개(탭당, `src/client/presence.ts`). 보내는 값은 경로와 탭의 첫 유입 도메인뿐, 식별자·IP 저장 없음. 숨김 5분 뒤 닫고 다시 보이면 재연결.
+- Pages Function → 서비스 바인딩 `CRON` → cron Worker의 Durable Object `Presence`(SQLite, Hibernation, `workers/cron/src/presence.ts`). cron이 5분마다 D1 `presence_5m`에 1행(하루 288행), 14일 뒤 삭제.
+- `/admin/*`·`/api/admin/*`: Cloudflare Access JWT(`Cf-Access-Jwt-Assertion`) 검증 통과 때만, 아니면 404(`functions/_access.ts`). Pages 비밀값 `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`가 비면 항상 404.
+- cron Worker 자동 배포: Workers Builds(GitHub 연결)의 배포 명령 `npm run cron:ci` = D1 마이그레이션(--remote) → Worker 배포.
+
 ## 운영 스위치 (`src/config.ts`)
 - `EN_INDEXABLE`: `true`로 바꾸면 /en의 noindex가 풀리고 sitemap에 들어갑니다.
 - `ADS_ENABLED` + `ADSENSE_CLIENT`: AdSense 승인 후. 슬롯은 홈 1개, 종목 1개(고정 높이 → CLS 0). 종목 FAQ 아래 두 번째 자리는 `ADS_STOCK_SLOT2`. `public/ads.txt`에 pub-ID 한 줄 추가.

@@ -7,11 +7,13 @@
 //     - 신규 상장: 하이퍼리퀴드(cron이 KV 'hl:new'에 기록) 또는 바이낸스(크라우드 확인 listings_confirmed)면 실시간 모드
 //  4) 홈(/ko, /en) "인기" 탭: cron이 계산한 KV 'popular' 순위로 <ul id="pop"> 내용을 바꾼다(진짜 링크 → 검색엔진도 따라감).
 //     행 HTML은 빌드 산출물 /pop-rows.json(src/lib/home-row.ts). KV가 없거나 기본 목록과 같으면 정적 HTML 그대로
+//  5) 관리 화면 잠금(fail closed): /admin/*, /api/admin/*는 Cloudflare Access JWT가 검증될 때만(functions/_access.ts). 아니면 404
 // 가격은 넣지 않는다(가격은 브라우저가 거래소 WebSocket으로만 받는다).
 import { BUILD_ID } from './_build';
 import allowIndex from '../data/nofut-index.json';
+import { accessOk, type AccessEnv } from './_access';
 
-interface Env { DB: D1Database; KV: KVNamespace; ASSETS: Fetcher }
+interface Env extends AccessEnv { DB: D1Database; KV: KVNamespace; ASSETS: Fetcher }
 type Ctx = Parameters<PagesFunction<Env>>[0];
 
 const CANONICAL = 'weekendgap.com';
@@ -22,6 +24,7 @@ const SITE = 'https://weekendgap.com';
 export const onRequest: PagesFunction<Env> = async (ctx) => {
   // 배포 확인용: 모든 응답에 빌드 ID(커밋 SHA 앞 12자리-시각) 헤더. scripts/wait-deploy.sh가 커밋과 비교한다
   const r = await handle(ctx);
+  if (r.status === 101 || r.webSocket) return r; // WebSocket 업그레이드(/api/presence)는 그대로(감싸면 소켓이 사라진다)
   const out = new Response(r.body, r);
   out.headers.set('x-wg-build', BUILD_ID);
   return out;
@@ -31,6 +34,14 @@ const handle: PagesFunction<Env> = async (ctx) => {
   const url = new URL(ctx.request.url);
   if (ALIASES.has(url.hostname)) {
     return new Response(null, { status: 301, headers: { location: `https://${CANONICAL}${url.pathname}${url.search}`, 'cache-control': 'public, max-age=86400' } });
+  }
+  if (/^\/(admin|api\/admin)(\/|$)/.test(url.pathname)) {
+    if (!(await accessOk(ctx.request, ctx.env))) return notFound(ctx, url, 'ko');
+    const r = await ctx.next();
+    const out = new Response(r.body, r);
+    out.headers.set('x-robots-tag', 'noindex, nofollow');
+    out.headers.set('cache-control', 'no-store');
+    return out;
   }
   const un = url.pathname.match(/^\/(ko|en)\/unsupported$/);
   if (un) {
