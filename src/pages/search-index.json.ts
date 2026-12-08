@@ -1,4 +1,4 @@
-// 1단계 검색 인덱스: 주말 선물이 있는 종목(+지수). 검색창 포커스 때 로드(홈 초기 로드에 포함하지 않음)
+// 1단계 검색 인덱스: 해외 선물이 있는 종목(+지수). 검색창 포커스 때 로드(홈 초기 로드에 포함하지 않음)
 import { liveStocks } from '../lib/data';
 import type { SearchItem } from '../lib/search';
 import { hasIcon } from '../lib/icons';

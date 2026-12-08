@@ -9,6 +9,15 @@ const JS_BUDGET = 26 * 1024;
 const SHOW = (process.argv.find((a) => a.startsWith('--pages=')) ?? '').slice(8).split(',').filter(Boolean);
 const CSS_BUDGET = 15 * 1024;
 const gz = (buf) => zlib.gzipSync(buf, { level: 9 }).length;
+// 모듈별 크기 기준선(커밋됨): 예산을 넘으면 어떤 모듈이 얼마나 늘었는지 이것과 비교해 출력한다.
+//   갱신: node scripts/check-budget.mjs --update-baseline (의도한 증가를 받아들일 때)
+const BASELINE = 'scripts/budget-baseline.json';
+const baseline = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : {};
+/** 해시를 뺀 모듈 이름: _astro/rows.DzxND9U8.js → rows.js */
+const modName = (rel) => path.basename(rel).replace(/\.[A-Za-z0-9_-]{8}\.js$/, '.js');
+/** 인라인 스크립트 이름: 첫 식별자 몇 글자(같은 컴포넌트는 같은 이름) */
+const inlineName = (code) => `inline:${code.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '').replace(/[^A-Za-z_]+/g, ' ').trim().split(' ').slice(0, 5).join(' ')}`;
+const allMods = {};
 
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -39,6 +48,7 @@ let worst = { js: 0, css: 0, jsPage: '', cssPage: '' };
 for (const f of html) {
   const s = fs.readFileSync(f, 'utf8');
   const seen = new Set();
+  const parts = [];
   let js = 0;
   for (const m of s.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
     const attrs = m[1];
@@ -47,16 +57,29 @@ for (const f of html) {
     if (src) {
       if (/^https?:/.test(src[1])) continue;
       collect(src[1], seen);
-    } else js += gz(Buffer.from(m[2]));
+    } else { const n = gz(Buffer.from(m[2])); js += n; parts.push([inlineName(m[2]), n]); }
   }
-  for (const f2 of seen) js += fileSize(f2);
+  for (const f2 of seen) { js += fileSize(f2); parts.push([modName(f2), fileSize(f2)]); }
+  for (const [k, n] of parts) allMods[k] = Math.max(allMods[k] ?? 0, n);
   let css = 0;
   for (const m of s.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) css += gz(Buffer.from(m[1]));
   for (const m of s.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="\/([^"]+)"/g)) css += gz(fs.readFileSync(path.join(DIST, m[1])));
   if (SHOW.some((p) => f === path.join(DIST, p))) console.log(`page ${f.slice(DIST.length + 1)}: JS ${(js / 1024).toFixed(1)}KB`);
   if (js > worst.js) worst = { ...worst, js, jsPage: f };
   if (css > worst.css) worst = { ...worst, css, cssPage: f };
-  if (js > JS_BUDGET) { console.error(`✗ JS ${(js / 1024).toFixed(1)}KB > 26KB: ${f}`); fail = true; }
+  if (js > JS_BUDGET) {
+    console.error(`✗ JS ${(js / 1024).toFixed(1)}KB > ${JS_BUDGET / 1024}KB: ${f}`);
+    if (!fail) {
+      // 처음 넘은 페이지만 모듈별 내역(큰 순, 기준선 대비 증감)
+      console.error('  모듈별 gzip 크기(기준선 대비):');
+      for (const [k, n] of parts.sort((a, b) => b[1] - a[1])) {
+        const b0 = baseline[k];
+        const d = b0 === undefined ? '새 모듈' : n - b0 === 0 ? '±0' : `${n - b0 > 0 ? '+' : ''}${n - b0}B`;
+        console.error(`    ${String(n).padStart(6)}B  ${d.padStart(8)}  ${k}`);
+      }
+    }
+    fail = true;
+  }
   if (css > CSS_BUDGET) { console.error(`✗ CSS ${(css / 1024).toFixed(1)}KB > 15KB: ${f}`); fail = true; }
 }
 // 홈 첫 화면 이미지: 서버가 그린 즉시 로드(<img> without loading=lazy) + 관심종목 즉시 로드 6개(가장 큰 아이콘 기준)
@@ -75,6 +98,14 @@ for (const home of ['ko.html', 'en.html'].map((f) => path.join(DIST, f)).filter(
   bytes += 6 * maxIcon;
   console.log(`home images (eager, ${path.basename(home)}): ${(bytes / 1024).toFixed(1)}KB / 50KB`);
   if (bytes > IMG_BUDGET) { console.error(`✗ 홈 첫 화면 이미지 ${(bytes / 1024).toFixed(1)}KB > 50KB`); fail = true; }
+}
+if (process.argv.includes('--update-baseline')) {
+  fs.writeFileSync(BASELINE, JSON.stringify(Object.fromEntries(Object.entries(allMods).sort()), null, 1) + '\n');
+  console.log(`baseline 갱신: ${BASELINE}`);
+} else {
+  // 기준선보다 500B 넘게 커진 모듈은 통과해도 알린다(예산 초과 전에 원인 파악)
+  const grown = Object.entries(allMods).filter(([k, n]) => baseline[k] !== undefined && n - baseline[k] > 500);
+  for (const [k, n] of grown) console.warn(`! ${k}: ${baseline[k]}B → ${n}B (+${n - baseline[k]}B)`);
 }
 console.log(`budget: ${html.length} pages · max JS ${(worst.js / 1024).toFixed(1)}KB gzip (${worst.jsPage}) · max CSS ${(worst.css / 1024).toFixed(1)}KB gzip (${worst.cssPage})`);
 if (fail) process.exit(1);

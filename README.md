@@ -16,9 +16,21 @@
 
 ### 화면 구조
 - 홈: 헤더(로고·검색·테마) → 장 상태 2칸 → 지수 타일 3칸(S&P500·나스닥100·코스피200) → 관심종목(56px 스파크라인, 비어 있으면 삼성전자·SK하이닉스 등 기본 + 안내) → 주말에 많이 움직인 종목(`!markPrice@arr@1s` 1회 계산 후 해제, 상위 5개만 개별 구독, 레버리지·인버스 제외) → 광고 1자리 → 많이 찾는 종목 칩(구독 없음) → 전체 종목 보기(`/ko/stocks`, 보이는 행만 구독·LRU 40).
-- 종목·지수(`/ko/stock/<티커>`): 상단 바(뒤로·로고·검색·★, 스크롤 시 작은 가격) → 이름 줄(공유·$|원) → 상태 줄 → 가격 44 → 기준 문장(추정 ⓘ) → 주말 동안 범위 → 차트(1일/1주/1개월, 헤드라인 거래소, 탭별 15분 캐시) → 거래소별 가격 → 다음 거래 → 정확도 한 줄 → 광고 → 같이 보는 종목(`data/related.json`) → FAQ(FAQPage) → 면책. 데스크톱은 오른쪽 360px 2단.
+- 종목·지수(`/ko/stock/<티커>`): 상단 바(뒤로·로고·검색·테마, 스크롤 시 작은 가격) → 이름 줄(공유·☆) → 상태 줄 → 가격 44(다른 통화 병기·$|원) → 기준 문장(추정 · 체결 시각 ⓘ) → 최근 24시간 범위 → 차트(1일/1주/1개월, 헤드라인 거래소, 탭별 15분 캐시) → 거래소별 가격 → 다음 거래 → 정확도 한 줄 → 광고 → 같이 보는 종목(`data/related.json`) → FAQ(FAQPage) → 면책. 데스크톱은 오른쪽 360px 2단.
 - 선물 없는 종목: 정적 파일을 만들지 않고 `functions/_middleware.ts`가 `/ko/nofutures` 템플릿으로 서버 렌더링(엣지 캐시 5분, 기본 noindex, 색인 허용 목록 `data/nofut-index.json`, 방문 수 D1 `nofut_visits`).
 - 한국 종목: 원화 기본, KRX 호가 단위 반올림(`krxTick`), 등락률은 달러끼리, 등락 금액은 화면 숫자끼리.
+
+### 2026-12-08 가격·종목 페이지 묶음
+- 종목 페이지: 상단 바는 뒤로·로고·검색·테마만. ☆는 이름 줄(공유 옆), $|원 토글은 큰 가격 줄 오른쪽. 큰 가격 옆에 다른 통화를 작게 병기.
+- 가격 자릿수: $1 이상 2자리·미만 4자리. 등락 금액은 화면에 보이는 가격끼리의 차이(`usdDiff`, 원화는 원·호가 단위 반올림끼리). 숫자 색 깜빡임 없음.
+- 기준 문장: 항상 요일("월요일 종가 $x 대비", 한국 "월요일 선물 마감 ₩x 대비") + 끝에 마지막 체결 시각(KST, 새 값이 올 때만 갱신).
+- 본장(미국·한국 정규장) 중에는 가격 아래 "지금은 정규장 거래 중 · 이 가격은 해외 선물 기준이에요".
+- "최근 24시간 저 — 고" 범위 막대(현재 위치 점): 이미 받은 차트 캔들 + 실시간 값(추가 요청 없음). 주말 고가·저가 줄은 없앰.
+- 차트 기준선 라벨: 선이 지나가지 않는 위/아래로 자동 이동, 둘 다 겹치면 카드 배경색 띠.
+- 펀딩비: 바이낸스 주식 선물도 프리미엄 항목이 있어(이자 항목만 0%, ±2% 상한, Binance Academy) 0이 아니므로 표시 유지.
+- 진단: `?debug=1`이면 구석 패널(환율·출처, 기준가 출처 확정/서버/추정, 마지막 체결, 스트림 연결·구독 수). `src/client/debug.ts`는 그때만 동적 import.
+- 기준가: cron은 지수를 먼저, 마감 후 45분(9회)까지 재시도. 홈은 페이지를 연 채 마감이 지나면 새 마감 기준으로 바꾸고, 지수 타일도 관심종목처럼 브라우저 계산(HL 1분봉)으로 채움. 마감 30초(빌드는 60초) 안에는 1분봉 미확정이라 계산하지 않음.
+- 빌드 예산: 초과 시 모듈별 gzip 크기와 `scripts/budget-baseline.json` 대비 증감 출력(의도한 증가는 `node scripts/check-budget.mjs --update-baseline`). 종목 수에 비례하는 데이터는 모두 JSON(`<script type=application/json>`, 정적 .json)으로, Functions `/api/base/submit`도 universe를 번들 대신 `/venues.json`에서 읽음.
 
 ### 디자인 토큰 — `src/styles/global.css`
 다크 기본(bg #141311, card #1D1C19, line #2F2D28, text #F3F0EA, brand #F5A524, up #F2584B, down #5B95F7, live #4CC38A), 화이트 토글(헤더 버튼, localStorage `wg:theme`, 첫 페인트 전 인라인 적용). 그림자·그라데이션 없음, 웹폰트 없음, 숫자 tabular-nums. 모든 텍스트 색은 배경 대비 4.5:1 이상으로 계산해 맞춤(아이콘 대체 글자 배경 포함).
@@ -82,7 +94,7 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 |---|---|---|
 | 시세 | Hyperliquid HIP-3 `POST /info` (`perpDexs`, `metaAndAssetCtxs`, `candleSnapshot`, `l2Book`), WS `allMids{dex}`·`activeAssetCtx`·`bbo` | dex 10개 중 활성 주식은 xyz·io·para. `isDelisted` 코인은 제외 |
 | 시세 | Binance USDⓈ-M: `contractType=TRADIFI_PERPETUAL` + `underlyingType ∈ {EQUITY, KR_EQUITY}` | WS는 `/market/stream`(markPrice·ticker)과 `/public/stream`(bookTicker)로 나뉨. 레거시 `/stream`은 markPrice를 보내지 않음 |
-| 환율 | ECB 기준환율(Frankfurter) → 실패 시 Upbit KRW-USDT("USDT 기준(김프 포함)") | 주말엔 금요일 환율이 맞음 |
+| 환율 | 하나은행 USD/KRW 매매기준율(두나무 공개 시세, 실시간) → ECB 기준환율(Frankfurter) → Upbit KRW-USDT("USDT 기준(김프 포함)") | trade[XYZ] 한국 종목 오라클이 "실시간 USD/KRW"로 환산(docs.trade.xyz)하므로 실시간 값에 맞춤. 바이낸스 출처는 미확인. 주말엔 금요일 마지막 값 |
 | 미국 전체 종목 | SEC `company_tickers_exchange.json` (User-Agent 필수, `SEC_USER_AGENT`로 변경 가능) | Nasdaq/NYSE/CBOE/TXSE |
 | 한국 전체 종목 | OpenDART `corpCode.xml` + `company.json`(corp_cls Y·K = 현재 유가·코스닥 상장), `DART_API_KEY` 필요 | 출처: 금융감독원 OpenDART |
 

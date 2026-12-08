@@ -4,7 +4,8 @@
 // - 연결 끊김: 점 회색 + "재연결 중", 마지막 값 흐리게, 10초 넘으면 스켈레톤.
 // - 메인 거래소 값 없음·점검: 다음 거래대금 순위 거래소로 헤드라인 전환(상태 줄 거래소명·차트도 전환).
 // - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
-import { usd as usdF, krw as krwF, krwTick, krxRound, pts, pctArrow, dir, compactUsd, type Lang } from '../lib/format';
+import { usd as usdF, krw as krwF, krwTick, krxRound, pts, pctArrow, dir, compactUsd, usdDiff, roundTo, type Lang } from '../lib/format';
+import { fxText, type FxInfo } from '../lib/fx';
 import { stockStatusText, marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
 import { lastClose, type Market } from '../lib/market';
 import { venueShort } from '../lib/venues';
@@ -23,7 +24,7 @@ interface V { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number; vol: numb
 interface Q {
   t: string; mkt: Market; lst: Market; kind: 'stock' | 'etf' | 'index'; head: string | null; bm: BaseMethod;
   base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | null; baseErr: number | null;
-  venues: V[]; fx: { rate: number; src: string; date: string }; name: string; baseDate: string | null;
+  venues: V[]; fx: FxInfo; name: string; baseDate: string | null;
 }
 
 onPage('stock', (root) => {
@@ -34,6 +35,7 @@ onPage('stock', (root) => {
   const ko = lang === 'ko';
   const isIdx = q.kind === 'index', isKR = q.lst === 'KR';
   let rate = q.fx.rate;
+  let fx: FxInfo = q.fx;
   // 기준가 = 지금 기준 직전 정규장 마감(미국 16:00 ET 종가 추정, 한국 15:30 선물 마감). 빌드 때 값이 다른 마감이면 쓰지 않는다.
   // 장이 새로 마감되면(평일 매일) 1분 안에 새 마감 기준으로 바꾼다
   let lc = lastClose(q.lst, Date.now());
@@ -71,7 +73,7 @@ onPage('stock', (root) => {
     paintVenue(sym);
     if (sym === headSym) {
       const v = get(sym);
-      if (v) { spark?.push(Date.now(), v.px); weekRange(); }
+      if (v) { spark?.push(Date.now(), v.px); range24(); }
     }
   }
 
@@ -93,13 +95,20 @@ onPage('stock', (root) => {
     lostAt = 0;
     if (pxEl && (pxEl.classList.contains('sk') || pxEl.classList.contains('dim'))) pxEl.classList.remove('sk', 'dim');
     pairSet(pxEl, fmtU(v.px), fmtK(v.px), flash, up);
+    // 다른 통화 병기(작게): 원화 모드면 달러, 달러 모드면 원화
+    const p2 = el('px2');
+    if (p2) { const [a, k] = p2.querySelectorAll('.c-usd, .c-krw'); setDigits(a, fmtK(v.px), false, false); setDigits(k, fmtU(v.px), false, false); }
+    tradeTime(v.at);
     if (chg && base) {
       const c = v.px / base - 1; // 등락률은 달러끼리
       liveChg.set(q.t, c);
       // 변화액: 화면에 보이는 숫자끼리(원화는 호가 단위로 반올림된 값끼리)
-      const du = v.px - base;
-      const dk = isKR ? krxRound(v.px * rate) - krxRound(base * rate) : (v.px - base) * rate;
-      const amtU = isIdx ? pts(Math.abs(du)) : usdF(Math.abs(du)), amtK = isIdx ? amtU : krwF(Math.abs(dk));
+      //  - 달러: 현재가·기준가를 각자 표시 자릿수($1 이상 2자리, 미만 4자리)로 반올림한 뒤 차이, 현재가와 같은 자릿수로
+      //  - 원화: 미국 종목은 원 단위 반올림끼리, 한국 종목은 KRX 호가 단위 반올림끼리. 지수는 포인트(소수 2자리)끼리
+      const ud = isIdx ? { v: roundTo(roundTo(v.px, 2) - roundTo(base, 2), 2), text: '' } : usdDiff(v.px, base);
+      const du = ud.v;
+      const dk = isKR ? krxRound(v.px * rate) - krxRound(base * rate) : Math.round(v.px * rate) - Math.round(base * rate);
+      const amtU = isIdx ? pts(Math.abs(du)) : ud.text, amtK = isIdx ? amtU : krwF(Math.abs(dk));
       const html = `${pctArrow(c)} <span class="c-usd">${sign(du)}${amtU}</span><span class="c-krw">${sign(dk)}${amtK}</span>`;
       if (chg.dataset.v !== html) { chg.dataset.v = html; chg.innerHTML = html; } // 값이 같으면 DOM을 건드리지 않는다
       const cls = `pchg num ${dir(c)}`;
@@ -130,7 +139,27 @@ onPage('stock', (root) => {
       if (Date.now() - lostAt > 10_000) { px?.classList.add('sk'); el('chg')?.classList.add('sk'); }
     }
   }
-  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); }));
+  // 본장(미국 정규장·한국 정규장)이 열려 있으면 가격 아래 안내 한 줄
+  function regularNote() {
+    const r = el('rgn');
+    if (!r) return;
+    const on = marketStatus(q.lst, Date.now(), lang).session === 'regular';
+    if (r.hidden === on) r.hidden = !on;
+  }
+  regularNote();
+  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); regularNote(); }));
+
+  // ── 기준 문장 끝 마지막 체결(값 수신) 시각 "· 10:41:23"(KST). 새 값이 오면 갱신하고, 없으면 그 시각 그대로 둔다(경과 시간 표현 없음)
+  let lastAt = 0;
+  function tradeTime(at: number) {
+    const t = el('btm');
+    if (!t || !at || at === lastAt) return;
+    lastAt = at;
+    const d = new Date(at + 9 * 3_600_000);
+    const s2 = `· ${[d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()].map((x) => String(x).padStart(2, '0')).join(':')}`;
+    if (t.textContent !== s2) t.textContent = s2;
+    if (t.hidden) t.hidden = false;
+  }
   b.add(onState(() => { status(); failover(); }));
   b.add(clock.after(12_500, failover)); // 메인 거래소에서 12초 동안 값이 하나도 없으면 다음 순위로
 
@@ -194,7 +223,7 @@ onPage('stock', (root) => {
       btn?.click();
     });
   }
-  b.on(document, 'wg:cur', () => { spark?.redraw(); weekRange(); const v = get(headSym); if (v) mini(v.px); });
+  b.on(document, 'wg:cur', () => { spark?.redraw(); range24(); const v = get(headSym); if (v) mini(v.px); });
 
   // ── aria-label: 5초에 한 번 최신 값
   b.add(clock.every(5000, () => {
@@ -246,7 +275,7 @@ onPage('stock', (root) => {
         if (lv) sp.push(Date.now(), lv.px);
         ch?.classList.remove('wait');
         if (cap) cap.textContent = `${v.ex === 'bn' ? (ko ? '바이낸스 선물' : 'Binance futures') : `${ko ? '하이퍼리퀴드' : 'Hyperliquid'} ${v.dex ?? ''}`.trim()} · ${ko ? IVK[c.src] ?? c.src : c.src}`;
-        weekRange();
+        range24();
       });
     }).catch(() => { ch?.classList.add('wait'); if (cap) cap.textContent = ' '; });
   }
@@ -254,20 +283,28 @@ onPage('stock', (root) => {
   const lateT = window.setTimeout(() => loadChart(), 4000);
   b.add(() => clearTimeout(lateT));
 
-  // ── "주말 동안 $30.10 ~ $33.80": 이미 받은 헤드라인 캔들 + 실시간 값(추가 REST 없음). 평일·차트 전에는 숨김
-  function weekRange() {
-    const w = el('wrg');
+  // ── 최근 24시간 범위 막대 "최근 24시간 저 ₩178,900 — 고 ₩189,800" + 현재 위치 점.
+  //    이미 받은 헤드라인 캔들(차트 탭 데이터) + 실시간 값으로 계산(추가 요청 없음). 차트 데이터가 24시간을 덮지 못하면(1일 탭 전 등) 있는 만큼
+  function range24() {
+    const w = el('rg');
     if (!w) return;
     const d = spark?.data();
-    const bt = lc.close;
-    if (!d) { w.hidden = true; return; }
-    if (!weekend || !d.px.length || !bt || d.t0 > bt) { w.hidden = true; return; }
-    const from = Math.max(0, Math.ceil((bt - d.t0) / d.step));
+    const v = get(headSym);
+    if (!d || d.px.length < 2) { w.hidden = true; return; }
+    const from = Math.max(0, Math.ceil((Date.now() - 86_400_000 - d.t0) / d.step));
     const xs = d.px.slice(from);
+    if (v) xs.push(v.px);
     if (xs.length < 2) { w.hidden = true; return; }
-    const lo = Math.min(...xs), hi = Math.max(...xs);
-    w.textContent = `${ko ? '주말 동안' : 'This weekend'} ${fmt(lo)} ~ ${fmt(hi)}`;
-    w.hidden = false;
+    let lo = Infinity, hi = -Infinity;
+    for (const x of xs) { if (x < lo) lo = x; if (x > hi) hi = x; }
+    const cur = v?.px ?? xs[xs.length - 1];
+    const t = ko ? `최근 24시간 저 ${fmt(lo)} — 고 ${fmt(hi)}` : `24h low ${fmt(lo)} — high ${fmt(hi)}`;
+    const tt = el('rgt');
+    if (tt && tt.textContent !== t) tt.textContent = t;
+    const dot = el('rgd');
+    const pos = `${(hi > lo ? Math.min(1, Math.max(0, (cur - lo) / (hi - lo))) : 0.5) * 100}%`;
+    if (dot && dot.style.left !== pos) dot.style.left = pos;
+    if (w.hidden) w.hidden = false;
   }
 
   // ── 거래 시간 카드(분 경계마다): 진행 중 구간 = 앰버 채움 + "지금", 닫혀 있으면 다음 구간 = 앰버 테두리 + "다음"(동시에 나오지 않음)
@@ -326,11 +363,13 @@ onPage('stock', (root) => {
   //  - 서버 확정값이 오면(제출 응답 또는 2분마다 /api/base 재확인) 조용히 교체
   let baseSrc: 'server' | 'own' | null = base !== null ? 'server' : null;
   let ownTry = 0;
+  let serverKind: string | null = q.baseKind;
   let ownT: () => void = () => {}, recheckT: () => void = () => {};
   b.add(() => { ownT(); recheckT(); });
   function useServer(x: Awaited<ReturnType<typeof fetchBase>>, closeTs: number) {
     const y = x?.base[q.t];
     if (!y || y.ts !== closeTs || closeTs !== lc.close) return false;
+    serverKind = y.kind ?? null;
     if (baseSrc !== 'server' || base !== y.px) { baseSrc = 'server'; showBase(y.px); }
     recheckT();
     return true;
@@ -338,6 +377,9 @@ onPage('stock', (root) => {
   const isServer = () => baseSrc === 'server';
   async function own(closeTs: number) {
     if (closeTs !== lc.close || baseSrc === 'server') return;
+    // 마감 직후: 마감 직전 1분봉이 확정되기 전에 읽으면 그 순간 값(≈현재가)이 기준가로 굳을 수 있어 30초 뒤에
+    const wait = closeTs + 30_000 - Date.now();
+    if (wait > 0) { ownT(); ownT = clock.after(wait, () => own(closeTs)); return; }
     const m = await import('./base-est');
     const e = await m.estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
     if (closeTs !== lc.close || isServer()) return; // 계산하는 사이 서버 값이 왔으면 그대로
@@ -356,7 +398,12 @@ onPage('stock', (root) => {
     baseSrc = base !== null ? baseSrc : null;
     ownTry = 0;
     fetchBase().then((x) => {
-      if (x?.fx?.rate) rate = x.fx.rate;
+      if (x?.fx?.rate) {
+        rate = x.fx.rate; fx = x.fx;
+        const f = el('fx'); const ft = fxText(fx, lang);
+        if (f && f.textContent !== ft) f.textContent = ft;
+        const v = get(headSym); if (v) paint();
+      }
       if (useServer(x, closeTs)) return;
       if (base === null || baseSrc !== 'server') own(closeTs);
       // 서버 확정 전이면 2분마다 다시 확인(엣지 캐시 60초)
@@ -365,6 +412,16 @@ onPage('stock', (root) => {
     });
   }
   loadBase();
+
+  // ── 진단 모드(?debug=1): 평소 번들에 넣지 않고 이때만 동적 import
+  if (new URLSearchParams(location.search).get('debug') === '1') {
+    import('./debug').then((m) => b.add(m.startDebug(() => ({
+      fx,
+      base: base === null ? null : { px: base, src: baseSrc === 'own' ? 'own' : serverKind === 'official' ? 'official' : 'server', closeTs: lc.close },
+      lastAt,
+      head: `${vOf(headSym).ex}:${headSym}`,
+    }))));
+  }
 
   // ── ⓘ 기준가 팝오버
   const binfo = el('binfo'), bpop = el('bpop');

@@ -4,15 +4,21 @@
 //  - IP당 분당 20건까지(429). IP는 해시로만 저장
 //  - 서로 다른 IP 2건 이상이 0.01% 이내로 일치하면 그 값(일치한 값들의 중앙값)을 closes에 저장(이미 있으면 덮어쓰지 않음)
 //    → /api/base 응답(KV 'base')에도 바로 반영
-import universe from '../../../data/universe.json';
 import { lastClose, type Market } from '../../../src/lib/market';
 
-interface Env { DB: D1Database; KV: KVNamespace }
+interface Env { DB: D1Database; KV: KVNamespace; ASSETS: Fetcher }
 interface Stock { t: string; mkt: Market; lst?: Market; bm?: string; venues: { ex: string; sym: string }[] }
 
 const MAX_PER_MIN = 20;
 const AGREE = 1e-4; // 0.01%
-const stocks = new Map((universe as unknown as { stocks: Stock[] }).stocks.map((s) => [s.t, s]));
+// 종목 목록은 번들에 넣지 않고(종목 수에 따라 커짐) 같은 배포의 정적 /venues.json을 읽는다(isolate당 1회 캐시)
+let stocksP: Promise<Map<string, Stock>> | null = null;
+function loadStocks(env: Env, origin: string) {
+  return (stocksP ??= env.ASSETS.fetch(`${origin}/venues.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<Stock[]>) : Promise.reject(new Error(`venues ${r.status}`))))
+    .then((xs) => new Map(xs.map((s) => [s.t, s])))
+    .catch((e) => { stocksP = null; throw e; }));
+}
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 async function ipHash(req: Request) {
@@ -25,6 +31,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   let b: { symbol?: unknown; closeTime?: unknown; price?: unknown };
   try { b = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
   const { symbol, closeTime, price } = b ?? {};
+  let stocks: Map<string, Stock>;
+  try { stocks = await loadStocks(env, new URL(request.url).origin); } catch { return json({ error: 'unavailable' }, 503); }
   const s = typeof symbol === 'string' ? stocks.get(symbol) : undefined;
   if (!s || s.bm !== 'bn') return json({ error: 'unsupported symbol' }, 400);
   if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) return json({ error: 'bad price' }, 400);

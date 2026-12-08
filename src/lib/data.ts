@@ -19,7 +19,7 @@ export interface Stock {
 }
 export interface VenueSnap { px: number; ox: number | null; f: number | null; sp: number | null; vol: number }
 interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseKind?: 'official' | 'provisional' | null; baseSrc: string | null }
-export interface Fx { rate: number; src: 'interbank' | 'usdt'; date: string; ts: number }
+export interface Fx { rate: number; src: import('./fx').FxSrc; date: string; ts: number }
 interface Snapshot { ts: number; fx: Fx; q: Record<string, Quote> }
 
 export interface VenueQuote extends Venue, VenueSnap {}

@@ -10,6 +10,7 @@ import { fetchBase, cachedBase } from './base';
 import { liveChg } from './state';
 import { bag } from './page';
 import { lastClose } from '../lib/market';
+import * as clock from './clock';
 
 /** hv 행: [이름, 상장시장, 종류, 기준가, 기준시각, 헤드라인 "ex:sym", 다른 거래소 "ex:sym,…"(거래대금 순), 로고, 레버리지, 기준가방식, 펀딩주기] */
 export type HvRow = [string, 'US' | 'KR', 'stock' | 'etf' | 'index', number | null, number | null, string, string, 0 | 1, 0 | 1, string, number];
@@ -148,7 +149,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   b.add(onState(() => { for (const t of subs.keys()) paint(t); }));
 
   // 기준가·환율 최신화(D1/KV). 이 브라우저가 계산해 둔 값도 사용
-  const ready = fetchBase().then((x) => {
+  const applyServer = () => fetchBase().then((x) => {
     if (x?.fx?.rate) rate = x.fx.rate;
     for (const [t, r] of Object.entries(hv.q)) {
       const y = x?.base[t], c = closeOf(r);
@@ -158,6 +159,26 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     for (const t of subs.keys()) paint(t);
     for (const t of new Set(seen.values())) paintBase(t);
   });
+  const ready = applyServer();
+
+  // 페이지를 연 채로 정규장이 마감되면(예: 06:00 KST 미국 마감) 그 시장 행의 기준가를 새 마감 기준으로 바꾼다.
+  // 지난 마감 값은 쓰지 않고(—), 서버 값 → 이 브라우저 계산(onClose 구독자, 홈은 wl-base) 순으로 채운다
+  const closeCbs = new Set<() => void>();
+  b.add(clock.minute(() => {
+    const now = Date.now();
+    let changed = false;
+    for (const m of ['US', 'KR'] as const) {
+      const c = lastClose(m, now).close;
+      if (c === close[m]) continue;
+      close[m] = c;
+      changed = true;
+      for (const [t, r] of Object.entries(hv.q)) if (r[1] === m) { base.set(t, r[4] === c ? r[3] : null); own.delete(t); }
+    }
+    if (!changed) return;
+    for (const t of subs.keys()) paint(t);
+    for (const t of new Set(seen.values())) paintBase(t);
+    applyServer().then(() => closeCbs.forEach((f) => f()));
+  }));
 
   /** 기준가 주입: 이 브라우저가 계산한 값(own=true, "추정") 또는 서버 확정값 */
   function setBase(t: string, px: number, isOwn: boolean) {
@@ -169,5 +190,5 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   /** 이 마감의 기준가 시각(UTC ms) */
   const closeFor = (t: string) => (hv.q[t] ? closeOf(hv.q[t]) : 0);
 
-  return { rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
+  return { onClose: (f: () => void) => { closeCbs.add(f); return () => closeCbs.delete(f); }, rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
 }

@@ -81,13 +81,31 @@ export function sparkline(o: SparkOpts) {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(0, by); ctx.lineTo(w, by); ctx.stroke();
       ctx.restore();
-      const label = o.baseLabel();
-      const tw = ctx.measureText(label).width;
-      const ly = by + 3 + 12 > h ? by - 15 : by + 3;
-      ctx.fillStyle = css('--card');
-      ctx.fillRect(w - tw - 8, ly - 1, tw + 6, 13);
-      ctx.fillStyle = mu;
-      ctx.fillText(label, w - tw - 5, ly);
+    }
+    // 라벨 자리: 점선 아래(기본)·위 중 가격 선이 지나가지 않는 쪽. 둘 다 겹치면 카드 배경 띠를 깔고 선 위에 그린다
+    let baseLbl: { text: string; x: number; y: number; tw: number; over: boolean } | null = null;
+    if (base) {
+      const by = Math.round(y(base)) + 0.5;
+      const text = o.baseLabel();
+      const tw = ctx.measureText(text).width;
+      const lx = w - tw - 8, rx = w - 2;
+      const hits = (top: number) => {
+        if (top < 0 || top + 13 > h) return true;
+        for (let i = 0; i <= n; i++) {
+          const xi = x(i);
+          if (xi < lx - 2) continue;
+          if (xi > rx + 2) break;
+          const yi = y(px[i]);
+          if (yi >= top - 2 && yi <= top + 15) return true;
+          // 이웃 점과의 선분이 라벨 상자를 가로지르는 경우
+          if (i > 0) { const yp = y(px[i - 1]); if ((yp < top && yi > top + 13) || (yp > top + 13 && yi < top)) return true; }
+        }
+        return false;
+      };
+      const below = by + 3, above = by - 15;
+      const pref = below + 13 > h ? [above, below] : [below, above];
+      const free = pref.find((t) => !hits(t));
+      baseLbl = { text, x: w - tw - 5, y: free ?? Math.max(0, Math.min(h - 13, pref[0])), tw, over: free === undefined };
     }
 
     ctx.beginPath();
@@ -96,6 +114,13 @@ export function sparkline(o: SparkOpts) {
     ctx.lineJoin = 'round';
     ctx.strokeStyle = color;
     ctx.stroke();
+
+    if (baseLbl) {
+      ctx.fillStyle = css('--card');
+      ctx.fillRect(baseLbl.x - 3, baseLbl.y - 1, baseLbl.tw + 6, 14); // 배경 띠(카드 배경색): 겹칠 때 선을 가린다
+      ctx.fillStyle = mu;
+      ctx.fillText(baseLbl.text, baseLbl.x, baseLbl.y);
+    }
 
     // y축 최대·최소 라벨(왼쪽, 실제 데이터 최고·최저)
     ctx.fillStyle = mu;

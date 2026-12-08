@@ -1,4 +1,4 @@
-// 홈 관심종목 행 기준가 직접 계산(동적 import). 대상: 관심종목 카드 행 중 서버 기준가도, 이 브라우저 캐시도 없는 행만.
+// 홈 지수 타일·관심종목 행 기준가 직접 계산(동적 import). 대상: 서버 기준가도, 이 브라우저 캐시도 없는 행만.
 //  - 종목 페이지와 같은 계산(estimateBase → fetchBaseApprox): Binance는 indexPriceKlines 1m·startTime 지정·limit 2(weight 1), HL은 candleSnapshot
 //  - 순차 실행, 요청 사이 300ms 이상, 한 번에 최대 15개. 첫 실시간 가격 표시 뒤 유휴 시간에 시작(호출하는 쪽에서)
 //  - 결과는 마감 시각 키로 localStorage(wg:b:<티커> = { ts: 마감 시각, px })에 캐시: 확정된 과거 기준가라 허용(실시간 가격 캐시 아님)
@@ -30,7 +30,7 @@ export function startWlBase(q: Record<string, HvRow>, tickers: () => string[], r
   let round = 0;
   const run = async () => {
     if (!alive()) return;
-    const need = tickers().filter((t) => q[t] && q[t][2] !== 'index' && rows.base(t) === null && rows.closeFor(t) > 0);
+    const need = tickers().filter((t) => q[t] && rows.base(t) === null && rows.closeFor(t) > 0); // 지수 타일 포함(HL 1분봉)
     let missing = 0, done = 0;
     for (const t of need) {
       if (!alive()) return;
@@ -40,9 +40,12 @@ export function startWlBase(q: Record<string, HvRow>, tickers: () => string[], r
       if (bm === 'bn' && blockedUntil('bn') > Date.now()) return;
       if (done >= MAX_PER_PASS) { missing++; continue; }
       const closeTs = rows.closeFor(t);
+      // 마감 직후 1분봉(마감 직전 분)이 확정되기 전이면 다음 라운드에
+      if (Date.now() < closeTs + 30_000) { missing++; continue; }
       done++;
       const e = await estimateBase(t, r[1], bm, venuesOf(r), closeTs);
-      if (!alive() || rows.closeFor(t) !== closeTs) return;
+      if (!alive()) return;
+      if (rows.closeFor(t) !== closeTs) continue;
       if (e) {
         if (rows.base(t) === null) rows.setBase(t, e.px, true);
         if (bm === 'bn' && e.src.startsWith('bn:')) submitBase(t, closeTs, e.px).then((px) => { if (px && alive() && rows.closeFor(t) === closeTs) rows.setBase(t, px, false); });

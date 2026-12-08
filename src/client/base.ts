@@ -3,7 +3,7 @@ import { API_BASE } from '../config';
 import { get } from './prefs';
 
 export interface BaseResp {
-  fx: { rate: number; src: 'interbank' | 'usdt'; date: string } | null;
+  fx: import('../lib/fx').FxInfo | null;
   base: Record<string, { px: number; ts: number; kind?: 'official' | 'provisional'; src?: string }>;
 }
 

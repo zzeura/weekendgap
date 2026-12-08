@@ -43,7 +43,6 @@ html[data-theme=light] .i-sun,html:not([data-theme=light]) .i-moon{display:none}
 .hd-px{display:none;flex-direction:column;align-items:flex-end;line-height:1.2;font-size:13px;font-weight:700;min-width:0;white-space:nowrap}
 .hd-px .chg{font-size:12px;font-weight:600}
 html[data-mini] .hd-px{display:flex}
-.hd .star{width:40px;height:40px}
 
 /* 검색 */
 .sr{position:relative;flex:1;min-width:0}
@@ -54,7 +53,7 @@ html[data-mini] .hd-px{display:flex}
 .hd-st .sr{display:none}
 .hd-st.sopen .sr{display:block;position:absolute;left:16px;right:16px;top:8px;z-index:2}
 .hd-st.sopen .sr-in{background:var(--card)}
-.dd{position:absolute;left:0;right:0;top:46px;background:var(--card);border:1px solid var(--line);border-radius:var(--rb);padding:4px;max-height:70vh;overflow:auto;z-index:30}
+.dd{position:absolute;left:0;right:0;top:46px;background:var(--card);border:1px solid var(--line);border-radius:var(--rb);padding:4px;max-height:min(70vh,calc(100dvh - var(--hh) - 16px));overflow:auto;overscroll-behavior:contain;z-index:30}
 .dd[hidden]{display:none}
 .dd-h{font-size:12px;color:var(--lb);padding:6px 10px 2px}
 .dd-i{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border-radius:10px;cursor:pointer}
@@ -147,8 +146,6 @@ html[data-theme=light] .ic:not(.icf){box-shadow:0 0 0 1px var(--line)}
 .sk *,.skr [data-f] *{color:transparent!important}
 @keyframes skm{to{background:var(--sk2)}}
 /* 자릿수 플래시(글자색만 200ms) */
-@keyframes fdu2{from{color:var(--up)}}@keyframes fdd2{from{color:var(--down)}}
-.fdu{animation:fdu2 .2s ease-out}.fdd{animation:fdd2 .2s ease-out}
 
 /* 종목 페이지 */
 .sg{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
@@ -168,7 +165,9 @@ html[data-theme=light] .ic:not(.icf){box-shadow:0 0 0 1px var(--line)}
 @keyframes pl{50%{opacity:.4}}
 .stl.off .dot{background:var(--lb);animation:none}
 .pp{margin-top:4px}
-.pp .px{display:block;font-size:44px;font-weight:700;letter-spacing:-.02em;line-height:1.15;background:none;border:0;padding:0;text-align:left;color:var(--tx)}
+.pp-r{display:flex;align-items:center;gap:12px}
+.pp-r .seg{margin-left:auto}
+.pp .px{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:8px;min-width:0;font-size:44px;font-weight:700;letter-spacing:-.02em;line-height:1.15;background:none;border:0;padding:0;text-align:left;color:var(--tx)}
 .pp .px.dim{opacity:.5}
 .pchg{display:inline-block;margin-top:2px;font-size:22px;font-weight:600;white-space:nowrap}
 .bl{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:8px;font-size:14px;color:var(--mu)}
@@ -177,8 +176,15 @@ html[data-theme=light] .ic:not(.icf){box-shadow:0 0 0 1px var(--line)}
 .bpop{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:15;background:var(--card);border:1px solid var(--line);border-radius:var(--rb);padding:12px;font-size:12px;line-height:1.6;color:var(--tx)}
 .bpop p+p{margin-top:4px}.bpop a{color:var(--link);font-weight:600}
 .bpop[hidden]{display:none}
-.wrg{margin-top:4px;font-size:12px;color:var(--lb)}
-.wrg[hidden]{display:none}
+.px2{font-size:15px;font-weight:600;letter-spacing:0;color:var(--mu)}
+.rgn{margin-top:4px;font-size:12px;color:var(--mu)}
+.rgn[hidden],.btm[hidden]{display:none}
+.btm{font-size:12px;color:var(--lb)}
+.rg{margin-top:12px;font-size:12px;color:var(--lb)}
+.rg[hidden]{display:none}
+.rg-b{position:relative;height:4px;margin-top:6px;border-radius:2px;background:var(--line)}
+.rg-b i{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--tx)}
+.nm .star{width:40px;height:40px}
 .ch{padding:12px}
 .tabs{display:flex;gap:4px;margin-bottom:8px}
 .tabs button{min-height:32px;padding:0 12px;border-radius:var(--rb);font-size:12px;font-weight:600;color:var(--mu)}
@@ -262,7 +268,7 @@ html[data-theme=light] .tabs button[aria-pressed=true]{color:var(--badge-tx)}
   .sp-c{height:280px}
   .ad{height:90px}
 }
-@media (prefers-reduced-motion:reduce){.dot.pl,.sk,.skr [data-f],.fdu,.fdd{animation:none}}
+@media (prefers-reduced-motion:reduce){.dot.pl,.sk,.skr [data-f]{animation:none}}
 html[data-theme=light] .star[aria-pressed=true]{color:var(--link)}
 /* 관심종목 편집 모드: 손잡이·삭제 버튼, 별·가격·스파크라인 숨김 */
 .wl-ed{font-size:14px;font-weight:600;min-height:32px;padding:0 4px}
@@ -287,7 +293,7 @@ body,main{overflow-x:clip}
 /* 이름 줄: 공유·$|원이 들어가도록 이름이 먼저 말줄임 */
 .nm h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nm-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nm .ic,.nm .share,.nm .seg{flex:none}
+.nm .ic,.nm .share,.nm .star,.pp-r .seg{flex:none}
 /* 상태 줄: 오른쪽 거래소명도 줄어들 수 있게 */
 .stl #stx{flex:1 1 auto}
 .stl .ven{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

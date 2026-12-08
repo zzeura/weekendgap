@@ -257,17 +257,13 @@ export function mondayOpenSentence(mkt: Market): string {
 }
 
 /**
- * 기준 문구: 기준 종가의 거래일(시장 현지)을 방문자 기준(KST) 오늘·어제와 비교.
- * 같으면 "오늘 종가", 하루 전이면 "어제 종가", 그보다 앞이면 "금요일 종가". 한국 상장은 '선물 마감'.
+ * 기준 문구: 기준 종가의 거래일(시장 현지) 요일. "금요일 종가", 한국 상장은 "금요일 선물 마감".
  */
-export function basisWord(baseDate: string, now: number, lang: 'ko' | 'en', futuresClose = false): string {
-  const kst = localParts('Asia/Seoul', now);
+export function basisWord(baseDate: string, _now: number, lang: 'ko' | 'en', futuresClose = false): string {
+  // "어제/오늘"은 미국·한국 시차 때문에 애매해서(06:00 KST 미국 마감 등) 항상 요일로 쓴다: "월요일 종가", "월요일 선물 마감"
   const [cy, cm, cd] = baseDate.split('-').map(Number);
-  const diff = Math.round((Date.UTC(kst.y, kst.m - 1, kst.d) - Date.UTC(cy, cm - 1, cd)) / DAY);
   const wd = weekdayOf(cy, cm, cd);
   const w = lang === 'ko' ? (futuresClose ? '선물 마감' : '종가') : (futuresClose ? 'futures close' : 'close');
-  if (diff <= 0) return lang === 'ko' ? `오늘 ${w}` : `today's ${w}`;
-  if (diff === 1) return lang === 'ko' ? `어제 ${w}` : `yesterday's ${w}`;
   return lang === 'ko' ? `${WD_KO[wd]}요일 ${w}` : `${WD_EN[wd]} ${w}`;
 }
 

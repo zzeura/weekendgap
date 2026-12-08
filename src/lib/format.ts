@@ -12,8 +12,21 @@ function n(min: number, max: number): Intl.NumberFormat {
 /** USD 가격: 1 미만은 소수 4자리, 그 외 2자리 */
 export const usd = (px: number) => `$${n(px < 1 ? 4 : 2, px < 1 ? 4 : 2).format(px)}`;
 
-/** 변화액: 기준 가격과 같은 소수 자릿수로(1달러 미만 변화도 $0.64처럼 2자리) */
-export const usdLike = (v: number, ref: number) => `$${n(ref < 1 ? 4 : 2, ref < 1 ? 4 : 2).format(v)}`;
+/** 달러 가격의 소수 자릿수: $1 이상 2자리, 미만 4자리 */
+export const usdDigits = (px: number) => (px < 1 ? 4 : 2);
+/** 소수 d자리 반올림(화면에 보이는 값) */
+export const roundTo = (v: number, d: number) => { const k = 10 ** d; return Math.round(v * k) / k; };
+/** 변화액: 기준 가격과 같은 소수 자릿수로(가격이 $1 이상이면 2자리, 미만이면 4자리) */
+export const usdLike = (v: number, ref: number) => `$${n(usdDigits(ref), usdDigits(ref)).format(v)}`;
+/**
+ * 등락 금액(달러): 화면에 보이는 가격끼리의 차이. 현재가·기준가를 각자 표시 자릿수로 반올림한 뒤 빼고,
+ * 현재가와 같은 자릿수로 표시한다(부호 제외 절댓값 문자열과 부호 판단용 값을 돌려준다)
+ */
+export function usdDiff(px: number, base: number): { v: number; text: string } {
+  const d = usdDigits(px);
+  const v = roundTo(roundTo(px, d) - roundTo(base, usdDigits(base)), d);
+  return { v, text: usdLike(Math.abs(v), px) };
+}
 
 /** 지수: 통화 없이 포인트 */
 export const pts = (v: number) => n(2, 2).format(v);

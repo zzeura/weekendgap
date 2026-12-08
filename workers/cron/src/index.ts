@@ -19,6 +19,8 @@ import classify from '../../../data/classify.json';
 import { officialClose, type EodProvider } from '../../../src/lib/eod';
 import { fetchBaseApprox, baseAt, type BaseMethod } from '../../../src/lib/base';
 import bundledUniverse from '../../../data/universe.json';
+import { DUNAMU_FX_URL, parseDunamu } from '../../../src/lib/fx-fetch';
+import type { FxInfo } from '../../../src/lib/fx';
 
 interface Env {
   DB: D1Database;
@@ -110,8 +112,10 @@ async function recordCloses(env: Env, mkt: Market, s: Session, list: Stock[]) {
   const done = new Set((await env.DB.prepare('SELECT t FROM closes WHERE date = ? AND mkt = ?').bind(s.date, mkt).all<{ t: string }>()).results.map((r) => r.t));
   const now = Date.now();
   const batch: D1PreparedStatement[] = [];
-  // 하위 요청 한도(무료 50) 안에서: 실행당 최대 40종목, 남은 종목은 다음 실행에서
-  for (const x of list.filter((x) => x.bm !== 'bn' && !done.has(x.t)).slice(0, 40)) {
+  // 하위 요청 한도(무료 50) 안에서: 실행당 최대 40종목, 남은 종목은 다음 실행에서.
+  // 지수(S&P500·나스닥100·코스피200)를 먼저: 2026-12-08 S&P500(목록 81번째)이 3번째 실행 몫이었다가 실패 재시도에 밀려 15분 창 안에 기록되지 않았다
+  const todo = list.filter((x) => x.bm !== 'bn' && !done.has(x.t)).sort((a, b) => Number(b.kind === 'index') - Number(a.kind === 'index'));
+  for (const x of todo.slice(0, 40)) {
     try {
       const r = await fetchBaseApprox(mkt, x.bm ?? 'hl', x.venues, s.close, (body) => hl(body));
       if (r) batch.push(stmt.bind(x.t, mkt, s.date, s.close, r.px, r.src, now));
@@ -188,10 +192,14 @@ async function recordOpens(env: Env, mkt: Market, s: Session, list: Stock[]) {
   if (batch.length) await env.DB.batch(batch);
 }
 
-/** 환율: ECB 기준(Frankfurter) → 실패 시 Upbit KRW-USDT(김프 포함, 라벨 구분) */
+/** 환율(src/lib/fx.ts 참고): 하나은행 실시간 매매기준율(두나무) → ECB(Frankfurter) → Upbit KRW-USDT(김프 포함, 라벨 구분) */
 async function refreshFx(env: Env) {
-  let fx: { rate: number; src: 'interbank' | 'usdt'; date: string } | null = null;
+  let fx: FxInfo | null = null;
   try {
+    const r = await fetch(DUNAMU_FX_URL, { headers: { accept: 'application/json' } });
+    if (r.ok) fx = parseDunamu(await r.json());
+  } catch { /* 대체 */ }
+  if (!fx) try {
     const r = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=KRW');
     const j = (await r.json()) as { date: string; rates: { KRW: number } };
     if (j.rates?.KRW > 0) fx = { rate: j.rates.KRW, src: 'interbank', date: j.date };
@@ -199,12 +207,12 @@ async function refreshFx(env: Env) {
   if (!fx) {
     const r = await fetch('https://api.upbit.com/v1/ticker?markets=KRW-USDT');
     const j = (await r.json()) as { trade_price: number; trade_timestamp: number }[];
-    fx = { rate: j[0].trade_price, src: 'usdt', date: new Date(j[0].trade_timestamp).toISOString().slice(0, 10) };
+    fx = { rate: j[0].trade_price, src: 'usdt', date: new Date(j[0].trade_timestamp).toISOString().slice(0, 10), ts: j[0].trade_timestamp };
   }
-  // 값이 바뀔 때만 쓴다(ECB 환율은 하루 1번 바뀐다)
-  const next = JSON.stringify(fx);
-  if ((await env.KV.get('fx')) === next) return false;
-  await env.KV.put('fx', next);
+  // 값(환율·출처)이 바뀔 때만 쓴다(KV 무료 쓰기 한도). 갱신 시각만 바뀐 경우는 쓰지 않는다
+  const cur = await env.KV.get<FxInfo>('fx', 'json');
+  if (cur && cur.rate === fx.rate && cur.src === fx.src) return false;
+  await env.KV.put('fx', JSON.stringify(fx));
   return true;
 }
 
@@ -295,9 +303,9 @@ async function run(env: Env, now: number) {
     if (now >= lc.close + 30 * MIN && now < nextSession(mkt, lc.close).open) {
       jobs.push(recordOfficialCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
     }
-    // 기준가 추정: 근사 시각(미국 16:00, 한국 15:30)의 1분봉이 확정된 뒤 15분 동안(5분마다 3회) 시도(남은 종목만)
+    // 기준가 추정: 근사 시각(미국 16:00, 한국 15:30)의 1분봉이 확정된 뒤 45분 동안(5분마다 9회) 시도(남은 종목만, 다 차면 즉시 끝)
     const at = baseAt(mkt, 'hl', lc.close);
-    if (now >= at + 2 * MIN && now < at + 17 * MIN) jobs.push(recordCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
+    if (now >= at + 2 * MIN && now < at + 47 * MIN) jobs.push(recordCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
     const cands = [todaySession(mkt, now)].filter((x): x is Session => !!x);
     for (const s of cands) {
     if (isFirstDayAfterBreak(mkt, s)) {

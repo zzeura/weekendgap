@@ -13,6 +13,7 @@ import { venueShort } from '../lib/venues';
 import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
 import { sourceLabel } from '../lib/eod';
+import { fxText } from '../lib/fx';
 
 interface Props { s: StockVM; lang: Lang }
 const { s, lang } = Astro.props;
@@ -86,35 +87,43 @@ const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
           <button class="share" type="button" id="share" aria-label={ko ? '공유' : 'Share'}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
           </button>
-          {!isIdx && (
-            <div class="seg" role="group" aria-label={ko ? '표시 통화' : 'Currency'}>
-              <button type="button" data-curm={curm} data-curset="usd" aria-pressed={isKR ? 'false' : 'true'}>$</button><button type="button" data-curm={curm} data-curset="krw" aria-pressed={isKR ? 'true' : 'false'}>{ko ? '원' : '₩'}</button>
-            </div>
-          )}
+          <button class="star" type="button" data-t={s.t} aria-pressed="false" aria-label={d.watchAdd}></button>
         </div>
 
         {s.retired ? (
-          <div class="card retired" role="status" style="margin-top:16px">{ko ? '현재 거래되는 주말 선물이 없어요' : 'No weekend futures are trading now'}</div>
+          <div class="card retired" role="status" style="margin-top:16px">{ko ? '현재 거래되는 해외 선물이 없어요' : 'No offshore futures are trading now'}</div>
         ) : (
           <Fragment>
             <p class="stl" id="stl"><span class="dot pl"></span><span id="stx">&nbsp;</span><span class="ven" id="svn">{head ? venueShort(head, lang) : ''}</span></p>
             <div class="pp">
-              <button type="button" class="px num sk" id="px" aria-label={ko ? '현재 가격(달러·원화 전환)' : 'Price (switch USD/KRW)'}><span class="c-usd">{pxU}</span><span class="c-krw">{pxK}</span></button>
+              <div class="pp-r">
+                <button type="button" class="px num sk" id="px" aria-label={ko ? '현재 가격(달러·원화 전환)' : 'Price (switch USD/KRW)'}><span class="c-usd">{pxU}</span><span class="c-krw">{pxK}</span>{!isIdx && <small class="px2" id="px2"><span class="c-usd">{pxK}</span><span class="c-krw">{pxU}</span></small>}</button>
+                {!isIdx && (
+                  <div class="seg" role="group" aria-label={ko ? '표시 통화' : 'Currency'}>
+                    <button type="button" data-curm={curm} data-curset="usd" aria-pressed={isKR ? 'false' : 'true'}>$</button><button type="button" data-curm={curm} data-curset="krw" aria-pressed={isKR ? 'true' : 'false'}>{ko ? '원' : '₩'}</button>
+                  </div>
+                )}
+              </div>
               <span class="pchg sk" id="chg">▲0.00% <span class="c-usd">+$0.00</span><span class="c-krw">+₩0,000</span></span>
+              <p class="rgn" id="rgn" hidden>{ko ? '지금은 정규장 거래 중 · 이 가격은 해외 선물 기준이에요' : 'Regular session is open · this price is from offshore futures'}</p>
             </div>
             <div class="bl" id="basis">
               <span id="basis-t">{baseDate ? basisWord(baseDate, now, lang, isKR) : (ko ? '기준가' : 'Base')}</span>
               <b class="num" id="basis-v"><span class="c-usd">{s.base !== null ? usd(s.base) : '—'}</span><span class="c-krw">{s.base !== null ? krw(s.base * rate) : '—'}</span></b>
               <span>{ko ? '대비' : ''}</span>
               {est && <span id="basis-k2">· {ko ? '추정' : 'est.'}</span>}
+              <span class="btm num" id="btm" hidden></span>
               <button class="bi" type="button" id="binfo" aria-expanded="false" aria-controls="bpop" aria-label={ko ? '기준가 설명' : 'About the base price'}>ⓘ</button>
               <div class="bpop" id="bpop" role="dialog" hidden>
                 <p id="bpop-t">{basisNote}</p>
-                {!isIdx && <p id="fx">{snapshot.fx.src === 'usdt' ? d.fxUsdt : `${ko ? '원화 환산' : 'FX'} ${rate.toLocaleString('en-US', { maximumFractionDigits: 2 })}원/$ (${snapshot.fx.date.slice(5).replace('-', '/')} ECB)`}</p>}
+                {!isIdx && <p id="fx">{fxText(snapshot.fx, lang)}</p>}
                 <a href={`/${lang}/methodology#base`}>{ko ? '기준가 방법론 →' : 'Methodology →'}</a>
               </div>
             </div>
-            <p class="wrg num" id="wrg" hidden></p>
+            <div class="rg num" id="rg" hidden>
+              <p class="rg-t" id="rgt">&nbsp;</p>
+              <div class="rg-b" aria-hidden="true"><i id="rgd"></i></div>
+            </div>
           </Fragment>
         )}
       </section>

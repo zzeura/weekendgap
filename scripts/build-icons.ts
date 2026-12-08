@@ -99,6 +99,7 @@ async function render(img: Buffer, kind: Kind): Promise<Buffer> {
 }
 
 const result: Record<string, { kind: Kind | 'fallback'; hash?: string }> = {};
+let errors = 0; // 예외(네트워크·변환 실패) 수: 하나라도 있으면 끝에서 종료 코드 1(실패를 삼키지 않음, 받은 아이콘은 저장된 상태)
 for (const { t } of universe.stocks) {
   const out = new URL(`${t}.webp`, DIR);
   if (FORCE_FALLBACK.has(t)) {
@@ -118,6 +119,7 @@ for (const { t } of universe.stocks) {
     fs.writeFileSync(out, await render(raw, kind));
     result[t] = { kind, hash: crypto.createHash('sha1').update(raw).digest('hex').slice(0, 10) };
   } catch (e) {
+    errors++;
     console.warn(`· ${t}: ${(e as Error).message}`);
   }
 }
@@ -145,4 +147,9 @@ if (sheetAt > 0) {
   const rows = Math.ceil(files.length / cols);
   await sharp({ create: { width: cols * cell, height: rows * (cell + 14), channels: 3, background: '#0B0D10' } }).composite(comp).png().toFile(process.argv[sheetAt + 1]);
   console.log(`sheet: ${process.argv[sheetAt + 1]}`);
+}
+
+if (errors) {
+  console.error(`! build-icons: ${errors}개 종목에서 오류`);
+  process.exitCode = 1;
 }

@@ -376,3 +376,9 @@ addEventListener('pagehide', () => {
 });
 
 (window as any).__wgS = 1; // <head> 인라인 스크립트: 이미 스토어가 있으면(사이트 내 이동) 새 연결을 열지 않는다
+
+/** 진단 패널(?debug=1)용: 소켓별 연결 여부와 구독 스트림 수 */
+export function debugState() {
+  const keys: SockKey[] = ['hl', 'bn:market', 'bn:public'];
+  return keys.map((k) => ({ key: k, open: sockOpen(k), subs: wanted(`${k}|`).length }));
+}

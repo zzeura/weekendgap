@@ -7,6 +7,7 @@ import { getJson, hlInfo, metaAndAssetCtxs, sleep } from './lib/net.ts';
 import { lastClose, type Market } from '../src/lib/market.ts';
 import { fetchBaseApprox, type BaseMethod } from '../src/lib/base.ts';
 import { SITE } from '../src/config.ts';
+import { DUNAMU_FX_URL, parseDunamu } from '../src/lib/fx-fetch.ts';
 
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number }
 interface Stock { t: string; mkt: Market; lst?: Market; bm?: BaseMethod; venues: Venue[] }
@@ -16,8 +17,12 @@ const universe = JSON.parse(fs.readFileSync(new URL('universe.json', DATA), 'utf
 const retired = JSON.parse(fs.readFileSync(new URL('retired.json', DATA), 'utf8')) as Record<string, string>;
 const HOUR_PER_YEAR = 24 * 365;
 
-/** 환율: 1순위 ECB 기준환율(Frankfurter, 은행간 기준) · 2순위 Upbit KRW-USDT(김프 포함) */
+/** 환율(src/lib/fx.ts): 1순위 하나은행 실시간 매매기준율(두나무) · 2순위 ECB 기준환율(Frankfurter) · 3순위 Upbit KRW-USDT(김프 포함) */
 export async function fetchFx() {
+  try {
+    const d = parseDunamu(await getJson<unknown>(DUNAMU_FX_URL));
+    if (d) return { ...d, ts: d.ts ?? Date.now() };
+  } catch { /* 대체 소스로 */ }
   try {
     const r = await getJson<{ date: string; rates: { KRW: number } }>('https://api.frankfurter.dev/v1/latest?base=USD&symbols=KRW');
     if (r.rates?.KRW > 0) return { rate: r.rates.KRW, src: 'interbank' as const, date: r.date, ts: Date.now() };
@@ -111,7 +116,8 @@ async function main() {
     if (d?.kind === 'official') { base = d.px; baseKind = 'official'; baseSrc = d.src ?? null; }
     else {
       const bm = s.bm ?? 'hl';
-      if (bm !== 'bn' || binanceOk) { // Binance 인덱스는 빌드 서버에서 막힌다(로컬 빌드만 가능)
+      // 마감 1분 안에는 마감 직전 1분봉이 확정되지 않았을 수 있다(그 순간 값 ≈ 현재가가 기준가로 굳는 것 방지) → 브라우저·Worker가 채운다
+      if ((bm !== 'bn' || binanceOk) && now - close >= 60_000) { // Binance 인덱스는 빌드 서버에서 막힌다(로컬 빌드만 가능)
         try {
           const vs = s.venues.map((x) => ({ ...x, vol: v[x.sym]?.vol ?? 0 }));
           const r = await fetchBaseApprox(lst, bm, vs, close, bm === 'bn' ? undefined : (body) => hlCandle(body));

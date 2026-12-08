@@ -30,7 +30,7 @@ const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(all.map((s) => { const 
         <p class="note" id="nf-lnote">{ko ? '새로 상장된 선물이에요. 기준가·차트는 다음 갱신 때 추가돼요.' : 'Newly listed futures. Base price and chart come with the next update.'}</p>
       </div>
       <div class="card" id="nf-msg" style="margin-top:16px;padding:16px">
-        <p style="font-size:15px;font-weight:600">{ko ? '아직 해외 거래소에 주말 선물이 없어요' : 'No offshore weekend futures for this stock yet'}</p>
+        <p style="font-size:15px;font-weight:600">{ko ? '이 종목은 아직 해외 거래소에 24시간 선물이 없어요. 그래서 장이 닫힌 시간의 가격을 보여 드릴 수 없어요.' : 'This stock has no 24-hour futures on offshore exchanges yet, so we can’t show its price while the market is closed.'}</p>
         <p class="note" style="margin:8px 0 0">{ko ? '선물이 상장되면 이 페이지가 자동으로 실시간 페이지로 바뀌어요.' : 'When futures list, this page turns into a live page automatically.'}</p>
       </div>
     </section>

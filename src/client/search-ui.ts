@@ -1,5 +1,5 @@
 // 상단 검색창. 인덱스(지원 종목 + 전 종목)는 검색창 포커스 또는 첫 입력 때만 받는다(홈 초기 로드에 포함하지 않음). 서버 호출 없음(정적 JSON).
-// 선물 있는 종목(+지수)은 위, 선물 없는 종목은 회색 "주말 선물 없음". 영문명·티커·한글 별명·초성 모두 매칭.
+// 선물 있는 종목(+지수)은 위, 선물 없는 종목은 회색 "선물 없음". 거래대금이 적은 종목(24h $50만 미만)은 "거래 적음". 영문명·티커·한글 별명·초성 모두 매칭.
 // 아이콘: 검색 결과·최근 검색 모두 같은 아이콘 마크업(iconHtml). 최근 검색은 저장된 값이 아니라 티커로 지원 인덱스를 다시 찾아 그린다.
 import { prepare, search, type Prepared, type SearchItem } from '../lib/search';
 import { iconHtml } from '../lib/icon-color';
@@ -37,8 +37,8 @@ export function initSearch() {
   const lang = getLang();
   const ko = lang === 'ko';
   const L = ko
-    ? { un: '주말 선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음' }
-    : { un: 'No weekend futures', none: 'No match', recent: 'Recent', low: 'Thin trading' };
+    ? { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음' }
+    : { un: 'No futures', none: 'No match', recent: 'Recent', low: 'Thin trading' };
   let items: Prepared[] = [];
   let sel = -1;
   let missT = 0;
@@ -64,7 +64,7 @@ export function initSearch() {
     return `<div class="dd-i${x.s ? '' : ' un'}" role="option" id="ddo${i}" data-i="${i}"${x.h ? ` data-h="${esc(x.h)}"` : ''} aria-selected="${i === sel}">`
       + iconHtml(x.t, !!x.i, 20)
       + `<span class="dd-n">${esc(name)}</span><span class="dd-t">${esc(x.t)}</span><span class="dd-r">`
-      + (x.l ? `<span title="${L.low}">⚠︎</span>` : '')
+      + (x.l ? `<span class="dd-u">${L.low}</span>` : '')
       + (x.s ? '' : `<span class="dd-u">${L.un}</span>`)
       + '</span></div>';
   }
@@ -117,5 +117,11 @@ export function initSearch() {
     const el = (e.target as Element).closest<HTMLElement>('.dd-i');
     if (el) { e.preventDefault(); go(items[Number(el.dataset.i)]); }
   });
-  input.addEventListener('blur', () => setTimeout(() => { open(false); box.closest('.hd')?.classList.remove('sopen'); }, 150));
+  // 닫힌 뒤(Esc·선택 후 등) 포커스가 남아 있는 검색창을 다시 누르면 focus 이벤트가 없으므로 여기서 바로 다시 연다
+  input.addEventListener('pointerdown', () => { if (dd.hidden && document.activeElement === input) { ensure(); render(); } });
+  input.addEventListener('click', () => { if (dd.hidden) { ensure(); render(); } });
+  // 입력 중(검색어가 있을 때)에는 스크롤 등으로 포커스가 빠져도 목록을 유지하고, 검색창 바깥을 누를 때 닫는다
+  const close = () => { open(false); box.closest('.hd')?.classList.remove('sopen'); };
+  input.addEventListener('blur', () => setTimeout(() => { if (!input.value.trim()) close(); }, 150));
+  document.addEventListener('click', (e) => { if (box.isConnected && !dd.hidden && !box.contains(e.target as Node)) close(); });
 }

@@ -106,11 +106,19 @@ onPage('home', () => {
   b.add(() => { ro.disconnect(); cancelAnimationFrame(fitRaf); });
 
   // ── 관심종목 행 기준가: 서버 값·이 브라우저 캐시가 없는 행만 직접 계산(첫 실시간 가격 표시 뒤 유휴 시간에, 코드는 동적 import)
-  const wlTickers = () => [...document.querySelectorAll<HTMLElement>('#wl .wr[data-t], #rec .wr[data-t]')].map((e) => e.dataset.t!);
-  Promise.all([rows.ready, rows.firstShown]).then(() => idle(() => {
+  //    지수 타일도 같은 방식(HL 1분봉)으로 채운다. 마감이 지나 기준가가 바뀌면(rows.onClose) 다시
+  const wlTickers = () => [...document.querySelectorAll<HTMLElement>('#home .ix-i[data-t], #wl .wr[data-t], #rec .wr[data-t]')].map((e) => e.dataset.t!);
+  const fillBases = () => idle(() => {
     if (gone || !wlTickers().some((t) => rows.base(t) === null)) return;
     import('./wl-base').then((m) => m.startWlBase(hv.q, wlTickers, rows, () => !gone));
-  }));
+  });
+  Promise.all([rows.ready, rows.firstShown]).then(fillBases);
+  b.add(rows.onClose(fillBases));
+
+  // ── 진단 모드(?debug=1): 환율·연결 스트림(동적 import)
+  if (new URLSearchParams(location.search).get('debug') === '1') {
+    Promise.all([import('./debug'), fetchBase()]).then(([m, x]) => { if (!gone) b.add(m.startDebug(() => ({ fx: x?.fx ?? null, base: null, lastAt: 0 }))); });
+  }
 
   // ── 관심종목 편집: "편집" → 길게 눌러(모바일)·끌어(데스크톱) 순서 변경, − 로 삭제. 편집 코드는 누를 때 불러온다
   let editing = false;

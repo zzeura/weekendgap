@@ -88,7 +88,7 @@ async function dynamicStock(ctx: Ctx, url: URL, lang: 'ko' | 'en', t: string): P
     : (ko2 ? `${name}(${ticker}) 주말 가격 | WeekendGap` : `${name} (${ticker}) weekend price | WeekendGap`);
   const desc = live
     ? (ko2 ? `${name}(${ticker})의 해외 주식 선물이 새로 상장됐어요. 주말·야간 선물가를 실시간으로 보여 줍니다.` : `New offshore futures for ${name} (${ticker}), live.`)
-    : (ko2 ? `${name}(${ticker})은 아직 해외 거래소에 주말 선물이 없어요. 시장 지수 선물과 선물 있는 종목을 대신 보여 주고, 선물이 상장되면 자동으로 실시간 페이지로 바뀝니다.` : `No weekend futures for ${name} (${ticker}) yet.`);
+    : (ko2 ? `${name}(${ticker})은 아직 해외 거래소에 24시간 선물이 없어 장이 닫힌 시간의 가격을 보여 드릴 수 없어요. 시장 지수 선물과 선물 있는 종목을 대신 보여 주고, 선물이 상장되면 자동으로 실시간 페이지로 바뀝니다.` : `No 24-hour futures for ${name} (${ticker}) yet.`);
   const sub = `${/^\d{6}$/.test(ticker) ? ticker : ticker} · ${mkt === 'KR' ? (ko2 ? '한국 상장' : 'Korea') : (ko2 ? '미국 상장' : 'US')}`;
   const data = JSON.stringify({ t: ticker, name, m: mkt, live }).replace(/</g, '\\u003c');
 
