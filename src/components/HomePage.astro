@@ -3,8 +3,8 @@
 // 실시간 구독은 약 20개 이내(보이는 행만).
 import Base from '../layouts/Base.astro';
 import AdSlot from './AdSlot.astro';
-import { liveStocks, byTicker, snapshot, hvRow, headOf, INDEX_TILES, DEFAULT_WATCH } from '../lib/data';
-import { pts, mask } from '../lib/format';
+import { liveStocks, byTicker, snapshot, hvRow, headOf, INDEX_TILES, DEFAULT_WATCH, listing, isLev } from '../lib/data';
+import { pts, mask, moveOf } from '../lib/format';
 import { hasIcon } from '../lib/icons';
 import { rowData, rowHtml } from '../lib/home-row';
 import { copy } from '../lib/copy';
@@ -21,9 +21,11 @@ const wld = Object.fromEntries(liveStocks.map((s) => [s.t, rowData(s, lang, rate
 const tiles = INDEX_TILES.map((x) => byTicker.get(x)).filter((s) => s && !s.retired);
 // 인기 탭 기본 목록(빌드 HTML). 운영에서는 Pages 미들웨어가 KV 'popular' 순위로 이 <ul>의 내용을 바꾼다(진짜 링크 유지)
 const popRows = DEFAULT_WATCH.filter((t) => wld[t]).map((t) => rowHtml(t, wld[t], lang)).join('');
-// 지수 타일 아래 요약: 빌드 스냅샷(이미 계산된 기준가 대비 등락)으로 센다(추가 요청 없음)
-const fut = liveStocks.filter((s) => s.kind !== 'index');
-const up = fut.filter((s) => s.chg !== null && s.chg > 0).length, down = fut.filter((s) => s.chg !== null && s.chg < 0).length;
+// 지수 타일 아래 요약: 빌드 스냅샷으로 센다(추가 요청 없음). 지수 선물·레버리지·인버스 ETF는 뺀다.
+// 상승·하락은 화면과 같은 등락 함수(표시값 기준, src/lib/format.ts move)로, 0.00%(보합)는 어느 쪽에도 세지 않는다
+const fut = liveStocks.filter((s) => s.kind !== 'index' && !isLev(s));
+const dirs = fut.map((s) => (s.rep !== null && s.base !== null ? moveOf(s.kind, listing(s), s.rep, s.base, rate).dir : 'flat'));
+const up = dirs.filter((d) => d === 'up').length, down = dirs.filter((d) => d === 'down').length;
 const H = Object.fromEntries(liveStocks.filter((s) => s.headVenue).map((s) => [s.t, [s.headVenue!.ex, s.headVenue!.sym] as [string, string]]));
 const early = { plan: tiles.filter((s) => s!.headVenue).map((s) => [s!.headVenue!.ex, s!.headVenue!.sym, 0] as [string, string, number]), home: { H, D: DEFAULT_WATCH } };
 const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥100' : 'Nasdaq 100', KR200: ko ? '코스피200' : 'KOSPI 200' };
@@ -72,7 +74,7 @@ function g(k,d){try{var v=JSON.parse(S.getItem(k));return v==null?d:v}catch(x){r
 function R(cur){var w=g('wg:watch',[]),A=g('wg:wadd',null);if(!Array.isArray(w))w=[];
 if(A===null){if(DEF.every(function(t){return w.indexOf(t)>=0}))w=w.filter(function(t){return DEF.indexOf(t)<0});A=w.slice()}else w=w.filter(function(t){return DEF.indexOf(t)<0||A.indexOf(t)>=0});
 try{S.setItem('wg:watch',JSON.stringify(w));S.setItem('wg:wadd',JSON.stringify(A))}catch(x){}
-var v=w.filter(function(t){return D[t]}),r=g('wg:recent',[]);if(!Array.isArray(r))r=[];r=r.filter(function(t){return D[t]});
+var v=w.filter(function(t){return D[t]}),r=g('wg:seen',[]);if(!Array.isArray(r))r=[];r=r.filter(function(t){return D[t]});
 var c=cur===undefined?g('wg:tab',null):cur,tab=(c==='w'||c==='r'||c==='p')?c:v.length?'w':r.length?'r':'p',rows=tab==='w'?v:tab==='r'?r:null,h='';
 if(rows)rows.forEach(function(t){h+=row(t,tab==='w')});
 $('wl').innerHTML=h;$('wl').hidden=!rows;$('pop').hidden=!!rows;$('wl').classList.remove('edit');

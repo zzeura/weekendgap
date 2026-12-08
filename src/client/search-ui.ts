@@ -44,7 +44,7 @@ export function initSearch() {
 
   const hrefOf = (p: SearchItem) => `/${lang}/stock/${encodeURIComponent(p.t)}`;
   function go(p: SearchItem) {
-    const recent = get<{ t: string }[]>('wg:recent', []).filter((x) => x && x.t !== p.t);
+    const recent = get<{ t: string }[]>('wg:recent', []).filter((x) => x && x.t && x.t !== p.t);
     set('wg:recent', [{ t: p.t, ko: p.ko, en: p.en, m: p.m, s: p.s }, ...recent].slice(0, MAX_RECENT));
     open(false);
     input!.blur();

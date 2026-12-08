@@ -94,6 +94,8 @@ export const listing = (s: { mkt: Market; lst?: Market }): Market => s.lst ?? s.
 export const stocks: StockVM[] = universe.stocks.map(vm);
 export const byTicker = new Map(stocks.map((s) => [s.t, s]));
 export const liveStocks = stocks.filter((s) => !s.retired);
+/** 레버리지·인버스 ETF */
+export const isLev = (s: Stock) => LEVERAGED_EXTRA.includes(s.t) || LEVERAGED_RE.test(s.en);
 
 const KR_ORDER = ['SMSN', 'SKHX', 'SKHY', 'HYUNDAI', 'KR200', 'EWY', 'KORU'];
 export const krStocks = liveStocks

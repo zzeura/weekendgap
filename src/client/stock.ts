@@ -4,7 +4,7 @@
 // - 연결 끊김: 점 회색 + "재연결 중", 마지막 값 흐리게, 10초 넘으면 스켈레톤.
 // - 메인 거래소 값 없음·점검: 다음 거래대금 순위 거래소로 헤드라인 전환(상태 줄 거래소명·차트도 전환).
 // - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
-import { usd as usdF, krw as krwF, krwTick, krxRound, pts, pctArrow, dir, compactUsd, usdDiff, roundTo, type Lang } from '../lib/format';
+import { usd as usdF, krw as krwF, krwTick, pts, moveOf, compactUsd, type Lang } from '../lib/format';
 import type { FxInfo } from '../lib/fx';
 import { STOCK_COPY } from '../lib/copy';
 import { pushRecent } from '../lib/watchlist';
@@ -48,7 +48,8 @@ onPage('stock', (root) => {
   const fmtU = (v: number) => (isIdx ? pts(v) : usdF(v));
   const fmtK = (v: number) => (isIdx ? pts(v) : isKR ? krwTick(v * rate) : krwF(v * rate));
   const fmt = (v: number) => (krwMode() ? fmtK(v) : fmtU(v));
-  const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '');
+  /** 등락(기준가가 있을 때만 부른다) */
+  const mv = (px: number) => moveOf(q.kind, q.lst, px, base!, rate);
   const pairSet = (node: Element | null, u: string, k: string, flash = false, up = false) => {
     if (!node) return;
     const [a, c] = node.querySelectorAll('.c-usd, .c-krw');
@@ -56,7 +57,8 @@ onPage('stock', (root) => {
   };
 
   // 홈 "최근" 탭: 최근 본 종목 페이지(최대 5개)
-  pset('wg:recent', pushRecent(pget<string[]>('wg:recent', []).filter((x) => typeof x === 'string'), q.t));
+  // 최근 본 종목(홈 '최근' 탭). 검색창의 최근 검색('wg:recent')과 다른 키
+  pset('wg:seen', pushRecent(pget<string[]>('wg:seen', []).filter((x) => typeof x === 'string'), q.t));
   // 홈 "인기" 순위: 이 브라우저에서 종목당 하루(KST) 1회만 서버에 알린다(서버도 IP 해시로 하루 1회만 센다). 첫 가격과 무관하므로 나중에
   window.setTimeout(() => {
     const day = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
@@ -115,18 +117,13 @@ onPage('stock', (root) => {
     if (p2) { const [a, k] = p2.querySelectorAll('.c-usd, .c-krw'); setDigits(a, fmtK(v.px), false, false); setDigits(k, fmtU(v.px), false, false); }
     tradeTime(v.at);
     if (chg && base) {
-      const c = v.px / base - 1; // 등락률은 달러끼리
-      liveChg.set(q.t, c);
-      // 변화액: 화면에 보이는 숫자끼리(원화는 호가 단위로 반올림된 값끼리)
-      //  - 달러: 현재가·기준가를 각자 표시 자릿수($1 이상 2자리, 미만 4자리)로 반올림한 뒤 차이, 현재가와 같은 자릿수로
-      //  - 원화: 미국 종목은 원 단위 반올림끼리, 한국 종목은 KRX 호가 단위 반올림끼리. 지수는 포인트(소수 2자리)끼리
-      const ud = isIdx ? { v: roundTo(roundTo(v.px, 2) - roundTo(base, 2), 2), text: '' } : usdDiff(v.px, base);
-      const du = ud.v;
-      const dk = isKR ? krxRound(v.px * rate) - krxRound(base * rate) : Math.round(v.px * rate) - Math.round(base * rate);
-      const amtU = isIdx ? pts(Math.abs(du)) : ud.text, amtK = isIdx ? amtU : krwF(Math.abs(dk));
-      const html = `${pctArrow(c)} <span class="c-usd">${sign(du)}${amtU}</span><span class="c-krw">${sign(dk)}${amtK}</span>`;
+      // 등락: 화면에 보이는 가격·기준가끼리(본래 통화, src/lib/format.ts move). 본래 통화가 아닌 쪽으로 볼 때는 금액 없이 %만
+      const m = mv(v.px);
+      liveChg.set(q.t, m.r);
+      const amt = m.amt ? `${m.sign}${m.amt}` : '';
+      const html = `${m.pct} <span class="c-usd">${isIdx || !isKR ? amt : ''}</span><span class="c-krw">${isIdx || isKR ? amt : ''}</span>`;
       if (chg.dataset.v !== html) { chg.dataset.v = html; chg.innerHTML = html; } // 값이 같으면 DOM을 건드리지 않는다
-      const cls = `pchg num ${dir(c)}`;
+      const cls = `pchg num ${m.dir}`;
       if (chg.className !== cls) chg.className = cls;
     } else if (chg && chg.textContent !== '—') { chg.textContent = '—'; chg.className = 'pchg flat'; delete chg.dataset.v; }
     mini(v.px);
@@ -220,9 +217,9 @@ onPage('stock', (root) => {
     if (!html.dataset.mini) return; // 작은 가격이 안 보일 때는 갱신하지 않는다
     const t = fmt(px);
     if (hdpx.firstElementChild!.textContent !== t) hdpx.firstElementChild!.textContent = t;
-    const c = base ? px / base - 1 : null;
+    const m = base ? mv(px) : null;
     const ch = hdpx.lastElementChild!;
-    const a = pctArrow(c), cls = `chg ${dir(c)}`;
+    const a = m ? m.pct : '—', cls = `chg ${m ? m.dir : 'flat'}`;
     if (ch.textContent !== a) ch.textContent = a;
     if (ch.className !== cls) ch.className = cls;
   }
@@ -244,8 +241,7 @@ onPage('stock', (root) => {
   b.add(clock.every(5000, () => {
     const v = get(headSym);
     if (!v || !pxEl) return;
-    const c = base ? v.px / base - 1 : null;
-    const lb = `${q.name} ${fmt(v.px)}${c !== null ? `, ${pctArrow(c)}` : ''}`;
+    const lb = `${q.name} ${fmt(v.px)}${base ? `, ${mv(v.px).pct}` : ''}`;
     if (pxEl.getAttribute('aria-label') !== lb) pxEl.setAttribute('aria-label', lb);
   }));
 
@@ -262,8 +258,7 @@ onPage('stock', (root) => {
     fmt,
     tipLabel: (t, p) => {
       const d = new Date(t + 9 * 3_600_000);
-      const c = base ? p / base - 1 : null;
-      return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} · ${fmt(p)}${c !== null ? ` · ${pctArrow(c)}` : ''}`;
+      return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} · ${fmt(p)}${base ? ` · ${mv(p).pct}` : ''}`;
     },
   }));
   b.add(() => spark?.dispose());

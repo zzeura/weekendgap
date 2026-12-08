@@ -3,7 +3,7 @@
 // - 화면에 보이는 행만 구독(위아래 한 화면 여유), 화면 밖으로 나간 행은 최근 본 순서로 40개까지 유지(LRU), 전체 상한 80.
 // - 첫 실시간 값 전에는 스켈레톤. 메모리 값은 "같은 소켓에서 받은 실시간 값"(store.get)일 때만 즉시 표시.
 // - 연결이 끊기면 마지막 값을 흐리게(.aged). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
-import { usd, krw, krwTick, pts, pctArrow, dir } from '../lib/format';
+import { usd, krw, krwTick, pts, moveOf } from '../lib/format';
 import { setDigits } from './flash';
 import { watch, get, last, onState, isBinanceDown, type Ex } from './store';
 import { fetchBase, cachedBase } from './base';
@@ -63,8 +63,9 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
       return;
     }
     const bs = base.get(t) ?? null;
-    const c = bs ? val.px / bs - 1 : null;
-    if (c !== null) liveChg.set(t, c);
+    // 등락: 화면에 보이는 가격·기준가끼리(본래 통화, src/lib/format.ts move)
+    const m = bs ? moveOf(r[2], r[1], val.px, bs, rate) : null;
+    if (m) liveChg.set(t, m.r);
     const [u, k] = priceTexts(r, val.px, rate);
     firstRes();
     const prev = lastPx.get(t);
@@ -82,7 +83,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
       const ch = row.querySelector('.chg');
       if (ch) {
         // 값이 같으면 DOM을 건드리지 않는다
-        const txt = bs ? pctArrow(c) : '—', cls = `chg num ${bs ? dir(c) : 'flat'}`;
+        const txt = m ? m.pct : '—', cls = `chg num ${m ? m.dir : 'flat'}`;
         if (ch.textContent !== txt) ch.textContent = txt;
         if (ch.className !== cls) ch.className = cls;
       }
