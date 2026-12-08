@@ -94,7 +94,7 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 |---|---|---|
 | 시세 | Hyperliquid HIP-3 `POST /info` (`perpDexs`, `metaAndAssetCtxs`, `candleSnapshot`, `l2Book`), WS `allMids{dex}`·`activeAssetCtx`·`bbo` | dex 10개 중 활성 주식은 xyz·io·para. `isDelisted` 코인은 제외 |
 | 시세 | Binance USDⓈ-M: `contractType=TRADIFI_PERPETUAL` + `underlyingType ∈ {EQUITY, KR_EQUITY}` | WS는 `/market/stream`(markPrice·ticker)과 `/public/stream`(bookTicker)로 나뉨. 레거시 `/stream`은 markPrice를 보내지 않음 |
-| 환율 | 하나은행 USD/KRW 매매기준율(두나무 공개 시세, 실시간) → ECB 기준환율(Frankfurter) → Upbit KRW-USDT("USDT 기준(김프 포함)") | trade[XYZ] 한국 종목 오라클이 "실시간 USD/KRW"로 환산(docs.trade.xyz)하므로 실시간 값에 맞춤. 바이낸스 출처는 미확인. 주말엔 금요일 마지막 값 |
+| 환율 | 하이퍼리퀴드 `xyz:KRW` 오라클(공식 API meta에 상장·비상장폐지일 때만) → ECB 기준환율(Frankfurter) → Upbit KRW-USDT(마지막 대체, "USDT 기준(김프 포함)") | trade[XYZ] 한국 종목 오라클이 "실시간 USD/KRW"로 환산(docs.trade.xyz). 비공식 API(두나무)는 2026-12-08에 뺌. 주말엔 금요일 마지막 값 |
 | 미국 전체 종목 | SEC `company_tickers_exchange.json` (User-Agent 필수, `SEC_USER_AGENT`로 변경 가능) | Nasdaq/NYSE/CBOE/TXSE |
 | 한국 전체 종목 | OpenDART `corpCode.xml` + `company.json`(corp_cls Y·K = 현재 유가·코스닥 상장), `DART_API_KEY` 필요 | 출처: 금융감독원 OpenDART |
 

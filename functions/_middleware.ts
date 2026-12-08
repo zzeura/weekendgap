@@ -5,6 +5,8 @@
 //     - 전체 종목 목록(SEC·KIND)에 있는 티커/종목코드만. 한국 종목코드가 지원 종목이면 그 페이지로 301(005930 → SMSN)
 //     - 기본 noindex, data/nofut-index.json에 있는 종목만 색인 허용. 방문 수는 D1 일별 집계
 //     - 신규 상장: 하이퍼리퀴드(cron이 KV 'hl:new'에 기록) 또는 바이낸스(크라우드 확인 listings_confirmed)면 실시간 모드
+//  4) 홈(/ko, /en) "인기" 탭: cron이 계산한 KV 'popular' 순위로 <ul id="pop"> 내용을 바꾼다(진짜 링크 → 검색엔진도 따라감).
+//     행 HTML은 빌드 산출물 /pop-rows.json(src/lib/home-row.ts). KV가 없거나 기본 목록과 같으면 정적 HTML 그대로
 // 가격은 넣지 않는다(가격은 브라우저가 거래소 WebSocket으로만 받는다).
 import { BUILD_ID } from './_build';
 import allowIndex from '../data/nofut-index.json';
@@ -35,12 +37,36 @@ const handle: PagesFunction<Env> = async (ctx) => {
     const s = (url.searchParams.get('s') ?? '').toUpperCase().replace(/[^A-Z0-9.]/g, '').slice(0, 12);
     return new Response(null, { status: 301, headers: { location: s ? `/${un[1]}/stock/${s}` : `/${un[1]}/stocks`, 'cache-control': 'public, max-age=86400' } });
   }
+  const home = ctx.request.method === 'GET' ? url.pathname.match(/^\/(ko|en)\/?$/) : null;
+  if (home) return homeWithPopular(ctx, url, home[1] as 'ko' | 'en');
   const m = ctx.request.method === 'GET' ? url.pathname.match(STOCK) : null;
   if (!m) return ctx.next();
   const res = await ctx.next();
   if (res.status !== 404) return res;
   return dynamicStock(ctx, url, m[1] as 'ko' | 'en', m[2].toUpperCase());
 };
+
+const DEFAULT_POP = 'SMSN,SKHX,NVDA,TSLA'; // src/lib/watchlist.ts DEFAULT_WATCH와 같아야 한다
+let popRows: Promise<Record<'ko' | 'en', Record<string, string>>> | null = null;
+async function homeWithPopular(ctx: Ctx, url: URL, lang: 'ko' | 'en'): Promise<Response> {
+  const res = await ctx.next();
+  if (res.status !== 200 || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;
+  let top: string[] | null = null;
+  try { top = await ctx.env.KV.get<string[]>('popular', { type: 'json', cacheTtl: 300 }); } catch { /* 정적 그대로 */ }
+  if (!top?.length || top.join(',') === DEFAULT_POP) return res;
+  let rows: Record<string, string>;
+  try {
+    rows = (await (popRows ??= ctx.env.ASSETS.fetch(`${url.origin}/pop-rows.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .catch((e) => { popRows = null; throw e; }) as Promise<Record<'ko' | 'en', Record<string, string>>>))[lang];
+  } catch { return res; }
+  const html = top.map((t) => rows[t]).filter(Boolean).join('');
+  if (!html) return res;
+  const out = new HTMLRewriter().on('ul#pop', { element(el) { el.setInnerContent(html, { html: true }); } }).transform(res);
+  const r = new Response(out.body, out);
+  r.headers.delete('etag');
+  r.headers.set('cache-control', 'public, max-age=0, must-revalidate');
+  return r;
+}
 
 let symbols: Promise<{ all: Map<string, [string, string, string, string]>; codes: Map<string, string>; sup: Set<string> }> | null = null;
 function lists(ctx: Ctx, origin: string) {

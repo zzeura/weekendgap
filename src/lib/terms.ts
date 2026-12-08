@@ -4,13 +4,13 @@ type T = { label: string; orig: string; desc: string };
 
 export const TERMS: Record<'ko' | 'en', Record<TermKey, T>> = {
   ko: {
-    gap: { label: '지수 대비', orig: 'Mark vs Index', desc: '선물가가 지수가보다 얼마나 높거나 낮은지(선물가 ÷ 지수가 − 1). 주말에 선물이 현물보다 앞서 움직인 정도입니다.' },
-    funding: { label: '펀딩비', orig: 'Funding rate', desc: '선물가를 지수가 쪽으로 붙잡기 위해 롱·숏이 정산 주기마다 주고받는 비율입니다(바이낸스는 종목별 4·8시간, 하이퍼리퀴드는 1시간마다). 양수면 롱이 숏에게 냅니다.' },
-    spread: { label: '호가 차이', orig: 'Bid-ask spread', desc: '가장 낮은 매도 호가와 가장 높은 매수 호가의 차이(중간가 대비 %). 클수록 거래가 얇습니다.' },
-    mark: { label: '선물가', orig: 'Mark price', desc: '거래소가 손익·청산 계산에 쓰는 무기한선물 기준 가격입니다. 이 사이트의 가격은 메인 거래소의 선물가입니다.' },
-    index: { label: '지수가', orig: 'Index price', desc: '거래소가 현물 시장 가격으로 산출한 기초자산 가격입니다(Hyperliquid는 오라클가). 휴장 중에는 거래소 내부 규칙으로 움직입니다.' },
-    vol: { label: '24h 거래대금', orig: '24h volume', desc: '최근 24시간 동안 이 거래소에서 거래된 금액(달러)입니다. 가장 큰 거래소를 메인으로 씁니다.' },
-    vsmain: { label: '메인 대비', orig: 'vs main venue', desc: '이 거래소 선물가가 메인 거래소 선물가보다 얼마나 높거나 낮은지입니다.' },
+    gap: { label: '지수 대비', orig: 'Mark vs Index', desc: '선물가가 지수가보다 얼마나 높거나 낮은지(선물가 ÷ 지수가 − 1). 주말에 선물이 현물보다 앞서 움직인 정도예요.' },
+    funding: { label: '펀딩비', orig: 'Funding rate', desc: '선물가를 지수가 쪽으로 붙잡기 위해 롱·숏이 정산 주기마다 주고받는 비율이에요(바이낸스는 종목별 4·8시간, 하이퍼리퀴드는 1시간마다). 양수면 롱이 숏에게 내요.' },
+    spread: { label: '호가 차이', orig: 'Bid-ask spread', desc: '가장 낮은 매도 호가와 가장 높은 매수 호가의 차이(중간가 대비 %). 클수록 거래가 얇아요.' },
+    mark: { label: '선물가', orig: 'Mark price', desc: '거래소가 손익·청산 계산에 쓰는 무기한선물 기준 가격이에요. 이 사이트의 가격은 메인 거래소의 선물가예요.' },
+    index: { label: '지수가', orig: 'Index price', desc: '거래소가 현물 시장 가격으로 산출한 기초자산 가격이에요(Hyperliquid는 오라클가). 휴장 중에는 거래소 내부 규칙으로 움직여요.' },
+    vol: { label: '24h 거래대금', orig: '24h volume', desc: '최근 24시간 동안 이 거래소에서 거래된 금액(달러)이에요. 가장 큰 거래소를 메인으로 써요.' },
+    vsmain: { label: '메인 대비', orig: 'vs main venue', desc: '이 거래소 선물가가 메인 거래소 선물가보다 얼마나 높거나 낮은지예요.' },
   },
   en: {
     gap: { label: 'vs Index', orig: 'Mark vs Index', desc: 'How far the mark price is above or below the index price (mark ÷ index − 1).' },

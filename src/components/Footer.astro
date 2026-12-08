@@ -1,5 +1,5 @@
 ---
-import { t } from '../lib/i18n';
+import { t } from '../lib/copy';
 import type { Lang } from '../lib/format';
 import { iconCount } from '../lib/icons';
 const logos = iconCount() > 0;
@@ -10,7 +10,7 @@ const other: Lang = lang === 'ko' ? 'en' : 'ko';
 const otherHref = `/${other}${path && path !== '/' ? path : ''}`;
 ---
 <footer class="ft">
-  <p>{d.sources}: <a href="https://hyperliquid.xyz" rel="noopener nofollow" target="_blank">Hyperliquid</a> (HIP-3), <a href="https://www.binance.com/en/futures" rel="noopener nofollow" target="_blank">Binance USDⓈ-M</a>{logos && <Fragment> · <a href="https://logo.dev" rel="noopener" target="_blank">Logos provided by Logo.dev</a></Fragment>}</p>
+  <p><a href={`/${lang}/methodology#sources`}>{d.sources}</a>{logos && <Fragment> · <a href="https://logo.dev" rel="noopener" target="_blank">Logos provided by Logo.dev</a></Fragment>}</p>
   <nav aria-label="footer">
     <a href={`/${lang}/stocks`}>{lang === 'ko' ? '전체 종목' : 'All tickers'}</a>
     <a href={`/${lang}/methodology`}>{d.methodology}</a>

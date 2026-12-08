@@ -9,7 +9,8 @@ import { stockFaq, faqJsonLd } from '../lib/faq';
 import { usd as usdF, krw as krwF, krwTick, pts, mask, compactUsd, type Lang } from '../lib/format';
 import { localParts, marketTz } from '../lib/market';
 import { marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
-import { venueShort } from '../lib/venues';
+import { venueShort, dupEx } from '../lib/venues';
+import { copy } from '../lib/copy';
 import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
 import { sourceLabel } from '../lib/eod';
@@ -37,18 +38,18 @@ const baseWhen = (() => {
   return ko ? `${p.m}월 ${p.d}일 ${hm}(${lst === 'US' ? '미국 동부' : '한국'} 시각) 정규장 마감` : `${p.m}/${p.d} ${hm} ${lst === 'US' ? 'ET' : 'KST'} regular-session close`;
 })();
 const desc = ko
-  ? `${s.ko}(${s.t}) 주말·야간 선물가를 실시간으로. 해외 거래소 중 거래대금 1위 거래소의 무기한선물 가격을 페이지를 열면 바로 보여 줍니다.${baseWhen ? ` 등락 기준: ${baseWhen}.` : ''} 거래소별 가격·펀딩비·거래 시간도 함께.`
+  ? `${s.ko}(${s.t}) 주말·야간 선물가를 실시간으로. 해외 거래소 중 거래대금 1위 거래소의 무기한선물 가격을 페이지를 열면 바로 보여 줘요.${baseWhen ? ` 등락 기준: ${baseWhen}.` : ''} 거래소별 가격·펀딩비·거래 시간도 함께.`
   : `Live weekend & overnight futures price for ${s.en} (${s.t}) from the top-volume venue.${baseWhen ? ` Change vs the ${baseWhen}.` : ''}`;
 const baseDate = s.baseTs ? (() => { const p = localParts(marketTz(lst), s.baseTs!); return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; })() : null;
 const now = Date.now();
 const est = s.baseKind !== 'official' && !isKR;
 const basisNote = isKR
-  ? (ko ? `선물의 정규장 마감(15:30) 시점 가격을 KRX 호가 단위로 반올림한 값입니다. 장 마감 동시호가가 반영되지 않아 KRX 공식 종가와 다를 수 있어요${s.baseErr !== null ? `(실측 최대 ${s.baseErr.toFixed(1)}%)` : ''}.` : 'Futures price at the 15:30 KST close, rounded to the KRX tick size.')
+  ? (ko ? `정규장이 끝난 15:30의 선물 가격을 한국 주식 가격 단위로 반올림한 값이에요. 마감 직전 몰린 주문이 반영되지 않아 실제 종가와 다를 수 있어요${s.baseErr !== null ? `(실측 최대 ${s.baseErr.toFixed(1)}%)` : ''}.` : 'Futures price at the 15:30 KST close, rounded to the KRX tick size.')
   : s.baseKind === 'official'
-    ? (ko ? `공식 정규장 종가 · 출처 ${sourceLabel(s.baseSrc, lang)}` : `Official close · ${sourceLabel(s.baseSrc, lang)}`)
+    ? (ko ? `정규장 실제 종가예요 · 출처 ${sourceLabel(s.baseSrc, lang)}` : `Official close · ${sourceLabel(s.baseSrc, lang)}`)
     : s.baseErr !== null
-      ? (ko ? `정규장 마감 시점의 선물 가격으로 추정한 값으로, 공식 종가와 ±${s.baseErr.toFixed(2)}% 이내였어요(실측).` : `Estimated from futures at the close; within ±${s.baseErr.toFixed(2)}% of the official close (measured).`)
-      : (ko ? '정규장 마감 시점의 선물 가격으로 추정한 값입니다(오차 미측정).' : 'Futures-based estimate (error not measured).');
+      ? (ko ? `정규장이 끝난 순간의 선물 가격으로 정한 값이에요. 실제 종가와 ±${s.baseErr.toFixed(2)}% 안에서 달랐어요(실측).` : `Estimated from futures at the close; within ±${s.baseErr.toFixed(2)}% of the official close (measured).`)
+      : (ko ? '정규장이 끝난 순간의 선물 가격으로 정한 값이에요(오차는 아직 재지 못했어요).' : 'Futures-based estimate (error not measured).');
 const st = marketStatus(lst, now, lang);
 const segs = segLabels(lst, st.day);
 const faq = stockFaq(s, lang);
@@ -94,7 +95,7 @@ const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
           <div class="card retired" role="status" style="margin-top:16px">{ko ? '현재 거래되는 해외 선물이 없어요' : 'No offshore futures are trading now'}</div>
         ) : (
           <Fragment>
-            <p class="stl" id="stl"><span class="dot pl"></span><span id="stx">&nbsp;</span><span class="ven" id="svn">{head ? venueShort(head, lang) : ''}</span></p>
+            <p class="stl" id="stl"><span class="dot pl"></span><span id="stx">&nbsp;</span><span class="ven" id="svn">{head ? venueShort(head, lang, dupEx(s.quotes, head.ex)) : ''}</span></p>
             <div class="pp">
               <div class="pp-r">
                 <button type="button" class="px num sk" id="px" aria-label={ko ? '현재 가격(달러·원화 전환)' : 'Price (switch USD/KRW)'}><span class="c-usd">{pxU}</span><span class="c-krw">{pxK}</span>{!isIdx && <small class="px2" id="px2"><span class="c-usd">{pxK}</span><span class="c-krw">{pxU}</span></small>}</button>
@@ -117,7 +118,7 @@ const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
               <div class="bpop" id="bpop" role="dialog" hidden>
                 <p id="bpop-t">{basisNote}</p>
                 {!isIdx && <p id="fx">{fxText(snapshot.fx, lang)}</p>}
-                <a href={`/${lang}/methodology#base`}>{ko ? '기준가 방법론 →' : 'Methodology →'}</a>
+                <a href={`/${lang}/methodology#base`}>{ko ? '가격 안내 →' : 'How prices work →'}</a>
               </div>
             </div>
             <div class="rg num" id="rg" hidden>
@@ -151,7 +152,7 @@ const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
             {rows.map((q: Q) => (
               <li data-sym={q.sym} data-ex={q.ex} class="skr">
                 <div class="en">
-                  <b>{venueShort(q, lang)}</b>{q.sym === s.headSym && <span class="mainb">{ko ? '메인' : 'Main'}</span>}
+                  <b>{venueShort(q, lang, dupEx(s.quotes, q.ex))}</b>{q.sym === s.headSym && <span class="mainb">{ko ? '메인' : 'Main'}</span>}
                   <small>{ko ? '거래대금' : 'Vol'} <span data-f="vol">{mask(compactUsd(q.vol))}</span> · {ko ? '펀딩비' : 'Funding'} <span data-f="f">+0.000%</span></small>
                 </div>
                 <div class="ep">
@@ -171,7 +172,7 @@ const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
             {segs.map((x) => <span><i>&nbsp;</i><b>{x.text}</b></span>)}
           </div>
           <p class="nx-c" id="nxc">&nbsp;</p>
-          {lst === 'US' ? <p class="nx-n" id="nxn">{usDayNote(st.day)}</p> : <p class="nx-n" id="nxk">{tradeCard(lst, now).close}</p>}
+          {lst === 'US' ? <p class="nx-n" id="nxn">{usDayNote(st.day, lang)}</p> : <p class="nx-n" id="nxk">{tradeCard(lst, now).close}</p>}
         </div>
       </section>
 
@@ -199,7 +200,7 @@ const pxK = s.rep !== null ? mask(krw(s.rep * rate)) : '₩00,000';
       {faq.map((x) => (<details><summary>{x.q}</summary><p set:html={x.a} /></details>))}
     </div>
   </section>
-  <p class="disc">{d.disclaimer}</p>
+  <p class="disc">{copy(lang).common.disclaimer}</p>
 
   <script type="application/json" id="qd" set:html={JSON.stringify({ ...clientQuote(s), name, baseDate, logo: hasIcon(s.t) })} />
   <script>

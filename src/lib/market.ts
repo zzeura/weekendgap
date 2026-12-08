@@ -10,7 +10,7 @@ interface MarketDef {
   tz: string;
   open: string;
   close: string;
-  closed: Record<string, string>;
+  closed: Record<string, number>;
   special: Record<string, Special>;
 }
 

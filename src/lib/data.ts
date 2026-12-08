@@ -111,9 +111,7 @@ export function related(s: StockVM, n = 5): StockVM[] {
 
 /** 홈 지수 타일(가격 + 등락%) */
 export const INDEX_TILES = ['SPX', 'NDX', 'KR200'];
-/** 홈 "많이 찾는 종목" 칩(가격 구독 없음). 스페이스X=SPCX, 앤트로픽=ANT(지원 종목일 때만) */
-export const POPULAR = ['SMSN', 'SKHX', 'TSLA', 'AAPL', 'PLTR', 'SPCX', 'ANT'];
-/** 관심종목이 비어 있는 첫 방문자에게 보여 줄 기본 목록(삼성전자·SK하이닉스 먼저) */
+/** 홈 "인기" 탭 기본 목록(방문 기록이 적을 때, 삼성전자·SK하이닉스 먼저) */
 export { DEFAULT_WATCH } from './watchlist';
 
 /** 클라이언트에 넘길 시세 정보(종목 페이지 하이드레이션용) */

@@ -7,7 +7,7 @@ import { getJson, hlInfo, metaAndAssetCtxs, sleep } from './lib/net.ts';
 import { lastClose, type Market } from '../src/lib/market.ts';
 import { fetchBaseApprox, type BaseMethod } from '../src/lib/base.ts';
 import { SITE } from '../src/config.ts';
-import { DUNAMU_FX_URL, parseDunamu } from '../src/lib/fx-fetch.ts';
+import { fetchKrw } from '../src/lib/fx-fetch.ts';
 
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number }
 interface Stock { t: string; mkt: Market; lst?: Market; bm?: BaseMethod; venues: Venue[] }
@@ -17,18 +17,10 @@ const universe = JSON.parse(fs.readFileSync(new URL('universe.json', DATA), 'utf
 const retired = JSON.parse(fs.readFileSync(new URL('retired.json', DATA), 'utf8')) as Record<string, string>;
 const HOUR_PER_YEAR = 24 * 365;
 
-/** 환율(src/lib/fx.ts): 1순위 하나은행 실시간 매매기준율(두나무) · 2순위 ECB 기준환율(Frankfurter) · 3순위 Upbit KRW-USDT(김프 포함) */
+/** 환율(src/lib/fx.ts): 하이퍼리퀴드 xyz:KRW 오라클(상장 시) → ECB 기준환율(Frankfurter) → Upbit KRW-USDT(김프 포함) */
 export async function fetchFx() {
-  try {
-    const d = parseDunamu(await getJson<unknown>(DUNAMU_FX_URL));
-    if (d) return { ...d, ts: d.ts ?? Date.now() };
-  } catch { /* 대체 소스로 */ }
-  try {
-    const r = await getJson<{ date: string; rates: { KRW: number } }>('https://api.frankfurter.dev/v1/latest?base=USD&symbols=KRW');
-    if (r.rates?.KRW > 0) return { rate: r.rates.KRW, src: 'interbank' as const, date: r.date, ts: Date.now() };
-  } catch { /* 대체 소스로 */ }
-  const u = await getJson<{ trade_price: number; trade_timestamp: number }[]>('https://api.upbit.com/v1/ticker?markets=KRW-USDT');
-  return { rate: u[0].trade_price, src: 'usdt' as const, date: new Date(u[0].trade_timestamp).toISOString().slice(0, 10), ts: Date.now() };
+  const fx = await fetchKrw((u) => getJson<unknown>(u), (body) => hlInfo<unknown>(body));
+  return { ...fx, ts: fx.ts ?? Date.now() };
 }
 
 /** 동시 실행 수를 제한해 배열을 처리한다 */

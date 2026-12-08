@@ -19,11 +19,11 @@ onPage('accpage', () => {
     .then((d: { overall: Sum; trial?: Sum; tickers: Record<string, Sum>; rows: Row[] } | null) => {
       if (!d || !d.rows?.length) return;
       const o = d.overall;
-      let h = o.n ? `<p><b>${ko ? '전체' : 'Overall'}</b>: ${ko ? '평균 차이' : 'MAE'} ±${(o.mae * 100).toFixed(2)}% · ${ko ? '방향 적중' : 'direction'} ${o.hit}/${o.nDir ?? o.n} (${o.n}${ko ? '건' : ''})</p>` : '';
+      let h = o.n ? `<p><b>${ko ? '전체' : 'Overall'}</b>: ${ko ? '평균 차이' : 'MAE'} ±${(o.mae * 100).toFixed(2)}% · ${ko ? '방향 일치' : 'direction'} ${o.hit}/${o.nDir ?? o.n} (${o.n}${ko ? '건' : ''})</p>` : '';
       if (d.trial?.n) h += `<p class="note">${ko ? '주간거래 시작 직후(10:05) 시험 기록 · 평균에서 제외' : 'Day-session trial records (excluded)'}: ±${(d.trial.mae * 100).toFixed(2)}% (${d.trial.n}${ko ? '건' : ''})</p>`;
       const sum = Object.entries(d.tickers).sort((a, z) => z[1].n - a[1].n || a[1].mae - z[1].mae);
       if (sum.length) {
-        h += `<h2>${ko ? '종목별' : 'By ticker'}</h2><div class="ex-w card"><table class="ex num"><thead><tr><th>${ko ? '종목' : 'Ticker'}</th><th>${ko ? '횟수' : 'N'}</th><th>${ko ? '평균 차이' : 'MAE'}</th><th>${ko ? '방향 적중' : 'Dir.'}</th></tr></thead><tbody>`;
+        h += `<h2>${ko ? '종목별' : 'By ticker'}</h2><div class="ex-w card"><table class="ex num"><thead><tr><th>${ko ? '종목' : 'Ticker'}</th><th>${ko ? '횟수' : 'N'}</th><th>${ko ? '평균 차이' : 'MAE'}</th><th>${ko ? '방향 일치' : 'Dir.'}</th></tr></thead><tbody>`;
         for (const [t, s] of sum) h += `<tr id="${esc(t)}"><td><a href="/${ko ? 'ko' : 'en'}/stock/${esc(t)}">${esc(names[t] ?? t)}</a> <small>${esc(t)}</small></td><td>${s.n}</td><td>±${(s.mae * 100).toFixed(2)}%</td><td>${s.hit}/${s.nDir ?? s.n}</td></tr>`;
         h += '</tbody></table></div>';
       }

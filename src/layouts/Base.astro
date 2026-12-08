@@ -6,6 +6,7 @@ import Footer from '../components/Footer.astro';
 import EarlyWs from '../components/EarlyWs.astro';
 import { SITE, EN_INDEXABLE, CF_ANALYTICS_TOKEN } from '../config';
 import { t } from '../lib/i18n';
+import { manifestHref } from '../lib/manifest';
 import type { Lang } from '../lib/format';
 
 interface Props {
@@ -58,15 +59,19 @@ var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d.dataset.
 <meta property="og:site_name" content="WeekendGap" />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
-<meta property="og:image" content={`${SITE}/og.png`} />
+{/* 공유 미리보기: 종목 페이지는 빌드 때 만든 종목별 이미지(scripts/build-og.ts), 그 밖은 사이트 기본. 가격은 넣지 않는다 */}
+<meta property="og:image" content={stock ? `${SITE}/og/${lang}/${stock.t}.png` : `${SITE}/og.png`} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
 {canonical && <meta property="og:url" content={canonical} />}
 <meta name="twitter:card" content="summary_large_image" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+<link rel="icon" href="/favicon-16.png" type="image/png" sizes="16x16" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="manifest" href={manifestHref(lang, stock?.t)} />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="WeekendGap" />
+<meta name="apple-mobile-web-app-title" content={lang === 'ko' ? '위켄드갭' : 'WeekendGap'} />
 <link rel="preconnect" href="https://api.hyperliquid.xyz" crossorigin />
 <link rel="preconnect" href="https://fstream.binance.com" crossorigin />
 {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}

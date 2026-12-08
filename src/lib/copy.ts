@@ -1,0 +1,165 @@
+// 화면에 보이는 문구를 한곳에 모은다(ko 1차, en은 같은 원칙으로 따로).
+// 원칙(2026-12-08):
+//  - 화면에는 일상어만. 전문 용어(무기한선물·오라클·펀딩비 계산 등)는 ⓘ 설명·가격 안내 페이지 안에서만
+//  - 해요체로 통일(법률 문서인 이용약관·개인정보처리방침 본문은 예외)
+//  - 이름은 "무엇을 알 수 있나" 기준: 방법론 → 가격 안내, 적중률 → 정확도 기록
+//  - 거래소 이름 괄호 구분(하이퍼리퀴드(xyz))은 같은 거래소가 두 줄일 때만(src/lib/venues.ts)
+// 서버 렌더링은 t(lang)·copy(lang)를, 브라우저 코드는 아래 *_COPY 상수(필요한 것만 번들에 들어감)를 쓴다.
+// 긴 설명 페이지(가격 안내·정확도 기록 본문)는 각 페이지 파일에 있고, 같은 원칙으로 쓴다.
+import type { Lang } from './format';
+
+const ko = {
+  siteDesc: '미국 개별주와 한국 주요 종목의 주말·야간 참고 시세를 가장 빠르고 정직하게.',
+  search: '종목 검색 (아이온큐, ㅇㅇㅋ)',
+  searchLabel: '종목 검색',
+  themeToggle: '테마 전환',
+  watch: '관심종목',
+  watchAdd: '관심종목에 추가',
+  watchEmpty: '☆를 누르면 여기 모여요',
+  krSection: '한국 주요 종목',
+  usSection: '미국 종목 · 거래대금 순',
+  newChips: '새로 추가된 종목',
+  us: '미국', kr: '한국',
+  open: '정규장 중', closed: '휴장',
+  untilOpen: '개장까지', untilClose: '폐장까지',
+  vsClose: (wd: string) => `${wd} 종가 대비`,
+  weekendRef: '주말 참고가',
+  updated: (a: string) => `${a} 갱신`,
+  staleAgo: (a: string) => `${a} 가격`,
+  krwToggle: '원화 환산',
+  usdOnly: '달러',
+  fxLabel: (r: string) => `환율 ${r}`,
+  fxUsdt: 'USDT 기준(김프 포함)',
+  liqLow: '거래 적음',
+  liqMid: '거래량 보통',
+  diverge: '거래소 간 가격 차이 큼',
+  newBadge: '신규',
+  exchanges: '거래소별 가격',
+  exchange: '거래소', price: '가격', volume: '24h 거래대금',
+  monday: '월요일엔?',
+  mondayCollecting: '기록 수집 중',
+  mondayFirst: (d: string) => `첫 집계: ${d}`,
+  mondayStat: (n: number, err: string, hit: number) => `지난 ${n}주 평균 오차 ±${err} · 방향 일치 ${hit}/${n}`,
+  accuracyLink: '정확도 기록 보기',
+  faq: '자주 묻는 질문',
+  related: '관련 종목',
+  ad: '광고',
+  disclaimer: '해외 거래소의 24시간 선물 가격이에요. 실제 주가와 다를 수 있고, 투자 권유가 아니에요.',
+  sources: '가격 출처: 바이낸스, 하이퍼리퀴드',
+  methodology: '가격 안내', accuracy: '정확도 기록', privacy: '개인정보처리방침', terms: '이용약관',
+  colorRule: '등락 색',
+  colorKr: '한국식(상승 빨강)', colorUs: '미국식(상승 초록)',
+  chartHint: '기준가 이후 흐름 · 점선은 기준가',
+  noResults: '선물이 있는 종목이 아니에요',
+  allSupported: '지원 종목 전체 보기',
+  unsupported: '선물 없음',
+  recent: '최근 검색',
+  retiredBanner: (d: string) => `${d}부터 선물 거래가 멈췄어요`,
+  kind: { stock: '주식', etf: 'ETF', index: '지수' },
+};
+
+type Dict = typeof ko;
+
+const en: Dict = {
+  siteDesc: 'The fastest, most honest weekend & overnight reference prices for US stocks and major Korean names.',
+  search: 'Search (IONQ, Samsung)',
+  searchLabel: 'Search',
+  themeToggle: 'Toggle theme',
+  watch: 'Watchlist',
+  watchAdd: 'Add to watchlist',
+  watchEmpty: 'Tap ☆ to collect tickers here',
+  krSection: 'Korea',
+  usSection: 'US stocks · by volume',
+  newChips: 'Newly added',
+  us: 'US', kr: 'Korea',
+  open: 'Open', closed: 'Closed',
+  untilOpen: 'opens in', untilClose: 'closes in',
+  vsClose: (wd: string) => `vs ${wd} close`,
+  weekendRef: 'weekend reference',
+  updated: (a: string) => `updated ${a}`,
+  staleAgo: (a: string) => `price from ${a}`,
+  krwToggle: 'KRW',
+  usdOnly: 'USD',
+  fxLabel: (r: string) => `FX ${r}`,
+  fxUsdt: 'USDT-based (incl. kimchi premium)',
+  liqLow: 'Thin trading',
+  liqMid: 'Moderate volume',
+  diverge: 'Large gap between exchanges',
+  newBadge: 'New',
+  exchanges: 'Prices by exchange',
+  exchange: 'Exchange', price: 'Price', volume: '24h volume',
+  monday: 'What about Monday?',
+  mondayCollecting: 'Collecting records',
+  mondayFirst: (d: string) => `first tally: ${d}`,
+  mondayStat: (n: number, err: string, hit: number) => `Last ${n} wks avg error ±${err} · direction ${hit}/${n}`,
+  accuracyLink: 'See accuracy record',
+  faq: 'FAQ',
+  related: 'Related',
+  ad: 'Ad',
+  disclaimer: 'These are 24-hour futures prices from offshore exchanges. They can differ from the actual stock price, and they’re not investment advice.',
+  sources: 'Price sources: Binance, Hyperliquid',
+  methodology: 'How prices work', accuracy: 'Accuracy', privacy: 'Privacy', terms: 'Terms',
+  colorRule: 'Up/down colors',
+  colorKr: 'Korean (up = red)', colorUs: 'US (up = green)',
+  chartHint: 'Since reference close · dashed line = reference',
+  noResults: 'No futures for this ticker',
+  allSupported: 'All supported tickers',
+  unsupported: 'No futures',
+  recent: 'Recent',
+  retiredBanner: (d: string) => `Futures trading stopped on ${d}`,
+  kind: { stock: 'Stock', etf: 'ETF', index: 'Index' },
+};
+
+
+export const dict: Record<Lang, Dict> = { ko, en };
+export const t = (lang: Lang) => dict[lang];
+
+/** 공통·홈 문구(서버 렌더링) */
+const extra = {
+  ko: {
+    common: { close: '닫기', disclaimer: ko.disclaimer },
+    home: {
+      intro: '장이 닫혀도 해외 24시간 선물로 보는 주가',
+      status: '장 상태', us: '미국', kr: '한국',
+      summary: (n: number, up: number, down: number) => `주식 선물 ${n}개 · 상승 ${up} · 하락 ${down}`,
+      listTitle: '종목', tabW: '관심', tabR: '최근', tabP: '인기', edit: '편집', done: '완료',
+      emptyW: '☆를 누르면 여기 모여요', emptyR: '본 종목이 여기 쌓여요',
+      movers: '주말에 많이 움직인 종목', all: '전체 종목 보기 →',
+    },
+  },
+  en: {
+    common: { close: 'Close', disclaimer: en.disclaimer },
+    home: {
+      intro: 'Stock prices from 24-hour offshore futures, even when the market is closed',
+      status: 'Market status', us: 'US', kr: 'Korea',
+      summary: (n: number, up: number, down: number) => `${n} stock futures · ${up} up · ${down} down`,
+      listTitle: 'Tickers', tabW: 'Watchlist', tabR: 'Recent', tabP: 'Popular', edit: 'Edit', done: 'Done',
+      emptyW: 'Tap ☆ to collect tickers here', emptyR: 'Tickers you view show up here',
+      movers: 'Biggest weekend movers', all: 'All tickers →',
+    },
+  },
+};
+export const copy = (lang: Lang) => extra[lang];
+
+// ── 브라우저 코드용(필요한 상수만 번들에 들어간다)
+/** 홈 편집 버튼 */
+/** 검색 드롭다운 */
+export const SEARCH_COPY = {
+  ko: { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음' },
+  en: { un: 'No futures', none: 'No match', recent: 'Recent', low: 'Thin trading' },
+};
+/** 종목 페이지(브라우저 갱신 문구) */
+export const STOCK_COPY = {
+  ko: {
+    reconnect: '다시 연결하는 중', regular: '지금은 정규장 거래 중 · 이 가격은 해외 선물 기준이에요',
+    range: (lo: string, hi: string) => `최근 24시간 저 ${lo} — 고 ${hi}`,
+    acc: (mae: string, all: boolean) => `지난 주말 선물 가격은 월요일 정규장 시작 직후와 평균 ${mae}% 달랐어요${all ? '(전체 평균)' : ''}`,
+    main: '메인', vsMain: '메인 대비', now: '지금', next: '다음',
+  },
+  en: {
+    reconnect: 'Reconnecting', regular: 'Regular session is open · this price is from offshore futures',
+    range: (lo: string, hi: string) => `24h low ${lo} — high ${hi}`,
+    acc: (mae: string, all: boolean) => `Weekend futures were ${mae}% off Monday’s regular open on average${all ? ' (all tickers)' : ''}`,
+    main: 'Main', vsMain: 'vs main', now: 'Now', next: 'Next',
+  },
+};

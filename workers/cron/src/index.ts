@@ -19,7 +19,9 @@ import classify from '../../../data/classify.json';
 import { officialClose, type EodProvider } from '../../../src/lib/eod';
 import { fetchBaseApprox, baseAt, type BaseMethod } from '../../../src/lib/base';
 import bundledUniverse from '../../../data/universe.json';
-import { DUNAMU_FX_URL, parseDunamu } from '../../../src/lib/fx-fetch';
+import { fetchKrw } from '../../../src/lib/fx-fetch';
+import { popularRank, kstDate } from '../../../src/lib/popular';
+import { DEFAULT_WATCH } from '../../../src/lib/watchlist';
 import type { FxInfo } from '../../../src/lib/fx';
 
 interface Env {
@@ -32,7 +34,7 @@ interface Env {
   DEV_RUN?: string; // 로컬 점검용: wrangler dev --var DEV_RUN:1 일 때만 /__run 허용
 }
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string }
-interface Stock { t: string; mkt: Market; kind?: string; head?: string; bm?: BaseMethod; venues: Venue[] }
+interface Stock { t: string; mkt: Market; kind?: string; head?: string; bm?: BaseMethod; lev?: 0 | 1; venues: Venue[] }
 
 const MIN = 60_000;
 const HL = 'https://api.hyperliquid.xyz/info';
@@ -192,23 +194,9 @@ async function recordOpens(env: Env, mkt: Market, s: Session, list: Stock[]) {
   if (batch.length) await env.DB.batch(batch);
 }
 
-/** 환율(src/lib/fx.ts 참고): 하나은행 실시간 매매기준율(두나무) → ECB(Frankfurter) → Upbit KRW-USDT(김프 포함, 라벨 구분) */
+/** 환율(src/lib/fx.ts 참고): 하이퍼리퀴드 xyz:KRW 오라클(상장 시) → ECB(Frankfurter) → Upbit KRW-USDT(김프 포함, 라벨 구분) */
 async function refreshFx(env: Env) {
-  let fx: FxInfo | null = null;
-  try {
-    const r = await fetch(DUNAMU_FX_URL, { headers: { accept: 'application/json' } });
-    if (r.ok) fx = parseDunamu(await r.json());
-  } catch { /* 대체 */ }
-  if (!fx) try {
-    const r = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=KRW');
-    const j = (await r.json()) as { date: string; rates: { KRW: number } };
-    if (j.rates?.KRW > 0) fx = { rate: j.rates.KRW, src: 'interbank', date: j.date };
-  } catch { /* 대체 */ }
-  if (!fx) {
-    const r = await fetch('https://api.upbit.com/v1/ticker?markets=KRW-USDT');
-    const j = (await r.json()) as { trade_price: number; trade_timestamp: number }[];
-    fx = { rate: j[0].trade_price, src: 'usdt', date: new Date(j[0].trade_timestamp).toISOString().slice(0, 10), ts: j[0].trade_timestamp };
-  }
+  const fx = await fetchKrw((u) => fetch(u).then((r) => r.json()), (body) => hl(body));
   // 값(환율·출처)이 바뀔 때만 쓴다(KV 무료 쓰기 한도). 갱신 시각만 바뀐 경우는 쓰지 않는다
   const cur = await env.KV.get<FxInfo>('fx', 'json');
   if (cur && cur.rate === fx.rate && cur.src === fx.src) return false;
@@ -281,11 +269,24 @@ async function checkWsHealth(env: Env, now: number) {
   }
 }
 
+/** 홈 "인기" 순위(1시간마다): 최근 3일(KST) 방문자 수로 계산, 바뀌었을 때만 KV 'popular'에 쓴다 */
+async function refreshPopular(env: Env, all: Stock[], now: number) {
+  const ds = [0, 1, 2].map((i) => kstDate(now, i));
+  const rs = await env.DB.prepare('SELECT date, t, n FROM pop_daily WHERE date IN (?, ?, ?)').bind(...ds).all<{ date: string; t: string; n: number }>();
+  const days = ds.map((d) => Object.fromEntries(rs.results.filter((r) => r.date === d).map((r) => [r.t, r.n])));
+  const top = popularRank(days, all.map((s) => ({ t: s.t, mkt: s.mkt, kind: s.kind, lev: s.lev })), DEFAULT_WATCH);
+  const next = JSON.stringify(top);
+  if ((await env.KV.get('popular')) === next) return;
+  await env.KV.put('popular', next);
+}
+
 /** 오래된 크라우드 기준가 제출 삭제(14일) */
 async function pruneSubmissions(env: Env, now: number) {
   await env.DB.prepare('DELETE FROM base_submissions WHERE ts < ?').bind(now - 14 * 86_400_000).run();
   // IP 해시가 든 기록은 14일 뒤 삭제, 집계 테이블은 180일 보관
   await env.DB.prepare('DELETE FROM listing_reports WHERE ts < ?').bind(now - 14 * 86_400_000).run().catch(() => {});
+  // 인기 순위 방문 기록(IP 해시 포함)·일별 집계: 14일 뒤 삭제
+  for (const tb of ['pop_seen', 'pop_daily']) await env.DB.prepare(`DELETE FROM ${tb} WHERE date < ?`).bind(kstDate(now, 14)).run().catch(() => {});
   const old = new Date(now - 180 * 86_400_000).toISOString().slice(0, 10);
   for (const tb of ['search_miss', 'nofut_visits', 'fp_daily', 'ws_daily', 'telemetry_daily']) await env.DB.prepare(`DELETE FROM ${tb} WHERE date < ?`).bind(old).run().catch(() => {});
 }
@@ -321,6 +322,7 @@ async function run(env: Env, now: number) {
   if (minute % 10 === 0) jobs.push(refreshFx(env).then((changed) => { if (changed) dirty = true; }));
   if (minute % 5 === 0) jobs.push(checkListings(env, all));
   if (minute === 5) jobs.push(checkWsHealth(env, now));
+  if (minute === 20) jobs.push(refreshPopular(env, all, now));
   if (minute === 10 && new Date(now).getUTCHours() === 0) jobs.push(pruneSubmissions(env, now));
 
   const res = await Promise.allSettled(jobs);

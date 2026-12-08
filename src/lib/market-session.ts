@@ -38,7 +38,7 @@ export interface MarketStatus {
 }
 
 interface Special { open?: string; close?: string; afterEnd?: string; noPre?: boolean; label?: string }
-interface Def { tz: string; open: string; close: string; closed: Record<string, string>; special: Record<string, Special> }
+interface Def { tz: string; open: string; close: string; closed: Record<string, number>; special: Record<string, Special> }
 const DEFS = holidays as unknown as Record<Market, Def>;
 const DAY = 86_400_000;
 const MIN = 60_000;
@@ -237,11 +237,11 @@ export function tradeCard(mkt: Market, now: number): { mode: 'now' | 'next'; seg
   return { mode: 'next', seg: s.next, line, close };
 }
 
-/** 미국 주간거래 안내 작은 글씨: "10:00 증권사 주간거래(대체거래소) · 11:00부터 거래소 야간 세션"(서머타임 자동) */
-export function usDayNote(td: TradingDay): string {
+/** 미국 거래 시간 카드 작은 글씨: "10:00부터 증권사 앱에서 거래할 수 있어요"(주간거래 시작 시각, 서머타임 자동) */
+export function usDayNote(td: TradingDay, lang: 'ko' | 'en' = 'ko'): string {
   const day = td.segs.find((s) => s.name === 'day');
   if (!day) return '';
-  return `${kstHM(day.start)} 증권사 주간거래(대체거래소) · ${kstHM(day.start + 3_600_000)}부터 거래소 야간 세션`;
+  return lang === 'ko' ? `${kstHM(day.start)}부터 증권사 앱에서 거래할 수 있어요` : `Tradable in Korean brokerage apps from ${kstHM(day.start)} KST`;
 }
 
 /** FAQ·SEO용 일반 문구: 겨울·서머타임 대표 시각을 함수로 계산한다 */
@@ -249,11 +249,11 @@ export function mondayOpenSentence(mkt: Market): string {
   if (mkt === 'KR') {
     const w = tradingDay('KR', 2026, 12, 7)!;
     const pre = w.segs.find((s) => s.name === 'pre')!, reg = w.segs.find((s) => s.name === 'regular')!;
-    return `한국 종목은 월요일 ${kstHM(pre.start)} 넥스트레이드 프리마켓, ${kstHM(reg.start)} 정규장으로 거래가 시작됩니다(휴장일·수능일 등은 시간이 달라집니다).`;
+    return `한국 종목은 월요일 ${kstHM(pre.start)} 넥스트레이드 프리마켓, ${kstHM(reg.start)} 정규장으로 거래가 시작돼요(휴장일·수능일 등은 시간이 달라져요).`;
   }
   const w = tradingDay('US', 2026, 12, 7)!, s = tradingDay('US', 2027, 6, 7)!;
   const d = (td: TradingDay, n: SessionName) => kstHM(td.segs.find((x) => x.name === n)!.start);
-  return `미국 종목은 한국 시간 월요일 ${d(w, 'day')}(서머타임 ${d(s, 'day')})부터 증권사 주간거래로 거래할 수 있습니다. 프리마켓은 ${d(w, 'pre')}(${d(s, 'pre')}), 정규장은 ${d(w, 'regular')}(${d(s, 'regular')})에 시작합니다. 미국 휴장일에는 다음 거래일로 미뤄집니다.`;
+  return `미국 종목은 한국 시간 월요일 ${d(w, 'day')}(서머타임 ${d(s, 'day')})부터 증권사 주간거래로 거래할 수 있어요. 프리마켓은 ${d(w, 'pre')}(${d(s, 'pre')}), 정규장은 ${d(w, 'regular')}(${d(s, 'regular')})에 시작해요. 미국 휴장일에는 다음 거래일로 미뤄져요.`;
 }
 
 /**

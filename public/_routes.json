@@ -17,6 +17,12 @@
     "/search-index.json",
     "/all-symbols.json",
     "/venues.json",
-    "/sw.js"
+    "/sw.js",
+    "/pop-rows.json",
+    "/favicon-16.png",
+    "/icon-maskable-192.png",
+    "/icon-maskable-512.png",
+    "/m/*",
+    "/og/*"
   ]
 }

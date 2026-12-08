@@ -1,42 +1,39 @@
 ---
-// 홈: 장 상태 · 지수 타일 · 관심종목 · 주말에 많이 움직인 종목 · 광고 · 많이 찾는 종목 · 전체 종목 보기. 실시간 구독은 약 20개 이내.
+// 홈: 첫 방문 소개 한 줄 · 장 상태 한 줄 · 지수 타일 + 요약 한 줄 · 종목 탭 [관심 | 최근 | 인기] · 주말에 많이 움직인 종목 · 광고 · 전체 종목 보기.
+// 실시간 구독은 약 20개 이내(보이는 행만).
 import Base from '../layouts/Base.astro';
 import AdSlot from './AdSlot.astro';
-import { liveStocks, byTicker, snapshot, hvRow, headOf, INDEX_TILES, POPULAR, DEFAULT_WATCH } from '../lib/data';
-import { usd, krw, krwTick, pts, mask } from '../lib/format';
-import { t } from '../lib/i18n';
+import { liveStocks, byTicker, snapshot, hvRow, headOf, INDEX_TILES, DEFAULT_WATCH } from '../lib/data';
+import { pts, mask } from '../lib/format';
 import { hasIcon } from '../lib/icons';
-import { iconHtml } from '../lib/icon-color';
+import { rowData, rowHtml } from '../lib/home-row';
+import { copy } from '../lib/copy';
 import type { Lang } from '../lib/format';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
-const d = t(lang);
+const c = copy(lang);
 const ko = lang === 'ko';
 const title = ko ? '주말 미국주식·한국주식 선물가 실시간 | WeekendGap' : 'Weekend & overnight stock futures prices, live | WeekendGap';
 const rate = snapshot.fx.rate;
 const hv = { fx: rate, q: Object.fromEntries(liveStocks.map((s) => { const r = [...hvRow(s, lang)]; r[7] = hasIcon(s.t) ? 1 : 0; return [s.t, r]; })) };
-// 관심종목 행 그리기용(표시 전용): 티커 → [이름, 상장시장, 기준 USD, 기준 KRW, 로고, 헤드라인]
-const wld = Object.fromEntries(liveStocks.map((s) => {
-  const idx = s.kind === 'index', kr = (s.lst ?? s.mkt) === 'KR';
-  const bu = s.base === null ? '—' : idx ? pts(s.base) : usd(s.base);
-  const bk = s.base === null ? '—' : idx ? pts(s.base) : kr ? krwTick(s.base * rate) : krw(s.base * rate);
-  const pu = s.rep === null ? '$00.00' : mask(idx ? pts(s.rep) : usd(s.rep));
-  const pk = s.rep === null ? '₩00,000' : mask(idx ? pts(s.rep) : krw(s.rep * rate));
-  return [s.t, [ko ? s.ko : s.en, s.lst ?? s.mkt, bu, bk, hasIcon(s.t) ? 1 : 0, headOf(s) ?? '', pu, pk]];
-}));
+// 행 그리기용(표시 전용): 티커 → [이름, 상장시장, 기준 USD, 기준 KRW, 로고, 헤드라인, 자리 USD, 자리 KRW]
+const wld = Object.fromEntries(liveStocks.map((s) => [s.t, rowData(s, lang, rate)]));
 const tiles = INDEX_TILES.map((x) => byTicker.get(x)).filter((s) => s && !s.retired);
-const popular = POPULAR.map((x) => byTicker.get(x)).filter((s) => s && !s.retired);
+// 인기 탭 기본 목록(빌드 HTML). 운영에서는 Pages 미들웨어가 KV 'popular' 순위로 이 <ul>의 내용을 바꾼다(진짜 링크 유지)
+const popRows = DEFAULT_WATCH.filter((t) => wld[t]).map((t) => rowHtml(t, wld[t], lang)).join('');
+// 지수 타일 아래 요약: 빌드 스냅샷(이미 계산된 기준가 대비 등락)으로 센다(추가 요청 없음)
+const fut = liveStocks.filter((s) => s.kind !== 'index');
+const up = fut.filter((s) => s.chg !== null && s.chg > 0).length, down = fut.filter((s) => s.chg !== null && s.chg < 0).length;
 const H = Object.fromEntries(liveStocks.filter((s) => s.headVenue).map((s) => [s.t, [s.headVenue!.ex, s.headVenue!.sym] as [string, string]]));
 const early = { plan: tiles.filter((s) => s!.headVenue).map((s) => [s!.headVenue!.ex, s!.headVenue!.sym, 0] as [string, string, number]), home: { H, D: DEFAULT_WATCH } };
 const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥100' : 'Nasdaq 100', KR200: ko ? '코스피200' : 'KOSPI 200' };
 ---
 <Base lang={lang} title={title} path="/" early={early}>
   <div class="home" id="home" data-rate={rate}>
-    <section aria-label={ko ? '장 상태' : 'Market status'}>
-      <div class="mb">
-        <div class="mb-i card" id="mb-US"><span class="mb-d"></span><span class="mb-s">&nbsp;</span></div>
-        <div class="mb-i card" id="mb-KR"><span class="mb-d"></span><span class="mb-s">&nbsp;</span></div>
-      </div>
+    <p class="intro" id="intro" hidden><span>{c.home.intro}</span><button type="button" class="intro-x" id="introx" aria-label={c.common.close}>×</button></p>
+    <script is:inline data-astro-rerun>try{if(!localStorage.getItem('wg:intro'))document.getElementById('intro').hidden=false}catch(e){}</script>
+    <section aria-label={c.home.status}>
+      <p class="mst"><span class="mst-i" id="mb-US"><i class="mb-d"></i><span class="mb-s">{c.home.us}</span></span><span class="mst-sep" aria-hidden="true">·</span><span class="mst-i" id="mb-KR"><i class="mb-d"></i><span class="mb-s">{c.home.kr}</span></span></p>
       <div class="ix">
         {tiles.map((s) => (
           <a class="ix-i card" href={`/${lang}/stock/${s!.t}`} data-t={s!.t} data-h={headOf(s!)}>
@@ -46,33 +43,43 @@ const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥10
           </a>
         ))}
       </div>
+      <p class="ixs num">{c.home.summary(fut.length, up, down)}</p>
     </section>
 
     <section class="sec" aria-labelledby="h-wl">
-      <div class="sec-h"><h2 id="h-wl" style="font-size:inherit">{d.watch}<span class="rec-lb" id="reclb" hidden>{ko ? '추천' : 'Suggested'}</span></h2><button type="button" class="lk wl-ed" id="wledit" aria-pressed="false" hidden>{ko ? '편집' : 'Edit'}</button></div>
-      <div class="card">
-        <p class="wl-hint" id="wlhint" hidden>{ko ? '☆를 누르면 관심종목에 모여요' : 'Tap ☆ to add to your watchlist'}</p>
-        <ul class="list wl" id="wl"></ul>
-        <ul class="list rec" id="rec"></ul>
+      <div class="sec-h">
+        <h2 id="h-wl" class="vh">{c.home.listTitle}</h2>
+        <div class="tabs ht" id="tabs" role="tablist" aria-label={c.home.listTitle}>
+          <button type="button" role="tab" data-tab="w" aria-selected="false" aria-controls="wlbox">{c.home.tabW}</button><button type="button" role="tab" data-tab="r" aria-selected="false" aria-controls="wlbox">{c.home.tabR}</button><button type="button" role="tab" data-tab="p" aria-selected="true" aria-controls="wlbox">{c.home.tabP}</button>
+        </div>
+        <button type="button" class="lk wl-ed" id="wledit" aria-pressed="false" data-edit={c.home.edit} data-done={c.home.done} hidden>{c.home.edit}</button>
+      </div>
+      <div class="card" id="wlbox" role="tabpanel" aria-labelledby="h-wl">
+        <p class="wl-hint" id="wlempty" hidden>&nbsp;</p>
+        <ul class="list wl" id="wl" hidden></ul>
+        <ul class="list wl pop" id="pop" set:html={popRows} />
       </div>
       <script type="application/json" id="wld" set:html={JSON.stringify(wld)} />
-      {/* 첫 페인트 전에 행을 만든다(레이아웃 이동 없음). 저장된 관심종목이 0개일 때만 추천(+ 버튼). 사이트 내 이동으로 돌아와도 다시 실행.
-          저장소 정리(src/lib/watchlist.ts wlMigrate와 같은 규칙): 직접 추가 기록(wg:wadd) 없는 기본값은 뺀다 */}
-      <script is:inline data-astro-rerun define:vars={{ L: lang, DEF: DEFAULT_WATCH, BW: ko ? '기준' : 'Base', ADD: d.watchAdd, DEL: ko ? '삭제' : 'Remove' }}>
-(function(){var D=JSON.parse(document.getElementById('wld').textContent),S=localStorage;
+      {/* 첫 페인트 전에 탭과 행을 만든다(레이아웃 이동 없음). 규칙은 src/lib/watchlist.ts(wlView·homeTab)와 같다. 사이트 내 이동으로 돌아와도 다시 실행.
+          행 마크업은 src/lib/home-row.ts rowHtml과 같다. 저장소 정리(wlMigrate와 같은 규칙): 직접 추가 기록(wg:wadd) 없는 기본값은 뺀다 */}
+      <script is:inline data-astro-rerun define:vars={{ L: lang, DEF: DEFAULT_WATCH, BW: ko ? '기준' : 'Base', ADD: ko ? '관심종목에 추가' : 'Add to watchlist', DEL: ko ? '삭제' : 'Remove', EW: c.home.emptyW, ER: c.home.emptyR }}>
+(function(){var D=JSON.parse(document.getElementById('wld').textContent),S=localStorage,$=function(i){return document.getElementById(i)};
 function e(s){return String(s).replace(/[&<>"]/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
 function ic(t,l){var C=['#1D4ED8','#6D28D9','#BE185D','#B91C1C','#C2410C','#8A5A00','#15803D','#0F766E','#0E7490','#4338CA'],h=0;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;
 return l?'<span class="ic ic36" aria-hidden="true"><img src="/icons/'+t+'.webp" width="36" height="36" alt="" decoding="async"></span>':'<span class="ic ic36 icf" style="background:'+C[h%10]+'" aria-hidden="true">'+((t.match(/[A-Z]/)||[t[0]])[0])+'</span>'}
-function row(t,rec){var x=D[t];return '<li class="wr m-'+x[1]+'" data-t="'+t+'"><a class="wr-a" href="/'+L+'/stock/'+t+'"'+(x[5]?' data-h="'+x[5]+'"':'')+'>'+ic(t,x[4])+'<span class="wr-n"><b>'+e(x[0])+'</b><small>'+t+' · '+BW+' <span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span></small></span><span class="wsp sk" data-t="'+t+'" aria-hidden="true"></span><span class="wr-p"><span class="px sk"><span class="c-usd">'+x[6]+'</span><span class="c-krw">'+x[7]+'</span></span><span class="chg sk">▲0.00%</span></span></a>'+(rec?'<button class="wadd" type="button" data-add="'+t+'" aria-label="'+ADD+': '+e(x[0])+'">+</button>':'<span class="wh" aria-hidden="true">≡</span><button class="wdel" type="button" data-del="'+t+'" aria-label="'+DEL+' '+e(x[0])+'">−</button>')+'</li>'}
-function R(){var w=[],A=null;try{w=JSON.parse(S.getItem('wg:watch')||'[]');A=JSON.parse(S.getItem('wg:wadd')||'null')}catch(x){}
-if(!Array.isArray(w))w=[];
+function row(t,w){var x=D[t],n=e(x[0]);return '<li class="wr m-'+x[1]+'" data-t="'+t+'"><a class="wr-a" href="/'+L+'/stock/'+t+'"'+(x[5]?' data-h="'+x[5]+'"':'')+'>'+ic(t,x[4])+'<span class="wr-n"><b>'+n+'</b><small>'+t+' · '+BW+' <span class="c-usd">'+x[2]+'</span><span class="c-krw">'+x[3]+'</span></small></span><span class="wsp sk" data-t="'+t+'" aria-hidden="true"></span><span class="wr-p"><span class="px sk"><span class="c-usd">'+x[6]+'</span><span class="c-krw">'+x[7]+'</span></span><span class="chg sk">▲0.00%</span></span></a><button class="star" type="button" data-t="'+t+'" aria-pressed="false" aria-label="'+ADD+': '+n+'"></button>'+(w?'<span class="wh" aria-hidden="true">≡</span><button class="wdel" type="button" data-del="'+t+'" aria-label="'+DEL+' '+n+'">−</button>':'')+'</li>'}
+function g(k,d){try{var v=JSON.parse(S.getItem(k));return v==null?d:v}catch(x){return d}}
+function R(cur){var w=g('wg:watch',[]),A=g('wg:wadd',null);if(!Array.isArray(w))w=[];
 if(A===null){if(DEF.every(function(t){return w.indexOf(t)>=0}))w=w.filter(function(t){return DEF.indexOf(t)<0});A=w.slice()}else w=w.filter(function(t){return DEF.indexOf(t)<0||A.indexOf(t)>=0});
 try{S.setItem('wg:watch',JSON.stringify(w));S.setItem('wg:wadd',JSON.stringify(A))}catch(x){}
-var v=w.filter(function(t){return D[t]}),rec=!v.length,h='',r='';
-if(rec)DEF.filter(function(t){return D[t]}).forEach(function(t){r+=row(t,1)});else v.forEach(function(t){h+=row(t,0)});
-document.getElementById('wl').innerHTML=h;document.getElementById('rec').innerHTML=r;
-document.getElementById('wlhint').hidden=!rec;document.getElementById('reclb').hidden=!rec;document.getElementById('wledit').hidden=rec}
-window.__wgRenderWL=R;R()})();
+var v=w.filter(function(t){return D[t]}),r=g('wg:recent',[]);if(!Array.isArray(r))r=[];r=r.filter(function(t){return D[t]});
+var c=cur===undefined?g('wg:tab',null):cur,tab=(c==='w'||c==='r'||c==='p')?c:v.length?'w':r.length?'r':'p',rows=tab==='w'?v:tab==='r'?r:null,h='';
+if(rows)rows.forEach(function(t){h+=row(t,tab==='w')});
+$('wl').innerHTML=h;$('wl').hidden=!rows;$('pop').hidden=!!rows;$('wl').classList.remove('edit');
+$('wlempty').hidden=!(rows&&!rows.length);$('wlempty').textContent=tab==='w'?EW:ER;
+[].forEach.call(document.querySelectorAll('#tabs [data-tab]'),function(b){b.setAttribute('aria-selected',String(b.getAttribute('data-tab')===tab))});
+$('wledit').hidden=!(tab==='w'&&v.length);return tab}
+window.__wgRenderWL=R;window.__wgTab=R()})();
       </script>
     </section>
 
@@ -80,7 +87,7 @@ window.__wgRenderWL=R;R()})();
       {/* 본장이 닫힌 주말에만 보인다: 첫 페인트 전에 판단(휴장일은 home.ts가 장 상태 함수로 다시 판단) */}
       <script is:inline data-astro-rerun>(function(){try{var p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value});var h=+p.hour,d=p.weekday;if(d==='Sat'||(d==='Fri'&&h>=20)||(d==='Sun'&&h<20))document.getElementById('mvsec').hidden=false}catch(e){}})()</script>
       <div class="sec-h">
-        <h2 id="h-mv" style="font-size:inherit">{ko ? '주말에 많이 움직인 종목' : 'Biggest weekend movers'}</h2>
+        <h2 id="h-mv" style="font-size:inherit">{c.home.movers}</h2>
         <div class="seg" role="group" aria-label={ko ? '상승·하락' : 'Up/Down'}>
           <button type="button" data-mv="up" aria-pressed="true">{ko ? '상승' : 'Up'}</button><button type="button" data-mv="down" aria-pressed="false">{ko ? '하락' : 'Down'}</button>
         </div>
@@ -95,15 +102,8 @@ window.__wgRenderWL=R;R()})();
 
     <div class="sec"><AdSlot lang={lang} slot="home-1" /></div>
 
-    <section class="sec" aria-labelledby="h-pop">
-      <h2 class="sec-h" id="h-pop">{ko ? '많이 찾는 종목' : 'Popular'}</h2>
-      <div class="chips">
-        {popular.map((s) => <a class="chip" href={`/${lang}/stock/${s!.t}`} data-h={headOf(s!)}><Fragment set:html={iconHtml(s!.t, hasIcon(s!.t), 20)} />{ko ? s!.ko : s!.en}</a>)}
-      </div>
-    </section>
-
-    <a class="more" href={`/${lang}/stocks`}>{ko ? '전체 종목 보기 →' : 'All tickers →'}</a>
-    <p class="disc">{d.disclaimer}</p>
+    <a class="more" href={`/${lang}/stocks`}>{c.home.all}</a>
+    <p class="disc">{c.common.disclaimer}</p>
   </div>
   <script type="application/json" id="hv" set:html={JSON.stringify(hv)} />
   <script>

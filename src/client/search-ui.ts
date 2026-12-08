@@ -5,6 +5,7 @@ import { prepare, search, type Prepared, type SearchItem } from '../lib/search';
 import { iconHtml } from '../lib/icon-color';
 import { get, set } from './prefs';
 import { lang as getLang } from './state';
+import { SEARCH_COPY } from '../lib/copy';
 
 const MAX_RECENT = 5;
 let supported: Prepared[] = [];
@@ -36,9 +37,7 @@ export function initSearch() {
   input.dataset.init = '1';
   const lang = getLang();
   const ko = lang === 'ko';
-  const L = ko
-    ? { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음' }
-    : { un: 'No futures', none: 'No match', recent: 'Recent', low: 'Thin trading' };
+  const L = SEARCH_COPY[lang];
   let items: Prepared[] = [];
   let sel = -1;
   let missT = 0;

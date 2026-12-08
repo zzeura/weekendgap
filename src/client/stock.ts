@@ -5,10 +5,13 @@
 // - 메인 거래소 값 없음·점검: 다음 거래대금 순위 거래소로 헤드라인 전환(상태 줄 거래소명·차트도 전환).
 // - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
 import { usd as usdF, krw as krwF, krwTick, krxRound, pts, pctArrow, dir, compactUsd, usdDiff, roundTo, type Lang } from '../lib/format';
-import { fxText, type FxInfo } from '../lib/fx';
+import type { FxInfo } from '../lib/fx';
+import { STOCK_COPY } from '../lib/copy';
+import { pushRecent } from '../lib/watchlist';
+import { get as pget, set as pset } from './prefs';
 import { stockStatusText, marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
 import { lastClose, type Market } from '../lib/market';
-import { venueShort } from '../lib/venues';
+import { venueShort, dupEx } from '../lib/venues';
 import { API_BASE } from '../config';
 import type { BaseMethod } from '../lib/base';
 import type { Tab } from './candles';
@@ -17,7 +20,6 @@ import { fetchBase } from './base';
 import { setDigits } from './flash';
 import { onPage, bag, entryMode, pageStart } from './page';
 import * as clock from './clock';
-import { readHv, startRows } from './rows';
 import { liveChg, lang as getLang } from './state';
 
 interface V { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number; vol: number }
@@ -33,6 +35,7 @@ onPage('stock', (root) => {
   const q = JSON.parse(el('qd')!.textContent!) as Q;
   const lang: Lang = getLang();
   const ko = lang === 'ko';
+  const C = STOCK_COPY[lang];
   const isIdx = q.kind === 'index', isKR = q.lst === 'KR';
   let rate = q.fx.rate;
   let fx: FxInfo = q.fx;
@@ -51,6 +54,18 @@ onPage('stock', (root) => {
     const [a, c] = node.querySelectorAll('.c-usd, .c-krw');
     if (a) { setDigits(a, u, flash, up); setDigits(c, k, flash, up); } else setDigits(node, u, flash, up);
   };
+
+  // 홈 "최근" 탭: 최근 본 종목 페이지(최대 5개)
+  pset('wg:recent', pushRecent(pget<string[]>('wg:recent', []).filter((x) => typeof x === 'string'), q.t));
+  // 홈 "인기" 순위: 이 브라우저에서 종목당 하루(KST) 1회만 서버에 알린다(서버도 IP 해시로 하루 1회만 센다). 첫 가격과 무관하므로 나중에
+  window.setTimeout(() => {
+    const day = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+    const pv = pget<{ d: string; t: string[] }>('wg:pv', { d: '', t: [] });
+    const seen = pv.d === day && Array.isArray(pv.t) ? pv.t : [];
+    if (seen.includes(q.t)) return;
+    pset('wg:pv', { d: day, t: [...seen, q.t].slice(-200) });
+    navigator.sendBeacon?.('/api/visit', JSON.stringify({ t: q.t }));
+  }, 3000);
 
   if (!q.venues.length || root.querySelector('.retired')) {
     relRows();
@@ -126,10 +141,10 @@ onPage('stock', (root) => {
     const stl = el('stl'), stx = el('stx');
     const off = !ok && shown;
     if (stl && stl.classList.contains('off') !== off) stl.classList.toggle('off', off);
-    const text = off ? (ko ? '재연결 중' : 'Reconnecting') : stText;
+    const text = off ? C.reconnect : stText;
     if (stx && stx.textContent !== text) stx.textContent = text;
     const svn = el('svn');
-    const vn = venueShort(vOf(headSym), lang);
+    const vn = venueShort(vOf(headSym), lang, dupEx(q.venues, vOf(headSym).ex));
     if (svn && svn.textContent !== vn) svn.textContent = vn;
     if (!ok && shown) {
       // 마지막 값은 흐리게, 10초 넘게 끊기면 스켈레톤
@@ -174,7 +189,7 @@ onPage('stock', (root) => {
     headSym = alt.sym;
     for (const li of root.querySelectorAll<HTMLElement>('.exl li')) li.querySelector('.mainb')?.remove();
     const li = root.querySelector(`.exl li[data-sym="${CSS.escape(alt.sym)}"] b`);
-    li?.insertAdjacentHTML('afterend', `<span class="mainb">${ko ? '메인' : 'Main'}</span>`);
+    li?.insertAdjacentHTML('afterend', `<span class="mainb">${C.main}</span>`);
     paint();
     for (const x of q.venues) paintVenue(x.sym);
     loadChart(true);
@@ -194,7 +209,7 @@ onPage('stock', (root) => {
     const h = get(headSym);
     if (vh) {
       vh.hidden = sym === headSym;
-      if (sym !== headSym && h) { const r = v.px / h.px - 1; vh.textContent = `${ko ? '메인 대비' : 'vs main'} ${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(2)}%`; }
+      if (sym !== headSym && h) { const r = v.px / h.px - 1; vh.textContent = `${C.vsMain} ${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(2)}%`; }
     }
   }
 
@@ -298,7 +313,7 @@ onPage('stock', (root) => {
     let lo = Infinity, hi = -Infinity;
     for (const x of xs) { if (x < lo) lo = x; if (x > hi) hi = x; }
     const cur = v?.px ?? xs[xs.length - 1];
-    const t = ko ? `최근 24시간 저 ${fmt(lo)} — 고 ${fmt(hi)}` : `24h low ${fmt(lo)} — high ${fmt(hi)}`;
+    const t = C.range(fmt(lo), fmt(hi));
     const tt = el('rgt');
     if (tt && tt.textContent !== t) tt.textContent = t;
     const dot = el('rgd');
@@ -318,7 +333,7 @@ onPage('stock', (root) => {
       const html2 = ls.map((x) => {
         const hot = x.start === tc.seg.start && x.name === tc.seg.name;
         const cls = hot ? (tc.mode === 'now' ? ' class="cur"' : ' class="nxt"') : '';
-        const tag = hot ? (tc.mode === 'now' ? (ko ? '지금' : 'Now') : (ko ? '다음' : 'Next')) : '&nbsp;';
+        const tag = hot ? (tc.mode === 'now' ? C.now : C.next) : '&nbsp;';
         return `<span${cls}><i>${tag}</i><b>${x.text}</b></span>`;
       }).join('');
       if (nb.dataset.v !== html2) {
@@ -339,7 +354,7 @@ onPage('stock', (root) => {
     const c = el('nxc');
     if (c && c.textContent !== tc.line) c.textContent = tc.line;
     const n = el('nxn');
-    if (n) n.textContent = usDayNote(st.day);
+    if (n) n.textContent = usDayNote(st.day, lang);
     const k = el('nxk');
     if (k) k.textContent = tc.close;
     const nl = lastClose(q.lst, now);
@@ -400,8 +415,8 @@ onPage('stock', (root) => {
     fetchBase().then((x) => {
       if (x?.fx?.rate) {
         rate = x.fx.rate; fx = x.fx;
-        const f = el('fx'); const ft = fxText(fx, lang);
-        if (f && f.textContent !== ft) f.textContent = ft;
+        const f = el('fx'), cur = fx;
+        if (f) import('../lib/fx').then((m) => { const ft = m.fxText(cur, lang); if (f.textContent !== ft) f.textContent = ft; }); // 문구 코드는 지연 로드
         const v = get(headSym); if (v) paint();
       }
       if (useServer(x, closeTs)) return;
@@ -440,19 +455,23 @@ onPage('stock', (root) => {
       const s = d?.summary?.n ? d.summary : d?.overall?.n ? d.overall : null;
       const a = el('accl'), t = el('acct');
       if (!s || !a || !t) return;
-      t.textContent = ko
-        ? `지난 주말 선물가는 월요일 정규장 개장 직후 대비 평균 ${(s.mae * 100).toFixed(2)}% 차이났어요${d?.summary?.n ? '' : '(전체 평균)'}`
-        : `Weekend futures differed from Monday's regular open by ${(s.mae * 100).toFixed(2)}% on average`;
+      t.textContent = C.acc((s.mae * 100).toFixed(2), !d?.summary?.n);
       a.hidden = false;
     })
     .catch(() => {});
 
   // ── 같이 보는 종목 칩(등락%만, 보일 때만 구독)
+  //    목록 행 코드(rows)는 첫 가격 경로가 아니므로 지연 로드
   function relRows() {
-    const hv = readHv();
-    if (!hv) return;
-    const r = startRows(hv, () => document.querySelectorAll<HTMLElement>('#rel .chip[data-t]'));
-    b.add(r.dispose);
+    if (!document.querySelector('#rel .chip[data-t]')) return;
+    let alive = true;
+    b.add(() => { alive = false; });
+    import('./rows').then((m) => {
+      const hv = m.readHv();
+      if (!hv || !alive) return;
+      const r = m.startRows(hv, () => document.querySelectorAll<HTMLElement>('#rel .chip[data-t]'));
+      b.add(r.dispose);
+    });
   }
   relRows();
 

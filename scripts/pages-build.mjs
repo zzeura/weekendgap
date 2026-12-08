@@ -21,4 +21,7 @@ const id = `${(process.env.CF_PAGES_COMMIT_SHA || 'local').slice(0, 12)}-${Date.
 fs.writeFileSync('functions/_build.ts', `// 빌드 ID: scripts/pages-build.mjs가 배포마다 덮어쓴다(미들웨어 캐시 키). 로컬 기본값은 'dev'\nexport const BUILD_ID = '${id}';\n`);
 const b = run('npx', ['astro', 'build']);
 if (b !== 0) process.exit(b);
+// 종목별 공유 미리보기 이미지(dist/og). 종목 페이지 og:image가 가리키므로 실패하면 빌드 실패
+const og = run('node', ['scripts/build-og.ts']);
+if (og !== 0) process.exit(og);
 process.exit(run('node', ['scripts/check-budget.mjs']));
