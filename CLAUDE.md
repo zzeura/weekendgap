@@ -1,0 +1,32 @@
+# WeekendGap — 작업 규칙
+
+주말·야간 해외 무기한선물 가격으로 미국·한국 주식/ETF/지수의 참고가를 보여 주는 사이트(Astro 정적 + Cloudflare Pages Functions + cron Worker + D1/KV). 자세한 구조·출처는 README.md.
+
+## 절대 원칙
+- **무료 구조**: 브라우저 → 거래소 WebSocket 직결. 중계 서버 도입 금지.
+- **가격은 WebSocket만**: REST로 가격 조회 금지. 오래된 값·localStorage 값·서버 저장값을 가격으로 표시 금지. 첫 실시간 값 전에는 스켈레톤.
+- **헤드라인 거래소**(24h 거래대금 1위) 마크가만 크게, 차트도 같은 거래소. 거래소 혼합 금지.
+- **바이낸스 REST 최소화**(IP 밴 위험): 개발 중 반복 호출·새로고침 테스트 금지. 418/429 차단 상태(`src/lib/exrest.ts`)를 지킨다. 로컬 빌드 확인은 `WG_SKIP_REFRESH=1 npm run build:pages`(거래소 REST 안 부름).
+- 공식 시세(KRX·NXT·미국 거래소) 표시 금지. Nasdaq/Yahoo/Naver/증권사 비공식 API 금지. 데이터 출처는 이용 약관(상업적 이용) 먼저 확인.
+- 텔레메트리는 개인정보 없이, IP는 해시만·14일 뒤 삭제. 쓰기 많은 기록은 KV가 아니라 D1(KV 무료 쓰기 1,000회/일). cron KV 쓰기는 값이 바뀔 때만.
+- 범위: 주식·ETF·지수 선물(원자재·환율 선물 제외).
+
+## 코드 규칙
+- **등락·병기 통화는 화면 표시값 기준 공용 함수**: `src/lib/format.ts`의 `move` / `moveOf` / `pricePair`. 등락률·금액·색·화살표를 따로 계산하지 않는다. 한국 원화는 KRX 호가 단위 반올림.
+- **장 시간·개장 문구는 `src/lib/market-session.ts` 함수만**(하드코딩된 KST 시각 금지). 휴장·특수일은 `src/lib/holidays.ts` 한 곳. 확인 못 한 값은 추측하지 말고 TODO 주석.
+- **화면 문구는 `src/lib/copy.ts`**: 일상어, 해요체(약관·개인정보처리방침 본문 예외). 전문 용어는 ⓘ 설명·가격 안내 페이지 안에서만.
+- 기준가는 "지금 기준 직전 정규장 마감"의 값만(미국 16:00 ET, 한국 15:30 추정 종가 · "종가 · 추정").
+- 가격 스토어(`src/client/store.ts`): 엔드포인트당 소켓 1개, 첫 값 즉시·이후 rAF당 1회, 숨김 탭에선 처리 정지. 주기 작업은 `src/client/clock.ts`(숨김 시 정지).
+- 사이트 내 이동(Astro ClientRouter): 페이지 초기화는 `onPage`(`src/client/page.ts`), 정리 함수 반환.
+- **JS 예산 26KB**(gzip, 페이지별, `scripts/check-budget.mjs`가 빌드에서 검사). 첫 가격과 무관한 코드는 동적 import. 데이터는 인라인 JS가 아니라 `application/json` 태그로.
+
+## 테스트
+- 필수: `npm test`(장 상태·문구, 관심종목 상태 등), `npm run typecheck`, `npm run build:pages`. 장 시간 로직을 바꾸면 `tests/market-session.test.ts`에 경계 시각 테스트 추가.
+- 불필요한 테스트·스크린샷은 하지 않는다. 화면 검사는 Playwright 수치(넘침·겹침 등)만.
+
+## 배포
+- **main에 바로 push**(Cloudflare Pages가 main을 배포). 커밋 메시지 끝에 Co-Authored-By 줄.
+- **배포 확인은 `scripts/wait-deploy.sh [경로...]`**: 응답 헤더 `x-wg-build`(빌드 커밋 SHA)가 HEAD와 같아질 때까지 **최대 10분**. 넘으면 기다리지 말고 상태만 보고(빌드 실패는 GitHub 커밋 check-run "Cloudflare Pages"로 확인).
+- D1 마이그레이션 `npm run db:migrate`, cron Worker `npm run cron:deploy`는 **맥(로컬)에서**. 원격 적용 결과를 출력으로 확인.
+- **클라우드 세션에서는 바이낸스·weekendgap.com 접속 불가**: 거기서는 코드·빌드·테스트까지, 운영 확인·D1·cron 배포는 맥에서.
+- 비밀값(API 키·Deploy Hook 등)은 `.env`·Worker secret·GitHub Secrets에만. 저장소·로그·문서에 넣지 않는다.
