@@ -4,6 +4,7 @@
 //  - IP당 분당 20건까지(429). IP는 해시로만 저장
 //  - 서로 다른 IP 2건 이상이 0.01% 이내로 일치하면 그 값(일치한 값들의 중앙값)을 closes에 저장(이미 있으면 덮어쓰지 않음)
 //    → /api/base 응답(KV 'base')에도 바로 반영
+//  - cron의 대체 기준가(kind='fallback', 하이퍼리퀴드 1분봉)는 확정값으로 치지 않는다: 크라우드 확정값이 조용히 덮어쓴다
 import { lastClose, type Market } from '../../../src/lib/market';
 
 interface Env { DB: D1Database; KV: KVNamespace; ASSETS: Fetcher }
@@ -40,8 +41,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const lc = lastClose(s.lst ?? s.mkt, now);
   if (closeTime !== lc.close) return json({ error: 'closeTime is not the current close' }, 409);
 
-  // 이미 확정(공식·추정·크라우드)된 값이 있으면 그대로
-  const have = await env.DB.prepare('SELECT px FROM closes WHERE t = ? AND date = ?').bind(s.t, lc.date).first<{ px: number }>();
+  // 이미 확정(공식·추정·크라우드)된 값이 있으면 그대로. 대체 기준가(fallback)는 제외
+  const have = await env.DB.prepare("SELECT px FROM closes WHERE t = ? AND date = ? AND kind != 'fallback'").bind(s.t, lc.date).first<{ px: number }>();
   if (have) return json({ status: 'confirmed', px: have.px });
 
   const ip = await ipHash(request);
@@ -58,7 +59,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const px = xs[Math.floor((xs.length - 1) / 2)];
   const sym = s.venues.find((v) => v.ex === 'bn')?.sym ?? s.t;
   const src = `crowd:bn:index:${sym}`;
-  const ins = await env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?)")
+  // 대체 기준가 행만 덮어쓴다(공식·다른 확정값은 그대로)
+  const ins = await env.DB.prepare("INSERT INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?) "
+    + "ON CONFLICT (t, date) DO UPDATE SET px = excluded.px, src = excluded.src, kind = 'provisional', fetched_ts = excluded.fetched_ts WHERE closes.kind = 'fallback'")
     .bind(s.t, s.mkt, lc.date, lc.close, px, src, now).run();
   if (ins.meta.changes) {
     // /api/base 응답(KV)에 바로 합친다. cron의 다음 재구성(D1 기준)과 같은 값이다

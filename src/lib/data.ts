@@ -18,7 +18,7 @@ export interface Stock {
   theme: string; added: string; code?: string; head?: string; bm?: BaseMethod; venues: Venue[];
 }
 export interface VenueSnap { px: number; ox: number | null; f: number | null; sp: number | null; vol: number }
-interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseKind?: 'official' | 'provisional' | null; baseSrc: string | null }
+interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseKind?: 'official' | 'provisional' | 'fallback' | null; baseSrc: string | null }
 export interface Fx { rate: number; src: import('./fx').FxSrc; date: string; ts: number }
 interface Snapshot { ts: number; fx: Fx; q: Record<string, Quote> }
 
@@ -34,7 +34,7 @@ export interface StockVM extends Stock {
   gap: number | null; funding: number | null; spread: number | null; thin: boolean;
   base: number | null; baseTs: number | null; baseSrc: string | null;
   /** 'official' = 공식 정규장 종가, 'provisional' = 임시 기준가(선물 기준) */
-  baseKind: 'official' | 'provisional' | null;
+  baseKind: 'official' | 'provisional' | 'fallback' | null;
   liq: Liquidity; diverge: boolean;
   isNew: boolean;
   retired: string | null; // YYYY-MM-DD
@@ -77,7 +77,7 @@ function vm(s: Stock): StockVM {
     thin: h?.sp != null && h.sp > THIN_SPREAD,
     bm, baseErr: bm === 'hlx' ? null : BASE_ERR_MAX[lst][bm][LEVERAGED_EXTRA.includes(s.t) || LEVERAGED_RE.test(s.en) ? 'lev' : 'reg'],
     base, baseTs: q?.baseTs ?? null, baseSrc: q?.baseSrc ?? null,
-    baseKind: q?.base == null ? null : q.baseKind === 'official' ? 'official' : 'provisional',
+    baseKind: q?.base == null ? null : q.baseKind === 'official' || q.baseKind === 'fallback' ? q.baseKind : 'provisional',
     liq: liquidity(vol),
     diverge: rep !== null && divergentFromHead(quotes.filter((x) => x.sym !== h?.sym), rep),
     // 처음 universe를 만든 날(baseline)에 잡힌 종목은 신규가 아니다

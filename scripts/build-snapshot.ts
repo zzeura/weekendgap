@@ -103,7 +103,7 @@ async function main() {
     const close = lastClose(lst, now).close; // 상장 시장 기준
     // baseKind: 'official'(공식 종가, EOD 공급자) | 'provisional'(선물 기준 추정: 실험으로 채택한 1분봉), baseSrc: D1 src 형식
     // 우선순위: D1 공식 > 이번에 계산한 추정(방식 bm) > 같은 종가 시점의 이전 스냅샷 > D1 추정
-    let base: number | null = null, baseKind: 'official' | 'provisional' | null = null, baseSrc: string | null = null;
+    let base: number | null = null, baseKind: 'official' | 'provisional' | 'fallback' | null = null, baseSrc: string | null = null;
     const d = d1[s.t]?.ts === close ? d1[s.t] : null;
     if (d?.kind === 'official') { base = d.px; baseKind = 'official'; baseSrc = d.src ?? null; }
     else {
@@ -118,7 +118,7 @@ async function main() {
       }
       const prevQ = prevSnap?.q?.[s.t];
       if (base === null && prevQ?.baseTs === close && prevQ.base) { base = prevQ.base; baseKind = prevQ.baseKind ?? 'provisional'; baseSrc = prevQ.baseSrc ?? null; }
-      if (base === null && d) { base = d.px; baseKind = 'provisional'; baseSrc = d.src ?? null; }
+      if (base === null && d) { base = d.px; baseKind = d.kind === 'fallback' ? 'fallback' : 'provisional'; baseSrc = d.src ?? null; }
     }
     q[s.t] = { v, base, baseTs: close, baseKind, baseSrc };
   });

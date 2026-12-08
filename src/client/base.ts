@@ -4,7 +4,7 @@ import { get } from './prefs';
 
 export interface BaseResp {
   fx: import('../lib/fx').FxInfo | null;
-  base: Record<string, { px: number; ts: number; kind?: 'official' | 'provisional'; src?: string }>;
+  base: Record<string, { px: number; ts: number; kind?: 'official' | 'provisional' | 'fallback'; src?: string }>;
 }
 
 let baseP: Promise<BaseResp | null> | null = null, baseAt = 0;

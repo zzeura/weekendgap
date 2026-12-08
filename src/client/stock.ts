@@ -25,7 +25,7 @@ import { liveChg, lang as getLang } from './state';
 interface V { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number; vol: number }
 interface Q {
   t: string; mkt: Market; lst: Market; kind: 'stock' | 'etf' | 'index'; head: string | null; bm: BaseMethod;
-  base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | null; baseErr: number | null;
+  base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | 'fallback' | null; baseErr: number | null;
   venues: V[]; fx: FxInfo; name: string; baseDate: string | null;
 }
 
@@ -372,7 +372,9 @@ onPage('stock', (root) => {
   //  - 서버 값이 아직 없으면(마감 직후, 바이낸스 전용 종목의 크라우드 확정 전 등) 이 브라우저 값을 바로 기준가로 쓰고 "추정"으로 둔다
   //  - 1분봉이 아직 안 나왔으면 1분 간격으로 다시 계산(최대 10회). 계산할 수 없을 때만 "—"
   //  - 서버 확정값이 오면(제출 응답 또는 2분마다 /api/base 재확인) 조용히 교체
-  let baseSrc: 'server' | 'own' | null = base !== null ? 'server' : null;
+  //  - 'fb' = 서버의 대체 기준가(kind='fallback', 바이낸스 방식 종목의 하이퍼리퀴드 1분봉): 바로 쓰되("추정") 확정으로 치지 않는다.
+  //    이 브라우저 계산값이 나오면 그 값으로 바꾸고 크라우드 제출도 계속한다
+  let baseSrc: 'server' | 'own' | 'fb' | null = base !== null ? (q.baseKind === 'fallback' ? 'fb' : 'server') : null;
   let ownTry = 0;
   let serverKind: string | null = q.baseKind;
   let ownT: () => void = () => {}, recheckT: () => void = () => {};
@@ -381,6 +383,10 @@ onPage('stock', (root) => {
     const y = x?.base[q.t];
     if (!y || y.ts !== closeTs || closeTs !== lc.close) return false;
     serverKind = y.kind ?? null;
+    if (y.kind === 'fallback') {
+      if (baseSrc === null || (baseSrc === 'fb' && base !== y.px)) { baseSrc = 'fb'; showBase(y.px); }
+      return false; // 확정 아님: 브라우저 계산·제출·재확인 계속
+    }
     if (baseSrc !== 'server' || base !== y.px) { baseSrc = 'server'; showBase(y.px); }
     recheckT();
     return true;
@@ -395,7 +401,7 @@ onPage('stock', (root) => {
     const e = await m.estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
     if (closeTs !== lc.close || isServer()) return; // 계산하는 사이 서버 값이 왔으면 그대로
     if (e) {
-      if (base === null) { baseSrc = 'own'; showBase(e.px); }
+      if (base === null || baseSrc === 'fb') { baseSrc = 'own'; showBase(e.px); }
       if (q.bm === 'bn' && e.src.startsWith('bn:')) m.submitBase(q.t, closeTs, e.px).then((px) => { if (px && closeTs === lc.close) { baseSrc = 'server'; showBase(px); } });
     } else if (++ownTry < 10) ownT = clock.after(60_000, () => own(closeTs)); // 숨김 중이면 보일 때
   }

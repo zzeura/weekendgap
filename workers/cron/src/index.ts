@@ -108,19 +108,32 @@ const todaySession = (mkt: Market, now: number): Session | null => {
   return sessionOn(mkt, l.y, l.m, l.d);
 };
 
-/** 기준가 추정(HL 1분봉 방식 종목만). 이미 공식 종가가 있으면 건드리지 않는다(INSERT OR IGNORE) */
+/** 대체 기준가에 쓰는 하이퍼리퀴드 dex(우선순위 순) */
+const FB_DEXES = ['xyz', 'io', 'para'];
+
+/** 기준가 추정(HL 1분봉 방식 종목 + 바이낸스 방식 종목의 HL 대체값). 이미 공식 종가가 있으면 건드리지 않는다(INSERT OR IGNORE) */
 async function recordCloses(env: Env, mkt: Market, s: Session, list: Stock[]) {
   const stmt = env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?)");
+  const fbStmt = env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'fallback', ?)");
   const done = new Set((await env.DB.prepare('SELECT t FROM closes WHERE date = ? AND mkt = ?').bind(s.date, mkt).all<{ t: string }>()).results.map((r) => r.t));
   const now = Date.now();
   const batch: D1PreparedStatement[] = [];
   // 하위 요청 한도(무료 50) 안에서: 실행당 최대 40종목, 남은 종목은 다음 실행에서.
   // 지수(S&P500·나스닥100·코스피200)를 먼저: 2026-12-08 S&P500(목록 81번째)이 3번째 실행 몫이었다가 실패 재시도에 밀려 15분 창 안에 기록되지 않았다
   const todo = list.filter((x) => x.bm !== 'bn' && !done.has(x.t)).sort((a, b) => Number(b.kind === 'index') - Number(a.kind === 'index'));
-  for (const x of todo.slice(0, 40)) {
+  // 대체 기준가(kind='fallback'): 바이낸스 방식 종목은 크라우드 확정(IP 2곳) 전까지 서버 값이 없다.
+  //  하이퍼리퀴드(xyz·io·para)에도 같은 종목이 있으면 마감 시각 HL 1분봉으로 임시 기준가를 둔다("추정"으로 표시).
+  //  크라우드 확정값은 이 행을 덮어쓰고(functions/api/base/submit.ts), 공식 종가는 모든 행을 덮어쓴다.
+  //  HL 방식(지수 먼저)을 다 처리한 뒤 남은 하위 요청 몫(실행당 40)으로만 시도한다
+  const fb = mkt !== 'US' ? [] : list.filter((x) => x.bm === 'bn' && !done.has(x.t) && x.venues.some((v) => v.ex === 'hl' && FB_DEXES.includes(v.dex ?? '')));
+  const plan = [...todo.map((x) => ({ x, fb: false })), ...fb.map((x) => ({ x, fb: true }))].slice(0, 40);
+  for (const { x, fb: isFb } of plan) {
     try {
-      const r = await fetchBaseApprox(mkt, x.bm ?? 'hl', x.venues, s.close, (body) => hl(body));
-      if (r) batch.push(stmt.bind(x.t, mkt, s.date, s.close, r.px, r.src, now));
+      // 대체: xyz → io → para 순으로 한 곳(hlx = 거래대금 순 선택이라 vol에 우선순위를 넣는다)
+      const r = isFb
+        ? await fetchBaseApprox(mkt, 'hlx', x.venues.filter((v) => v.ex === 'hl' && FB_DEXES.includes(v.dex ?? '')).map((v) => ({ ...v, vol: FB_DEXES.length - FB_DEXES.indexOf(v.dex!) })), s.close, (body) => hl(body))
+        : await fetchBaseApprox(mkt, x.bm ?? 'hl', x.venues, s.close, (body) => hl(body));
+      if (r) batch.push((isFb ? fbStmt : stmt).bind(x.t, mkt, s.date, s.close, r.px, r.src, now));
     } catch (e) { console.error(`base ${x.t}: ${(e as Error).message}`); }
   }
   if (batch.length) await env.DB.batch(batch);
@@ -291,6 +304,17 @@ async function pruneSubmissions(env: Env, now: number) {
   for (const tb of ['search_miss', 'nofut_visits', 'fp_daily', 'ws_daily', 'telemetry_daily']) await env.DB.prepare(`DELETE FROM ${tb} WHERE date < ?`).bind(old).run().catch(() => {});
 }
 
+/**
+ * 기준가 확보율 기록(운영 확인용): 마감 30분·2시간 뒤 실행 한 번씩 D1 base_cover에 1행(INSERT OR IGNORE, 하루 시장당 2행).
+ * 목록의 "—"는 서버 값도 브라우저 계산값도 없을 때라, 여기 값(서버 기준)은 "—" 비율의 상한이다
+ */
+async function recordCover(env: Env, mkt: Market, s: Session, list: Stock[], afterMin: number, now: number) {
+  const r = await env.DB.prepare("SELECT COUNT(*) have, SUM(kind = 'fallback') fb, SUM(src LIKE 'crowd:%') crowd FROM closes WHERE date = ? AND mkt = ?")
+    .bind(s.date, mkt).first<{ have: number; fb: number | null; crowd: number | null }>();
+  await env.DB.prepare('INSERT OR IGNORE INTO base_cover (date, mkt, after_min, n, have, fb, crowd, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(s.date, mkt, afterMin, list.length, r?.have ?? 0, r?.fb ?? 0, r?.crowd ?? 0, now).run();
+}
+
 async function run(env: Env, now: number) {
   const minute = new Date(now).getUTCMinutes();
   const jobs: Promise<unknown>[] = [];
@@ -307,6 +331,8 @@ async function run(env: Env, now: number) {
     // 기준가 추정: 근사 시각(미국 16:00, 한국 15:30)의 1분봉이 확정된 뒤 45분 동안(5분마다 9회) 시도(남은 종목만, 다 차면 즉시 끝)
     const at = baseAt(mkt, 'hl', lc.close);
     if (now >= at + 2 * MIN && now < at + 47 * MIN) jobs.push(recordCloses(env, mkt, lc, list).then((n) => { if (n) dirty = true; }));
+    // 기준가 확보율: 마감 30분·2시간 뒤 첫 실행(5분 창). 마이그레이션 0008 전이면 조용히 실패
+    for (const m of [30, 120]) if (now >= lc.close + m * MIN && now < lc.close + (m + 5) * MIN) jobs.push(recordCover(env, mkt, lc, list, m, now).catch(() => {}));
     const cands = [todaySession(mkt, now)].filter((x): x is Session => !!x);
     for (const s of cands) {
     if (isFirstDayAfterBreak(mkt, s)) {

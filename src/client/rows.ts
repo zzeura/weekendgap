@@ -44,7 +44,8 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   const closeOf = (r: HvRow) => close[r[1]];
   const base = new Map<string, number | null>(Object.entries(hv.q).map(([t, r]) => [t, r[4] === closeOf(r) ? r[3] : null]));
   const subs = new Map<string, () => void>(); // 티커 → 해제
-  const own = new Set<string>(); // 이 브라우저가 계산한 기준가(추정)
+  const own = new Set<string>(); // "추정" 표시: 이 브라우저가 계산한 기준가 + 서버 대체 기준가
+  const fb = new Set<string>(); // 서버 대체 기준가(kind='fallback'): 확정 아님 → 브라우저 계산·크라우드 제출 대상으로 남긴다
   let firstRes: () => void = () => {};
   /** 첫 실시간 가격이 화면에 그려진 뒤 풀린다(부가 작업은 그 뒤에) */
   const firstShown = new Promise<void>((r) => { firstRes = r; });
@@ -153,7 +154,10 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     if (x?.fx?.rate) rate = x.fx.rate;
     for (const [t, r] of Object.entries(hv.q)) {
       const y = x?.base[t], c = closeOf(r);
-      if (y && y.ts === c) { base.set(t, y.px); own.delete(t); }
+      if (y && y.ts === c && y.kind === 'fallback') {
+        // 대체 기준가: 이 브라우저 값(캐시)이 있으면 그것을, 없으면 대체값을 "추정"으로
+        if (base.get(t) == null || fb.has(t)) { const z = cachedBase(t, c); base.set(t, z ? z.px : y.px); own.add(t); if (z) fb.delete(t); else fb.add(t); }
+      } else if (y && y.ts === c) { base.set(t, y.px); own.delete(t); fb.delete(t); }
       else if (base.get(t) == null) { const z = cachedBase(t, c); if (z) { base.set(t, z.px); own.add(t); } }
     }
     for (const t of subs.keys()) paint(t);
@@ -172,7 +176,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
       if (c === close[m]) continue;
       close[m] = c;
       changed = true;
-      for (const [t, r] of Object.entries(hv.q)) if (r[1] === m) { base.set(t, r[4] === c ? r[3] : null); own.delete(t); }
+      for (const [t, r] of Object.entries(hv.q)) if (r[1] === m) { base.set(t, r[4] === c ? r[3] : null); own.delete(t); fb.delete(t); }
     }
     if (!changed) return;
     for (const t of subs.keys()) paint(t);
@@ -183,6 +187,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   /** 기준가 주입: 이 브라우저가 계산한 값(own=true, "추정") 또는 서버 확정값 */
   function setBase(t: string, px: number, isOwn: boolean) {
     base.set(t, px);
+    fb.delete(t);
     if (isOwn) own.add(t); else own.delete(t);
     paintBase(t);
     paint(t);
@@ -190,5 +195,10 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   /** 이 마감의 기준가 시각(UTC ms) */
   const closeFor = (t: string) => (hv.q[t] ? closeOf(hv.q[t]) : 0);
 
-  return { onClose: (f: () => void) => { closeCbs.add(f); return () => closeCbs.delete(f); }, rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
+  /** 브라우저 계산 대상: 기준가가 없거나 서버 대체 기준가뿐인 행 */
+  const needsEst = (t: string) => base.get(t) == null || fb.has(t);
+  /** 화면 범위(위아래 한 화면 여유 포함)에 있는 행 */
+  const nearby = () => [...near.keys()];
+
+  return { needsEst, nearby, onClose: (f: () => void) => { closeCbs.add(f); return () => closeCbs.delete(f); }, rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
 }
