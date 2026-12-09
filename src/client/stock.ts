@@ -18,6 +18,7 @@ import type { BaseMethod } from '../lib/base';
 import type { Tab } from './candles';
 import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, isOld, type Val } from './store';
 import { headDead } from '../lib/feedplan';
+import { tradeClock, stlFit } from './stl';
 import { seed24 } from './seed24';
 import { fetchBase } from './base';
 import { setDigits } from './flash';
@@ -125,7 +126,7 @@ onPage('stock', (root) => {
     // 다른 통화 병기(작게): 원화 모드면 달러, 달러 모드면 원화
     const p2 = el('px2');
     if (p2) { const [a, k] = p2.querySelectorAll('.c-usd, .c-krw'); setDigits(a, fmtK(v.px), false, false); setDigits(k, fmtU(v.px), false, false); }
-    tradeTime(v.tt);
+    trade.set(v.tt);
     if (chg && base) {
       // 등락: 화면에 보이는 가격·기준가끼리(본래 통화, src/lib/format.ts move). 본래 통화가 아닌 쪽으로 볼 때는 금액 없이 %만
       const m = mv(v.px);
@@ -170,31 +171,11 @@ onPage('stock', (root) => {
     if (r.hidden === on) r.hidden = !on;
   }
   regularNote();
-  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); regularNote(); aging(); fitStl(); }));
+  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); regularNote(); trade.age(); fitStl(); }));
 
-  // ── 상태 줄 오른쪽 "바이낸스 · 15:14:41 체결"(KST, 실제 체결 시각 = store tt, aggTrade만. 받기 전·HL은 거래소 이름만). 새 체결이 오면 갱신 + 점 깜빡임, 없으면 그 시각 그대로(거래소 앱과 같음).
-  //    10분 넘게 체결이 없으면 보조 색. 한 줄에 안 들어가면(375px 등) "체결" 글자만 숨긴다
-  let lastAt = 0;
-  function tradeTime(at: number) {
-    const t = el('btm'), tt = el('btt');
-    if (!t || !tt || at === lastAt) return;
-    if (!at) { lastAt = 0; t.hidden = true; return; } // 실제 체결 시각을 받기 전(또는 HL): 거래소 이름만
-    const was = lastAt;
-    lastAt = at;
-    tt.textContent = new Date(at + 9 * 3_600_000).toISOString().slice(11, 19);
-    t.hidden = false;
-    if (was && at > was) { const d = root.querySelector<HTMLElement>('#stl .dot'); if (d) { d.classList.remove('fl'); void d.offsetWidth; d.classList.add('fl'); } }
-    aging();
-    fitStl();
-  }
-  const aging = () => el('btm')?.classList.toggle('old', !!lastAt && Date.now() - lastAt >= 600_000);
-  function fitStl() {
-    const w = el('btw'), x = el('stx'), l = el('stl');
-    if (!w || !x || !l || el('btm')?.hidden) return;
-    w.hidden = false;
-    const v = el('svn');
-    w.hidden = x.scrollWidth > x.clientWidth || l.scrollWidth > l.clientWidth || (!!v && v.scrollWidth > v.clientWidth);
-  }
+  // ── 상태 줄 오른쪽 "{거래소} 선물 · 15:14:41 체결"(client/stl.ts)
+  const trade = tradeClock();
+  const fitStl = stlFit;
   b.add(onState(() => { status(); failover(); }));
   b.add(clock.after(12_500, failover)); // 메인 거래소에서 12초 동안 값이 하나도 없으면 다음 순위로
 
@@ -460,7 +441,7 @@ onPage('stock', (root) => {
     import('./debug').then((m) => b.add(m.startDebug(() => ({
       fx,
       base: base === null ? null : { px: base, src: baseSrc === 'own' ? 'own' : serverKind === 'official' ? 'official' : 'server', closeTs: lc.close },
-      lastAt,
+      lastAt: trade.at,
       head: `${vOf(headSym).ex}:${headSym}`,
     }))));
   }

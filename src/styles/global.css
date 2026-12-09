@@ -193,6 +193,7 @@ html[data-theme=light] .ic:not(.icf){box-shadow:0 0 0 1px var(--line)}
 /* 놓친 사이가 있는 60초 넘은 가격(맞추는 중): 글자만 보조 색 */
 .px.old,.pp .px.old,.px.old *{color:var(--lb)}
 /* 상태 줄 오른쪽 "거래소 · 15:14:41 체결": 10분 넘게 체결이 없으면 보조 색. 새 체결마다 점이 0.4초 밝게 */
+.stl .svf{flex:none;margin-left:-4px;color:var(--lb);white-space:nowrap}.svf[hidden]{display:none}
 .stl .btm{flex:none;margin-left:-4px;white-space:nowrap;color:var(--tx)}.stl .btm.old{color:var(--lb)}
 .stl .dot.fl{animation:fl .4s ease-out,pl 2s ease-in-out infinite}
 @keyframes fl{0%{transform:scale(1.6);filter:brightness(1.7)}}

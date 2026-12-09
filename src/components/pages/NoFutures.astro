@@ -16,6 +16,7 @@ const pick = (m: 'US' | 'KR') => liveStocks.filter((s) => s.kind !== 'index' && 
 const chips = { US: pick('US'), KR: pick('KR') };
 const all = [idx.US, idx.KR, ...chips.US, ...chips.KR].filter(Boolean) as typeof liveStocks;
 const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(all.map((s) => { const r = [...hvRow(s, lang)]; r[7] = hasIcon(s.t) ? 1 : 0; return [s.t, r]; })) };
+import { STATUS_COPY, STOCK_COPY } from '../../lib/copy';
 ---
 <Base lang={lang} title="__TITLE__" description="__DESC__" path={null} noindex stock={{ t: '' }}>
   <div id="nf" class="nf">
@@ -25,7 +26,7 @@ const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(all.map((s) => { const 
         <div class="nm-t"><h1 id="nf-name">__NAME__</h1><p class="nm-s" id="nf-sub">__SUB__</p></div>
       </div>
       <div id="nf-live" hidden>
-        <p class="stl" id="stl"><span class="dot pl"></span><span id="stx">&nbsp;</span><span class="ven" id="svn"></span></p>
+        <p class="stl" id="stl"><span class="dot pl"></span><span id="stx">&nbsp;</span><span class="ven" id="svn"></span><span class="svf" id="svf">{STATUS_COPY[lang].fut}</span><span class="btm num" id="btm" hidden>· <span id="btt"></span><span id="btw"> {STOCK_COPY[lang].traded}</span></span></p>
         <div class="pp"><span class="px num sk" id="px">$00.00</span></div>
         <p class="note" id="nf-lnote">{ko ? '새로 상장된 선물이에요. 기준가·차트는 다음 갱신 때 추가돼요.' : 'Newly listed futures. Base price and chart come with the next update.'}</p>
       </div>

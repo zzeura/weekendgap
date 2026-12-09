@@ -10,7 +10,7 @@ import { pricePair, rateFor, pts, mask, compactUsd, type Lang } from '../lib/for
 import { localParts, marketTz } from '../lib/market';
 import { marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
 import { venueShort, dupEx } from '../lib/venues';
-import { copy, STOCK_COPY } from '../lib/copy';
+import { copy, STOCK_COPY, STATUS_COPY } from '../lib/copy';
 import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
 import { sourceLabel } from '../lib/eod';
@@ -96,7 +96,7 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
           <div class="card retired" role="status" style="margin-top:16px">{ko ? '현재 거래되는 해외 선물이 없어요' : 'No offshore futures are trading now'}</div>
         ) : (
           <Fragment>
-            <p class="stl" id="stl"><span class="dot pl"></span><span id="stx">&nbsp;</span><span class="ven" id="svn">{head ? venueShort(head, lang, dupEx(s.quotes, head.ex)) : ''}</span><span class="btm num" id="btm" hidden>· <span id="btt"></span><span id="btw"> {STOCK_COPY[lang].traded}</span></span></p>
+            <p class="stl" id="stl"><span class="dot pl"></span><span id="stx">&nbsp;</span><span class="ven" id="svn">{head ? venueShort(head, lang, dupEx(s.quotes, head.ex)) : ''}</span><span class="svf" id="svf">{STATUS_COPY[lang].fut}</span><span class="btm num" id="btm" hidden>· <span id="btt"></span><span id="btw"> {STOCK_COPY[lang].traded}</span></span></p>
             <div class="pp">
               <div class="pp-r">
                 <button type="button" class="px num sk" id="px" aria-label={ko ? '현재 가격(달러·원화 전환)' : 'Price (switch USD/KRW)'}><span class="c-usd">{pxU}</span><span class="c-krw">{pxK}</span>{!isIdx && <small class="px2" id="px2"><span class="c-usd">{pxK}</span><span class="c-krw">{pxU}</span></small>}</button>
