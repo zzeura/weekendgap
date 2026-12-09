@@ -1,4 +1,5 @@
-// POST /api/base/submit { symbol, closeTime, price }
+// POST /api/base/submit { symbol, closeTime, price, kind: 'last' }
+//  - price는 Binance 체결가 1분봉(klines) 종가. kind가 'last'가 아니면(옛 인덱스 방식 스크립트) 400 — 종류가 다른 값끼리 일치시키지 않는다
 // Binance 방식(bm='bn') 종목의 기준가를 방문자 브라우저가 계산해 보낸다(Binance는 서버에서 막혀 서버가 직접 못 구한다).
 //  - symbol은 사이트 티커, closeTime은 현재 기준 직전 정규장 마감 시각(UTC ms, 휴장일 반영)과 같아야 한다(아니면 409)
 //  - IP당 분당 20건까지(429). IP는 해시로만 저장
@@ -29,9 +30,10 @@ async function ipHash(req: Request) {
 }
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
-  let b: { symbol?: unknown; closeTime?: unknown; price?: unknown };
+  let b: { symbol?: unknown; closeTime?: unknown; price?: unknown; kind?: unknown };
   try { b = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
-  const { symbol, closeTime, price } = b ?? {};
+  const { symbol, closeTime, price, kind } = b ?? {};
+  if (kind !== 'last') return json({ error: 'stale client' }, 400);
   let stocks: Map<string, Stock>;
   try { stocks = await loadStocks(env, new URL(request.url).origin); } catch { return json({ error: 'unavailable' }, 503); }
   const s = typeof symbol === 'string' ? stocks.get(symbol) : undefined;
@@ -58,7 +60,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const xs = [price, ...agree].sort((a, z) => a - z);
   const px = xs[Math.floor((xs.length - 1) / 2)];
   const sym = s.venues.find((v) => v.ex === 'bn')?.sym ?? s.t;
-  const src = `crowd:bn:index:${sym}`;
+  const src = `crowd:bn:last:${sym}`;
   // 대체 기준가 행만 덮어쓴다(공식·다른 확정값은 그대로)
   const ins = await env.DB.prepare("INSERT INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?) "
     + "ON CONFLICT (t, date) DO UPDATE SET px = excluded.px, src = excluded.src, kind = 'provisional', fetched_ts = excluded.fetched_ts WHERE closes.kind = 'fallback'")

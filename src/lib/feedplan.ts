@@ -5,12 +5,16 @@ export interface PlanVenue { ex: 'hl' | 'bn'; sym: string; dex?: string }
 export const HL_WS = 'wss://api.hyperliquid.xyz/ws';
 export const BN_WS = (path: 'market' | 'public') => `wss://fstream.binance.com/${path}/stream`;
 
-/** 실험 플래그: Binance 첫 값으로 depth5@100ms 중간가도 받아 bookTicker보다 먼저 오면 그 값을 쓴다(첫 markPrice가 오면 해제) */
-export const FIRST_DEPTH5 = true;
-
+// 대표가 = 각 거래소 화면 헤더와 같은 값:
+//  - Binance: 최근 체결가. 모두 /market 엔드포인트(공식 라우팅: /market = aggTrade·ticker·miniTicker·markPrice·kline 등 일반 시세,
+//    /public = bookTicker·depth 같은 고빈도 호가 → 이제 쓰지 않음)
+//    · 종목 페이지(detail): <sym>@aggTrade(체결 즉시) + <sym>@ticker(c = 마지막 체결가: 첫 값·24h 거래대금) + <sym>@markPrice@1s(펀딩·진단용 마크가, 대표가 아님)
+//    · 목록(row): !miniTicker@arr 하나(1초, 바뀐 종목만, c = 마지막 체결가, q = 24h 거래대금) + 첫 값용 <sym>@miniTicker(첫 c를 받으면 해제)
+//  - Hyperliquid: activeAssetCtx.markPx(웹 화면 헤더의 "Mark")
+export const BN_ARR = '!miniTicker@arr';
 export const bnMark = (sym: string) => `${sym.toLowerCase()}@markPrice@1s`;
 export const bnTicker = (sym: string) => `${sym.toLowerCase()}@ticker`;
-export const bnBook = (sym: string) => `${sym.toLowerCase()}@bookTicker`;
-export const bnDepth = (sym: string) => `${sym.toLowerCase()}@depth5@100ms`;
+export const bnTrade = (sym: string) => `${sym.toLowerCase()}@aggTrade`;
+export const bnMini = (sym: string) => `${sym.toLowerCase()}@miniTicker`;
 export const bnUrl = (path: 'market' | 'public', streams: string[]) => `${BN_WS(path)}?streams=${streams.join('/')}`;
 

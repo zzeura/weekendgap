@@ -1,6 +1,6 @@
 // 목록 행 기준가 직접 계산(동적 import): 홈 지수 타일·관심종목 탭, 전체 목록(/stocks, 화면에 보이는 행만).
 // 대상: 서버 기준가도, 이 브라우저 캐시도 없는 행(서버 대체 기준가뿐인 행 포함: 확정 전이라 계산·제출한다).
-//  - 종목 페이지와 같은 계산(estimateBase → fetchBaseApprox): Binance는 indexPriceKlines 1m·startTime 지정·limit 2(weight 1), HL은 candleSnapshot
+//  - 종목 페이지와 같은 계산(estimateBase → fetchBaseApprox): Binance는 klines(체결가) 1m·startTime 지정·limit 2(weight 1), HL은 candleSnapshot
 //  - 순차 실행, 요청 사이 300ms 이상, 한 번에 최대 15개(전체 목록은 페이지 방문당 합계 최대 30개). 첫 실시간 가격 표시 뒤 유휴 시간에 시작(호출하는 쪽에서)
 //  - 결과는 마감 시각 키로 localStorage(wg:b:<티커> = { ts: 마감 시각, px })에 캐시: 확정된 과거 기준가라 허용(실시간 가격 캐시 아님)
 //  - Binance 방식 값은 서버에 제출(2곳 이상 일치 시 확정)하고, 확정 응답이 오면 그 값으로 조용히 교체

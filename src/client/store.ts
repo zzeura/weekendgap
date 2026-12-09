@@ -1,22 +1,25 @@
 // 공용 가격 스토어: 브라우저 → 거래소 WebSocket 직결(중계 서버 없음). 가격은 WebSocket으로만 받는다(REST 0회).
-//  - 소켓은 엔드포인트당 탭에 최대 1개: Hyperliquid, Binance /market(markPrice·ticker·!markPrice@arr), /public(첫 값용 bookTicker·depth5)
+//  - 소켓은 엔드포인트당 탭에 최대 1개: Hyperliquid, Binance /market(aggTrade·ticker·!miniTicker@arr·markPrice: src/lib/feedplan.ts)
 //  - 사이트 내 이동(Astro ClientRouter)에도 소켓과 메모리 값을 유지. 페이지는 watch()로 구독만 추가/해제, 해제는 10초 뒤.
 //    구독이 하나도 없는 소켓은 30초 뒤 닫는다(다시 필요하면 연다).
-//  - 첫 값: <head>에서 먼저 연 연결(window.__wgWS)을 넘겨받는다. Binance는 bookTicker·depth5 중간가 중 먼저 온 값을 첫 값으로 쓰고
-//    depth5는 첫 메시지를 받는 즉시, bookTicker는 첫 markPrice를 받는 즉시 해제한다. 이후 가격은 markPrice만.
+//  - 대표가 = 거래소 화면 헤더 값: Binance 최근 체결가(종목 페이지 aggTrade, 목록 !miniTicker@arr의 c), Hyperliquid markPx("Mark").
+//    Binance 마크가는 대표가에 쓰지 않는다(펀딩과 ?debug=1 진단에만).
+//  - 첫 값: <head>에서 먼저 연 연결(window.__wgWS)을 넘겨받는다. Binance 종목 페이지는 <sym>@ticker의 c(직전 마지막 체결가)를 첫 값으로,
+//    목록은 첫 값용 <sym>@miniTicker(첫 c를 받으면 해제)를 쓴다. 메시지 순서가 섞여도 거래소 시각(xt)이 더 늦은 값만 받는다.
 //  - 화면 갱신: 메시지마다 콜백하지 않고 심볼별 최신 값만 고쳐 두었다가 requestAnimationFrame당 1회 알린다. 값이 같으면 알리지 않는다.
 //  - 탭이 숨겨지면 메시지를 해석하지 않고(하트비트 시각만 갱신) 화면 알림도 멈춘다. 5분 넘게 숨겨지면 닫고, 보이면 즉시 다시 연결·알림.
 //  - 메모리 값은 "지금 열린 같은 소켓에서 받은 값"일 때만 돌려준다(get). 소켓이 끊기면 그 값들은 무효(gen 증가).
 //  - 연결 관리: 지수 백오프(1→30초, 무작위 지연, 연결 직후 끊김 3번이면 최대 2분), 15초 무응답이면 재연결, 23시간마다 갱신,
 //    오프라인이면 닫고 온라인이면 즉시, pagehide에서 닫고 pageshow(bfcache 복원)에서 즉시 재연결.
-import { HL_WS, bnUrl, bnMark, bnTicker, bnBook, bnDepth, FIRST_DEPTH5 } from '../lib/feedplan';
+import { HL_WS, bnUrl, bnMark, bnTicker, bnTrade, bnMini, BN_ARR } from '../lib/feedplan';
 
 export type Ex = 'hl' | 'bn';
 export interface VenueRef { ex: Ex; sym: string; dex?: string; fi?: number }
 export type Level = 'row' | 'detail';
 /** f: 펀딩비(거래소 원래 주기의 비율: HL 1시간, Binance 정산 주기), vol: 24h 거래대금(USD) */
-export interface Val { px: number; ox: number | null; f: number | null; vol: number | null; kind: 'mark' | 'mid' | 'depth'; at: number; gen: number; key: SockKey }
-type SockKey = 'hl' | 'bn:market' | 'bn:public';
+/** kind: 이 값을 준 스트림(mark = HL markPx, trade = Binance aggTrade, ticker = Binance ticker/miniTicker의 c). xt: 거래소 시각 */
+export interface Val { px: number; ox: number | null; f: number | null; vol: number | null; kind: 'mark' | 'trade' | 'ticker'; at: number; xt: number; gen: number; key: SockKey }
+type SockKey = 'hl' | 'bn:market';
 
 const HEARTBEAT_MS = 15_000, PING_MS = 10_000, REFRESH_MS = 23 * 3600_000, HIDDEN_CLOSE_MS = 5 * 60_000, RELEASE_MS = 10_000, IDLE_CLOSE_MS = 30_000;
 
@@ -30,8 +33,8 @@ const early = ((window as any).__wgWS ?? {}) as Record<string, Early>;
 const vals = new Map<string, Val>();
 const listeners = new Map<string, Set<(sym: string) => void>>();
 const stateListeners = new Set<() => void>();
-const gens: Record<SockKey, number> = { hl: 1, 'bn:market': 1, 'bn:public': 1 };
-const markSeen = new Set<string>();
+const gens: Record<SockKey, number> = { hl: 1, 'bn:market': 1 };
+const marks = new Map<string, number>(); // Binance 마크가(진단 패널 전용)
 let bnDown = false;
 
 // ── 화면 알림: 프레임당 1회, 바뀐 심볼만. 단, 심볼의 첫 값은 기다리지 않고 바로 알린다(첫 가격 최단)
@@ -64,15 +67,15 @@ document.addEventListener('visibilitychange', () => {
   for (const s of listeners.keys()) if (vals.has(s)) dirty.add(s);
   if (!raf) raf = requestAnimationFrame(flush);
 });
-/** 값 갱신(제자리 수정, 바뀐 경우에만 알림) */
-function put(sym: string, key: SockKey, px: number | null, ox: number | null, f: number | null, kind: Val['kind'] | null) {
+/** 값 갱신(제자리 수정, 바뀐 경우에만 알림). xt(거래소 시각)가 지금 값보다 이르면 가격은 버린다(체결·티커 순서 섞임) */
+function put(sym: string, key: SockKey, px: number | null, ox: number | null, f: number | null, kind: Val['kind'] | null, xt = 0) {
   let v = vals.get(sym);
-  if (!v) vals.set(sym, (v = { px: 0, ox: null, f: null, vol: null, kind: 'mid', at: 0, gen: gens[key], key }));
-  else if (v.at && (v.gen !== gens[v.key] || !sockOpen(v.key))) { v.px = 0; v.at = 0; told.delete(sym); } // 끊긴 소켓의 옛 값은 버린다
+  if (!v) vals.set(sym, (v = { px: 0, ox: null, f: null, vol: null, kind: 'ticker', at: 0, xt: 0, gen: gens[key], key }));
+  else if (v.at && (v.gen !== gens[v.key] || !sockOpen(v.key))) { v.px = 0; v.at = 0; v.xt = 0; told.delete(sym); } // 끊긴 소켓의 옛 값은 버린다
   let ch = false;
-  if (px !== null && px > 0) {
+  if (px !== null && px > 0 && (!v.at || xt >= v.xt)) {
     if (v.px !== px || v.kind !== kind || v.key !== key || !v.at) ch = true;
-    v.px = px; v.kind = kind!; v.key = key; v.gen = gens[key]; v.at = Date.now();
+    v.px = px; v.kind = kind!; v.key = key; v.gen = gens[key]; v.at = Date.now(); v.xt = xt;
   }
   if (ox !== null && v.ox !== ox) { v.ox = ox; ch = true; }
   if (f !== null && v.f !== f) { v.f = f; ch = true; }
@@ -80,7 +83,7 @@ function put(sym: string, key: SockKey, px: number | null, ox: number | null, f:
 }
 function putVol(sym: string, vol: number) {
   const v = vals.get(sym);
-  if (!v) { vals.set(sym, { px: 0, ox: null, f: null, vol, kind: 'mid', at: 0, gen: 0, key: 'bn:market' }); return; }
+  if (!v) { vals.set(sym, { px: 0, ox: null, f: null, vol, kind: 'ticker', at: 0, xt: 0, gen: 0, key: 'bn:market' }); return; }
   if (v.vol !== vol) { v.vol = vol; emit(sym); }
 }
 
@@ -173,7 +176,7 @@ function managed(o: SockOpts): Sock {
   return { send, ensure: () => { if (!ws) now(); }, open: () => ws?.readyState === 1, close };
 }
 
-// ── 구독 참조 카운트(스트림 키 → 수). 해제는 10초 뒤. 키: 'hl|coin', 'bn:market|stream', 'bn:public|stream'
+// ── 구독 참조 카운트(스트림 키 → 수). 해제는 10초 뒤. 키: 'hl|coin', 'bn:market|stream'
 const refs = new Map<string, number>();
 const releaseT = new Map<string, number>();
 const wanted = (prefix: string) => { const out: string[] = []; for (const k of refs.keys()) if (k.startsWith(prefix)) out.push(k.slice(prefix.length)); return out; };
@@ -214,83 +217,73 @@ function diffHl(send: (m: object) => void) {
   for (const c of [...hlSent]) if (!w.has(c)) { send(hlMsg(c, false)); hlSent.delete(c); }
 }
 
-// Binance
-const bnAt: Record<'market' | 'public', Set<string>> = { market: new Set(), public: new Set() };
+// Binance(/market 하나)
+let bnAt = new Set<string>();
 let bnId = 2;
 const arrWaiters = new Set<(d: any[]) => void>();
-function bnOnMessage(path: 'market' | 'public') {
-  const key: SockKey = `bn:${path}`;
-  return (m: any) => {
-    const d = m.data;
-    if (!d) return;
-    if (Array.isArray(d)) { arrWaiters.forEach((f) => f(d)); return; } // !markPrice@arr@1s
-    const s: string = d.s;
-    switch (d.e) {
-      case 'markPriceUpdate': {
-        const first = !markSeen.has(s);
-        put(s, key, +d.p, +d.i, d.r === '' || d.r == null ? null : +d.r, 'mark');
-        if (first) { markSeen.add(s); dropFirst(s, 'book'); }
-        break;
-      }
-      case '24hrTicker': putVol(s, +d.q); break;
-      case 'bookTicker': if (!markSeen.has(s)) { const b = +d.b, a = +d.a; if (b > 0 && a > 0) put(s, key, (b + a) / 2, null, null, 'mid'); } break;
-      case 'depthUpdate': {
-        // depth5@100ms: 첫 값으로만(아직 아무 값도 없을 때), 첫 메시지를 받으면 바로 해제
-        if (!markSeen.has(s) && !vals.get(s)?.at) { const b = +d.b?.[0]?.[0], a = +d.a?.[0]?.[0]; if (b > 0 && a > 0) put(s, key, (b + a) / 2, null, null, 'depth'); }
-        dropFirst(s, 'depth');
-        break;
-      }
-    }
-  };
+const bnSyms = new Map<string, number>(); // 구독 중인 Binance 심볼(참조 수): 다시 연결할 때 첫 값용 스트림을 다시 붙인다
+const firstKey = (sym: string) => `bn:market|${bnMini(sym)}`;
+/** 첫 값을 받았으면 첫 값용 miniTicker 해제 */
+function gotFirst(sym: string) { if (refs.delete(firstKey(sym))) bnSync(); }
+function bnMessage(m: any) {
+  const d = m.data;
+  if (!d) return;
+  if (Array.isArray(d)) {
+    // !miniTicker@arr: 1초마다 바뀐 종목만. 화면에서 쓰는 심볼만 반영(객체 생성 최소화)
+    for (const x of d) if (bnSyms.has(x.s)) { put(x.s, 'bn:market', +x.c, null, null, 'ticker', +x.E); putVol(x.s, +x.q); gotFirst(x.s); }
+    arrWaiters.forEach((f) => f(d));
+    return;
+  }
+  const s: string = d.s;
+  switch (d.e) {
+    case 'aggTrade': put(s, 'bn:market', +d.p, null, null, 'trade', +d.T); break;
+    case '24hrTicker': case '24hrMiniTicker': put(s, 'bn:market', +d.c, null, null, 'ticker', +d.E); putVol(s, +d.q); gotFirst(s); break;
+    case 'markPriceUpdate': marks.set(s, +d.p); put(s, 'bn:market', null, +d.i, d.r === '' || d.r == null ? null : +d.r, null); break; // 마크가는 대표가 아님
+  }
 }
-/** 첫 값용 스트림 해제: depth5는 첫 메시지 후, bookTicker는 첫 markPrice 후 */
-function dropFirst(sym: string, what: 'book' | 'depth') {
-  const k = `bn:public|${what === 'book' ? bnBook(sym) : bnDepth(sym)}`;
-  if (refs.delete(k)) bnSync('public');
-}
-const bnStreams = (path: 'market' | 'public') => wanted(`bn:${path}|`);
-const bnLast: Record<'market' | 'public', number> = { market: 0, public: 0 };
-function bnSync(path: 'market' | 'public') {
+const bnStreams = () => wanted('bn:market|');
+let bnLast = 0;
+function bnSync() {
   if (bnDown) return;
-  const key: SockKey = `bn:${path}`;
-  const s = socks[key] ??= managed({
-    key, ex: 'bn', url: () => { const w = bnStreams(path); bnAt[path] = new Set(w); return bnUrl(path, w); },
-    enabled: () => bnStreams(path).length > 0, ping: { method: 'LIST_SUBSCRIPTIONS', id: 1 },
-    onOpen(send, adopted) { if (adopted) bnAt[path] = new Set(adopted); diffBn(path, send); },
-    onMessage: bnOnMessage(path),
+  const s = socks['bn:market'] ??= managed({
+    key: 'bn:market', ex: 'bn',
+    url: () => {
+      // 다시 연결하면 값이 무효가 되므로, 목록 심볼(종목 페이지 ticker가 없는)에 첫 값용 miniTicker를 다시 붙인다
+      for (const sym of bnSyms.keys()) if (!refs.has(`bn:market|${bnTicker(sym)}`) && !refs.has(firstKey(sym))) refs.set(firstKey(sym), 1);
+      const w = bnStreams(); bnAt = new Set(w); return bnUrl('market', w);
+    },
+    enabled: () => bnStreams().length > 0, ping: { method: 'LIST_SUBSCRIPTIONS', id: 1 },
+    onOpen(send, adopted) { if (adopted) bnAt = new Set(adopted); diffBn(send); },
+    onMessage: bnMessage,
     onNeverOk() { if (!bnDown) { bnDown = true; notifyState(); } },
   });
-  idleCheck(key, `bn:${path}|`);
+  idleCheck('bn:market', 'bn:market|');
   if (!s.open()) { s.ensure(); return; }
   // 초당 메시지 한도(10) 안에서: 50ms 모아 한 번에
-  clearTimeout(bnLast[path]);
-  bnLast[path] = window.setTimeout(() => diffBn(path, s.send), 50);
+  clearTimeout(bnLast);
+  bnLast = window.setTimeout(() => diffBn(s.send), 50);
 }
-function diffBn(path: 'market' | 'public', send: (m: object) => void) {
-  const w = new Set(bnStreams(path));
-  const add = [...w].filter((x) => !bnAt[path].has(x)), del = [...bnAt[path]].filter((x) => !w.has(x));
+function diffBn(send: (m: object) => void) {
+  const w = new Set(bnStreams());
+  const add = [...w].filter((x) => !bnAt.has(x)), del = [...bnAt].filter((x) => !w.has(x));
   if (add.length) send({ method: 'SUBSCRIBE', params: add, id: bnId++ });
   if (del.length) send({ method: 'UNSUBSCRIBE', params: del, id: bnId++ });
-  bnAt[path] = w;
+  bnAt = w;
 }
 
-/** 구독 키: 목록 행 = 마크가, 상세 = 마크가 + 24h 거래대금. Binance 첫 값용 bookTicker(+depth5)는 마크가를 받기 전에만 */
+/** 구독 키: 목록 행 = !miniTicker@arr(+ 값이 없을 때 첫 값용 miniTicker), 상세 = aggTrade + ticker(첫 값·거래대금) + markPrice(펀딩) */
 function streamKeys(v: VenueRef, level: Level): string[] {
   if (v.ex === 'hl') return [`hl|${v.sym}`];
-  const k = [`bn:market|${bnMark(v.sym)}`];
-  if (level === 'detail') k.push(`bn:market|${bnTicker(v.sym)}`);
-  if (!markSeen.has(v.sym)) {
-    k.push(`bn:public|${bnBook(v.sym)}`);
-    if (level === 'detail' && FIRST_DEPTH5 && !vals.get(v.sym)?.at) k.push(`bn:public|${bnDepth(v.sym)}`);
-  }
+  if (level === 'detail') return [`bn:market|${bnTrade(v.sym)}`, `bn:market|${bnTicker(v.sym)}`, `bn:market|${bnMark(v.sym)}`];
+  const k = [`bn:market|${BN_ARR}`];
+  if (!get(v.sym)) k.push(firstKey(v.sym));
   return k;
 }
 function syncAll(keys: string[]) {
-  let h = false, m = false, p = false;
-  for (const k of keys) { if (k.startsWith('hl|')) h = true; else if (k.startsWith('bn:market|')) m = true; else p = true; }
+  let h = false, m = false;
+  for (const k of keys) { if (k.startsWith('hl|')) h = true; else m = true; }
   if (h) hlSync();
-  if (m) bnSync('market');
-  if (p) bnSync('public');
+  if (m) bnSync();
 }
 
 /** 구독. 돌려받은 함수로 해제(실제 해제는 10초 뒤). cb는 그 심볼 값이 바뀐 프레임마다 1회 */
@@ -301,6 +294,7 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
     releaseT.delete(k);
     refs.set(k, (refs.get(k) ?? 0) + 1);
   }
+  if (v.ex === 'bn') bnSyms.set(v.sym, (bnSyms.get(v.sym) ?? 0) + 1);
   if (cb) { let s = listeners.get(v.sym); if (!s) { listeners.set(v.sym, (s = new Set())); if (!vals.get(v.sym)?.at) told.delete(v.sym); } s.add(cb); }
   syncAll(keys);
   let done = false;
@@ -308,6 +302,7 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
     if (done) return;
     done = true;
     if (cb) { const s = listeners.get(v.sym); s?.delete(cb); if (s && !s.size) listeners.delete(v.sym); }
+    if (v.ex === 'bn') { const n = (bnSyms.get(v.sym) ?? 1) - 1; if (n > 0) bnSyms.set(v.sym, n); else bnSyms.delete(v.sym); }
     for (const k of keys) {
       if (!refs.has(k)) continue; // 첫 값용 스트림처럼 이미 해제된 키
       const n = refs.get(k)! - 1;
@@ -332,16 +327,15 @@ export const onState = (f: () => void) => { stateListeners.add(f); return () => 
 function notifyState() { stateListeners.forEach((f) => f()); }
 export const isBinanceDown = () => bnDown;
 /** 그 거래소 연결이 열려 있는지(Binance는 market 소켓 기준) */
-export const connected = (ex: Ex) => (ex === 'hl' ? sockOpen('hl') : sockOpen('bn:market'));
+export const connected = (ex: Ex) => sockOpen(ex === 'hl' ? 'hl' : 'bn:market');
 
 /**
- * Binance 전 종목 마크가 스냅샷(!markPrice@arr@1s): 바이낸스는 이 스트림을 1초마다 여러 메시지로 나눠 보낸다
- * (2026-12-07 실측: 첫 메시지에 코인 선물만 747개 오고 주식 선물은 다음 메시지에). 그래서 첫 메시지 뒤 collectMs 동안 모아 합친 뒤 해제한다.
- * want(symbol)를 주면 원하는 심볼이 모두 모이는 즉시 끝낸다. timeoutMs 안에 아무것도 없으면 null. 원하는 심볼만 남긴다(객체 생성 최소화)
+ * Binance 전 종목 최근 체결가 모으기(!miniTicker@arr, 목록과 같은 스트림): 1초마다 바뀐 종목만 오므로 collectMs 동안 모아 합친다.
+ * want(symbol)를 주면 원하는 심볼이 모두 모이는 즉시 끝낸다. timeoutMs 안에 아무것도 없으면 null. 원하는 심볼만 남긴다
  */
-export function markArrOnce(want?: Set<string>, timeoutMs = 5000, collectMs = 2200): Promise<Map<string, number> | null> {
+export function lastArrOnce(want?: Set<string>, timeoutMs = 5000, collectMs = 3000): Promise<Map<string, number> | null> {
   return new Promise((res) => {
-    const k = 'bn:market|!markPrice@arr@1s';
+    const k = `bn:market|${BN_ARR}`;
     const got = new Map<string, number>();
     let collectT = 0, finished = false;
     const done = (ok: boolean) => {
@@ -350,18 +344,18 @@ export function markArrOnce(want?: Set<string>, timeoutMs = 5000, collectMs = 22
       clearTimeout(t); clearTimeout(collectT);
       arrWaiters.delete(on);
       const n = (refs.get(k) ?? 1) - 1;
-      if (n > 0) refs.set(k, n); else { refs.delete(k); bnSync('market'); }
+      if (n > 0) refs.set(k, n); else { refs.delete(k); bnSync(); }
       res(ok && got.size ? got : null);
     };
     const on = (d: any[]) => {
-      for (const x of d) if (!want || want.has(x.s)) { const p = +x.p; if (p > 0) got.set(x.s, p); }
+      for (const x of d) if (!want || want.has(x.s)) { const p = +x.c; if (p > 0) got.set(x.s, p); }
       if (want && got.size >= want.size) return done(true);
       if (!collectT) collectT = window.setTimeout(() => done(true), collectMs);
     };
     const t = window.setTimeout(() => done(got.size > 0), timeoutMs);
     arrWaiters.add(on);
     refs.set(k, (refs.get(k) ?? 0) + 1);
-    bnSync('market');
+    bnSync();
   });
 }
 
@@ -385,6 +379,8 @@ addEventListener('pagehide', () => {
 
 /** 진단 패널(?debug=1)용: 소켓별 연결 여부와 구독 스트림 수 */
 export function debugState() {
-  const keys: SockKey[] = ['hl', 'bn:market', 'bn:public'];
+  const keys: SockKey[] = ['hl', 'bn:market'];
   return keys.map((k) => ({ key: k, open: sockOpen(k), subs: wanted(`${k}|`).length }));
 }
+/** 진단 패널용 Binance 마크가(대표가 아님) */
+export const debugMark = (sym: string) => marks.get(sym) ?? null;

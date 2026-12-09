@@ -1,6 +1,6 @@
 // (옛 경로, 배포 직후 캐시된 스크립트용) POST /api/telemetry/fp (sendBeacon, 10% 샘플): { ex, kind, mode, ms } → D1 fp_daily 일별 합계·구간 수. 공개 페이지에 노출하지 않는다.
 interface Env { DB: D1Database }
-const EX = new Set(['hl', 'bn']), KIND = new Set(['mark', 'mid', 'depth', 'memory']), MODE = new Set(['entry', 'nav']);
+const EX = new Set(['hl', 'bn']), KIND = new Set(['mark', 'trade', 'ticker', 'mid', 'depth', 'memory']), MODE = new Set(['entry', 'nav']);
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   let b: { ex?: string; kind?: string; mode?: string; ms?: number };
   try { b = JSON.parse(await request.text()); } catch { return new Response(null, { status: 400 }); }

@@ -15,7 +15,7 @@
 - 문구: 열림 "미국 · 정규장"/"미국 · 주간거래 중", 닫힘 "미국 · 마감 · 월 10:00 열림"(24시간 이내면 "3시간 12분 뒤 열림"), "휴장"은 공휴일만.
 
 ### 화면 구조
-- 홈: 헤더(로고·검색·테마) → 장 상태 2칸 → 지수 타일 3칸(S&P500·나스닥100·코스피200) → 관심종목(56px 스파크라인, 비어 있으면 삼성전자·SK하이닉스 등 기본 + 안내) → 주말에 많이 움직인 종목(`!markPrice@arr@1s` 1회 계산 후 해제, 상위 5개만 개별 구독, 레버리지·인버스 제외) → 광고 1자리 → 많이 찾는 종목 칩(구독 없음) → 전체 종목 보기(`/ko/stocks`, 보이는 행만 구독·LRU 40).
+- 홈: 헤더(로고·검색·테마) → 장 상태 2칸 → 지수 타일 3칸(S&P500·나스닥100·코스피200) → 관심종목(56px 스파크라인, 비어 있으면 삼성전자·SK하이닉스 등 기본 + 안내) → 주말에 많이 움직인 종목(`!miniTicker@arr` 최근 체결가를 몇 초 모아 계산 후 해제, 상위 5개만 개별 구독, 레버리지·인버스 제외) → 광고 1자리 → 많이 찾는 종목 칩(구독 없음) → 전체 종목 보기(`/ko/stocks`, 보이는 행만 구독·LRU 40).
 - 종목·지수(`/ko/stock/<티커>`): 상단 바(뒤로·로고·검색·테마, 스크롤 시 작은 가격) → 이름 줄(공유·☆) → 상태 줄 → 가격 44(다른 통화 병기·$|원) → 기준 문장(추정 · 체결 시각 ⓘ) → 최근 24시간 범위 → 차트(1일/1주/1개월, 헤드라인 거래소, 탭별 15분 캐시) → 거래소별 가격 → 다음 거래 → 정확도 한 줄 → 광고 → 같이 보는 종목(`data/related.json`) → FAQ(FAQPage) → 면책. 데스크톱은 오른쪽 360px 2단.
 - 선물 없는 종목: 정적 파일을 만들지 않고 `functions/_middleware.ts`가 `/ko/nofutures` 템플릿으로 서버 렌더링(엣지 캐시 5분, 기본 noindex, 색인 허용 목록 `data/nofut-index.json`, 방문 수 D1 `nofut_visits`).
 - 한국 종목: 원화 기본, KRX 호가 단위 반올림(`krxTick`), 등락률은 달러끼리, 등락 금액은 화면 숫자끼리.
@@ -36,7 +36,7 @@
 다크 기본(bg #141311, card #1D1C19, line #2F2D28, text #F3F0EA, brand #F5A524, up #F2584B, down #5B95F7, live #4CC38A), 화이트 토글(헤더 버튼, localStorage `wg:theme`, 첫 페인트 전 인라인 적용). 그림자·그라데이션 없음, 웹폰트 없음, 숫자 tabular-nums. 모든 텍스트 색은 배경 대비 4.5:1 이상으로 계산해 맞춤(아이콘 대체 글자 배경 포함).
 
 ### 첫 가격 최적화와 측정
-- `src/client/store.ts`: 공용 가격 스토어. Astro ClientRouter로 사이트 내 이동 시 소켓·메모리 값 유지, 구독 해제는 10초 지연. `src/components/EarlyWs.astro`: `<head>` 맨 앞에서 헤드라인 거래소만 연결(Binance는 결합 스트림 URL에 구독을 넣어 /market·/public 병렬). 실험 플래그 `FIRST_DEPTH5`(`src/lib/feedplan.ts`): depth5@100ms 중간가가 bookTicker보다 먼저 오면 첫 값으로.
+- `src/client/store.ts`: 공용 가격 스토어. Astro ClientRouter로 사이트 내 이동 시 소켓·메모리 값 유지, 구독 해제는 10초 지연. `src/components/EarlyWs.astro`: `<head>` 맨 앞에서 헤드라인 거래소만 연결(Binance는 결합 스트림 URL에 구독을 넣어 /market 하나). 대표가 = 거래소 화면 헤더 값(`src/lib/feedplan.ts`): Binance 최근 체결가(종목 페이지 `aggTrade` + 첫 값 `ticker`의 c, 목록 `!miniTicker@arr`의 c + 첫 값용 `miniTicker`), Hyperliquid `markPx`(웹 헤더 "Mark"). Binance 마크가는 펀딩·`?debug=1`에만.
 - 종목 링크 pointerdown/hover 시 미리 구독. pagehide에서 소켓 정리, bfcache 복원 시 즉시 재연결.
 - 측정: 첫 가격까지 ms를 10% 샘플로 `POST /api/telemetry/fp` → D1 `fp_daily`(거래소·첫 스트림 종류 mark/mid/depth/memory·진입 방식 entry/nav별 건수·합계·구간 수). 조회: `npx wrangler d1 execute weekendgap --remote -c workers/cron/wrangler.toml --command "SELECT ex,kind,mode,SUM(n),SUM(sum_ms)/SUM(n) avg FROM fp_daily GROUP BY 1,2,3"`. 공개 페이지에는 노출하지 않음.
 
@@ -93,7 +93,7 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 | 용도 | 출처 | 비고 |
 |---|---|---|
 | 시세 | Hyperliquid HIP-3 `POST /info` (`perpDexs`, `metaAndAssetCtxs`, `candleSnapshot`, `l2Book`), WS `allMids{dex}`·`activeAssetCtx`·`bbo` | dex 10개 중 활성 주식은 xyz·io·para. `isDelisted` 코인은 제외 |
-| 시세 | Binance USDⓈ-M: `contractType=TRADIFI_PERPETUAL` + `underlyingType ∈ {EQUITY, KR_EQUITY}` | WS는 `/market/stream`(markPrice·ticker)과 `/public/stream`(bookTicker)로 나뉨. 레거시 `/stream`은 markPrice를 보내지 않음 |
+| 시세 | Binance USDⓈ-M: `contractType=TRADIFI_PERPETUAL` + `underlyingType ∈ {EQUITY, KR_EQUITY}` | WS는 `/market`(aggTrade·ticker·miniTicker·markPrice·kline)과 `/public`(bookTicker·depth)으로 나뉨(레거시 경로는 2026-04-23 종료). 이 사이트는 `/market`만 씀 |
 | 환율 | 하이퍼리퀴드 `xyz:KRW` 오라클(공식 API meta에 상장·비상장폐지일 때만) → ECB 기준환율(Frankfurter) → Upbit KRW-USDT(마지막 대체, "USDT 기준(김프 포함)") | trade[XYZ] 한국 종목 오라클이 "실시간 USD/KRW"로 환산(docs.trade.xyz). 비공식 API(두나무)는 2026-12-08에 뺌. 주말엔 금요일 마지막 값 |
 | 미국 전체 종목 | SEC `company_tickers_exchange.json` (User-Agent 필수, `SEC_USER_AGENT`로 변경 가능) | Nasdaq/NYSE/CBOE/TXSE |
 | 한국 전체 종목 | OpenDART `corpCode.xml` + `company.json`(corp_cls Y·K = 현재 유가·코스닥 상장), `DART_API_KEY` 필요 | 출처: 금융감독원 OpenDART |
@@ -128,7 +128,7 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 - 홈 첫 화면 즉시 로드 이미지는 50KB 이하로 빌드 시 검사합니다(장당 6KB 상한으로 재인코딩).
 
 ### Binance와 서버 IP (2026-12-06 실측)
-| 실행 환경 | 위치 | exchangeInfo / premiumIndex / indexPriceKlines |
+| 실행 환경 | 위치 | exchangeInfo / premiumIndex / klines |
 |---|---|---|
 | 로컬 PC | 한국 | 200 / 200 / 200 |
 | GitHub Actions | 미국 버지니아 | 451 (restricted location) |
@@ -144,7 +144,7 @@ Cloudflare Workers는 아시아에서 실행해도(리전 힌트로 서울 ICN �
 ### 거래소 호출 원칙 (2026-12-06 Binance IP 차단 이후)
 - 가격·지수가·펀딩·호가·거래대금은 **WebSocket으로만** 받는다(REST 0회). 거래소 REST는 부가 데이터에만: 종목 페이지 차트 캔들 1회(Binance weight 1, 15분 캐시), 기준가 추정(weight 1)
 - 418/429를 받으면 해제 시각까지 그 거래소 REST를 부르지 않는다(`src/lib/exrest.ts`, localStorage `wg:ban:<거래소>`)
-- **Binance 방식 기준가 크라우드 확정**: 서버는 Binance에 막혀 있으므로 브라우저가 구한 값(indexPriceKlines, 직전 마감 시각)을 `POST /api/base/submit`으로 모은다. 같은 종목·마감 시각에 **서로 다른 IP 2건 이상이 0.01% 이내로 일치**하면 D1 `closes`에 확정(`src=crowd:bn:index:*`, 이미 있으면 덮어쓰지 않음)하고 `/api/base`에 반영. IP당 분당 20건, 현재 마감 시각이 아니면 거부, IP는 해시로만 저장(14일 후 삭제)
+- **Binance 방식 기준가 크라우드 확정**: 서버는 Binance에 막혀 있으므로 브라우저가 구한 값(체결가 `klines` 1분봉 종가, 직전 마감 시각, `kind:'last'`)을 `POST /api/base/submit`으로 모은다. 같은 종목·마감 시각에 **서로 다른 IP 2건 이상이 0.01% 이내로 일치**하면 D1 `closes`에 확정(`src=crowd:bn:last:*`, 옛 `crowd:bn:index:*`, 이미 있으면 덮어쓰지 않음)하고 `/api/base`에 반영. IP당 분당 20건, 현재 마감 시각이 아니면 거부, IP는 해시로만 저장(14일 후 삭제)
 - 홈은 기준가가 빈 Binance 종목 중 **화면에 보이는 행만** 보충한다(페이지당 분당 10건, 간격 300ms, 차단 기록 시 중단)
 
 ### 중계 서버 전환 검토

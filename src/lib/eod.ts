@@ -35,6 +35,8 @@ export function sourceLabel(src: string | null | undefined, lang: 'ko' | 'en' = 
   if (!src) return '';
   if (src.startsWith('eod:')) return EOD_LABEL[src.slice(4) as EodProvider] ?? src.slice(4);
   const ko = lang === 'ko';
+  if (src.startsWith('crowd:bn:last')) return ko ? 'Binance 1분봉 체결가(방문자 2명 이상 일치)' : 'Binance 1m last trade (2+ visitors agreed)';
+  if (src.startsWith('bn:last')) return ko ? 'Binance 1분봉 체결가' : 'Binance 1m last trade';
   if (src.startsWith('crowd:bn:index')) return ko ? 'Binance 인덱스(방문자 2명 이상 일치)' : 'Binance index (2+ visitors agreed)';
   if (src.startsWith('hl:oracle')) return ko ? 'Hyperliquid 오라클' : 'Hyperliquid oracle';
   if (src.startsWith('bn:index')) return ko ? 'Binance 인덱스' : 'Binance index';

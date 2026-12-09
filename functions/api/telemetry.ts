@@ -4,7 +4,7 @@
 // (옛 형식 { hl, bn }도 받는다: 배포 직후 캐시된 옛 스크립트)
 interface Env { DB: D1Database }
 const n = (v: unknown) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x > 0 ? Math.min(100, x) : 0; };
-const EX = new Set(['hl', 'bn']), KIND = new Set(['mark', 'mid', 'depth', 'memory']), MODE = new Set(['entry', 'nav']);
+const EX = new Set(['hl', 'bn']), KIND = new Set(['mark', 'trade', 'ticker', 'mid', 'depth', 'memory']), MODE = new Set(['entry', 'nav']);
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
   let b: any;

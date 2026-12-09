@@ -30,7 +30,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       </ul>
 
       <h2 id="realtime">실시간 갱신</h2>
-      <p>가격은 서버를 거치지 않고 <b>방문자 브라우저가 거래소에 직접</b> 받아요(레이트리밋이 IP 단위이고, Binance는 미국 IP를 차단하기 때문). 페이지마다 Hyperliquid WebSocket 1개와 Binance WebSocket 2개(<code>/market</code>: 마크·인덱스·펀딩, <code>/public</code>: 최우선 호가)를 써요. Binance에 연결할 수 없으면 Binance 값은 조용히 빼고 Hyperliquid만으로 계산해요.</p>
+      <p>가격은 서버를 거치지 않고 <b>방문자 브라우저가 거래소에 직접</b> 받아요(레이트리밋이 IP 단위이고, Binance는 미국 IP를 차단하기 때문). 페이지마다 Hyperliquid WebSocket 1개와 Binance WebSocket 1개(<code>/market</code>: 종목 페이지는 체결(aggTrade)·티커·펀딩, 목록은 전 종목 미니 티커 하나)를 써요. Binance에 연결할 수 없으면 Binance 값은 조용히 빼고 Hyperliquid만으로 계산해요.</p>
       <ul>
         <li>가격은 WebSocket으로만 받아요(REST·서버 저장값·브라우저 저장값을 가격으로 쓰지 않음). 첫 실시간 값이 오기 전에는 빈 자리(스켈레톤)로 둬요.</li>
         <li>종목 페이지는 메인 거래소만 먼저 연결하고, 다른 거래소는 첫 가격 표시 뒤에 연결해요. 사이트 안에서 이동하면 연결과 받은 값을 그대로 이어 써요.</li>
@@ -40,17 +40,17 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
 
       <h2 id="formula">가격(헤드라인)과 등락률</h2>
       <ul>
-        <li><b>가격</b> = 그 종목의 <b>24시간 거래대금 1위 거래소</b>(메인 거래소)의 선물가(Mark price)를 가공 없이 그대로 보여 줘요. 화면에 "바이낸스 기준"처럼 거래소를 적어요. 헤드라인은 종목 목록을 만들 때 정해요.</li>
+        <li><b>가격 = 각 거래소 최근 체결가</b>예요. 그 종목의 <b>24시간 거래대금 1위 거래소</b>(메인 거래소) 앱·웹 화면에 크게 보이는 값과 같은 종류를 가공 없이 그대로 보여 줘요: Binance는 최근 체결가, Hyperliquid는 화면 상단의 Mark 가격(체결가·호가·오라클로 정해지는 값). 화면에 "바이낸스 기준"처럼 거래소를 적어요. 헤드라인은 종목 목록을 만들 때 정해요.</li>
         <li>헤드라인 거래소 연결이 끊기면 다음 순위 거래소로 잠시 바꾸고 "(임시)"를 붙여요.</li>
         <li>다른 거래소 가격은 거래소별 표에 "헤드라인 대비 %"로 보여 주고, 어느 한 곳이라도 {(DIVERGENCE_THRESHOLD * 100).toFixed(1)}% 넘게 차이 나면 "거래소 간 가격 차이 큼" 배지를 달아요.</li>
-        <li><b>등락률</b> = 메인 거래소 선물가 ÷ 기준가 − 1. 차트·목록·관심종목·검색·정확도 기록 모두 같은 헤드라인 기준이에요.</li>
+        <li><b>등락률 = 전 거래일 종가(추정) 대비</b>예요(메인 거래소 가격 ÷ 기준가 − 1). 거래소 앱의 24시간 변동률과 다를 수 있어요. 차트·목록·관심종목·검색·정확도 기록 모두 같은 헤드라인 기준이에요.</li>
         <li>지수(나스닥100·S&amp;P 500·코스피200)는 통화가 아니므로 환산하지 않고 포인트로 표시해요.</li>
       </ul>
 
       <h2 id="base">기준가</h2>
       <p><b>공식 종가 데이터는 거래소 정보이용계약이 필요해, 현재는 선물 기준 추정치를 써요.</b> 정확한 공식 종가는 이용하시는 증권사 앱에서 확인하세요.</p>
       <p>기준가는 <b>직전 정규장 종가</b>예요(미국 16:00 ET, 한국 15:30 KST). 무료로 게시할 수 있는 공식 종가 데이터가 없어, 공식 종가를 받기 전까지는 <b>선물 가격으로 추정</b>하고 "선물 기준 추정, 공식 종가와 ±x.xx% 이내"로 표시해요. 이 오차 범위는 아래 실험의 실측 최대값이에요. 공식 종가 공급자를 연결하면 그 값이 우선하고 "출처 ○○"로 표시해요.</p>
-      <p>추정 방식은 실험으로 고른 "소스 + 시각"이에요. 미국은 정규장 마감(16:00 ET), 한국은 15:30:00 정각(종가 동시호가 종료, 2026-12 비교로 15:35에서 변경)의 1분봉 값이며, Hyperliquid xyz가 있으면 그 값을, 없으면 Binance 인덱스를 써요(Binance는 서버에서 막혀 방문자 브라우저가 계산해요).</p>
+      <p>추정 방식은 실험으로 고른 "소스 + 시각"이에요. 미국은 정규장 마감(16:00 ET), 한국은 15:30:00 정각(종가 동시호가 종료, 2026-12 비교로 15:35에서 변경)의 1분봉 종가(체결가)이며, Hyperliquid xyz가 있으면 그 값을, 없으면 Binance 체결가 1분봉을 써요(Binance는 서버에서 막혀 방문자 브라우저가 계산해요). Binance는 2026-12에 인덱스 1분봉에서 체결가 1분봉으로 바꿨고, 아래 Binance 오차 범위는 인덱스로 잰 값이에요(체결가 기준 재측정 전).</p>
       <ul>
         <li>미국 일반 종목: 하이퍼리퀴드(xyz) 최대 ±{BASE_ERR_MAX.US.hl.reg}%, Binance 인덱스 최대 ±{BASE_ERR_MAX.US.bn.reg}%</li>
         <li>미국 레버리지·인버스 ETF: 하이퍼리퀴드(xyz) 최대 ±{BASE_ERR_MAX.US.hl.lev}%, Binance 인덱스 최대 ±{BASE_ERR_MAX.US.bn.lev}% (레버리지 ETF는 기초자산 변동이 배수로 커져 오차도 커요)</li>
@@ -121,7 +121,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <h2 id="sources">Sources</h2>
       <p>Hyperliquid HIP-3 dexes ({dexList}) and Binance USDⓈ-M contracts with <code>contractType = TRADIFI_PERPETUAL</code> and <code>underlyingType</code> EQUITY or KR_EQUITY. {nUS} US and {nKR} Korean tickers.</p>
       <h2 id="formula">Formula</h2>
-      <p>Representative price = 24h-volume-weighted median of marks. Change = representative / base − 1, where base is the last regular-session close (DST and holidays applied). Indices are shown in points.</p>
+      <p>Price = each exchange's latest trade, the same number its app shows in the header (Binance: last trade; Hyperliquid: the header Mark price), from the top-24h-volume exchange. Change = price / base − 1, where base is the estimated last regular-session close (DST and holidays applied); it can differ from the exchange app's 24h change. Indices are shown in points.</p>
       <h2 id="metrics">Exchange table</h2>
       <p>The exchange table on each stock page shows these per venue (not combined). vs Index = mark / oracle − 1. Funding annualized (HL hourly × 8,760; Binance × 24/interval × 365). Spread = (ask − bid) / mid; above {(THIN_SPREAD * 100).toFixed(1)}% is shown in orange.</p>
       <h2 id="realtime">Realtime</h2>
