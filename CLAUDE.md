@@ -27,6 +27,6 @@
 ## 배포
 - **main에 바로 push**(Cloudflare Pages가 main을 배포). 커밋 메시지 끝에 Co-Authored-By 줄.
 - **배포 확인은 `scripts/wait-deploy.sh [경로...]`**: 응답 헤더 `x-wg-build`(빌드 커밋 SHA)가 HEAD와 같아질 때까지 **최대 10분**. 넘으면 기다리지 말고 상태만 보고(빌드 실패는 GitHub 커밋 check-run "Cloudflare Pages"로 확인).
-- D1 마이그레이션 `npm run db:migrate`, cron Worker `npm run cron:deploy`는 **맥(로컬)에서**. 원격 적용 결과를 출력으로 확인.
-- **클라우드 세션에서는 바이낸스·weekendgap.com 접속 불가**: 거기서는 코드·빌드·테스트까지, 운영 확인·D1·cron 배포는 맥에서.
+- **D1 마이그레이션·cron Worker는 main push 시 Workers Builds가 자동 배포**(`npm run cron:ci` = 마이그레이션 `--remote` → Worker 배포). 맥은 필요 없다. 결과는 Cloudflare 대시보드 Workers Builds 로그로 확인.
+- **클라우드 세션에서는 바이낸스·weekendgap.com 접속 불가**: 거기서는 코드·빌드·테스트까지(D1·cron 배포는 push하면 Workers Builds가 한다). 운영 화면 확인만 맥·폰에서.
 - 비밀값(API 키·Deploy Hook 등)은 `.env`·Worker secret·GitHub Secrets에만. 저장소·로그·문서에 넣지 않는다.

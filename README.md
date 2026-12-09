@@ -179,7 +179,7 @@ npm run refresh    # universe + 전체 검색 목록 + 스냅샷 재생성(네�
    - Settings → Functions → Bindings: D1 `DB` = weekendgap, KV `KV` = weekendgap (wrangler.toml을 쓰면 자동)
    - Git 연동 없이 올릴 때: `npm run build:pages && npx wrangler pages deploy dist --project-name weekendgap`
 5. **Deploy Hook**: Pages → Settings → Builds → Deploy hooks → 추가(브랜치 main) → URL 복사
-6. **cron Worker**
+6. **cron Worker** — **main push 시 cron도 Workers Builds로 자동 배포**(Worker → Settings → Build에 GitHub 연결, Deploy command `npm run cron:ci` = D1 마이그레이션 `--remote` → Worker 배포). 아래는 처음 한 번(비밀값)과 수동 배포가 필요할 때만:
    ```bash
    # workers/cron/wrangler.toml의 SITE_ORIGIN = https://weekendgap.com
    npx wrangler secret put PAGES_DEPLOY_HOOK -c workers/cron/wrangler.toml   # 5번 URL

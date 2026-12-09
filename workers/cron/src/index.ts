@@ -1,4 +1,5 @@
-// WeekendGap cron Worker (5분마다, 2026-12: 1분이 꼭 필요한 작업이 없어 되돌림. 모든 시각 창이 5분 경계에 맞는다)
+// WeekendGap cron Worker — main push 시 Workers Builds가 배포(npm run cron:ci: D1 마이그레이션 → 배포)
+// (5분마다, 2026-12: 1분이 꼭 필요한 작업이 없어 되돌림. 모든 시각 창이 5분 경계에 맞는다)
 // KV 쓰기는 값이 바뀔 때만(무료 한도 1,000회/일): fx·base·hl:coins·hl:new. venues 캐시는 6시간 TTL
 //  (2026-12: 서버가 HTML 가격을 바꾸던 D1 live 기록은 없앴다. 가격은 브라우저가 WebSocket으로만 받는다)
 //  1) 기준가 추정: 실험(data/base-experiment.json)으로 채택한 HL 1분봉(미국 16:00, 한국 15:35) → D1 closes(provisional).
