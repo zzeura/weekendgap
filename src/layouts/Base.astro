@@ -3,6 +3,7 @@ import '../styles/global.css';
 import LazyRouter from '../components/LazyRouter.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import { INTERNAL_HEAD_JS } from '../lib/internal';
 import EarlyWs from '../components/EarlyWs.astro';
 import { SITE, EN_INDEXABLE, CF_ANALYTICS_TOKEN } from '../config';
 import { t } from '../lib/i18n';
@@ -31,6 +32,8 @@ const canonical = path !== null ? href(lang) : undefined;
 <html lang={lang} data-theme="dark" data-us="usd" data-kr="krw" transition:animate="none">
 <head>
 <meta charset="utf-8" />
+{/* 내부 접속 표시(?wg_internal=1/0)는 어떤 연결보다 먼저(src/lib/internal.ts) */}
+<script is:inline set:html={INTERNAL_HEAD_JS} />
 {early && <EarlyWs plan={early.plan} home={early.home} />}
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 {/* 첫 페인트 전에 테마·통화·관심 별을 적용(깜빡임 없음). 사이트 내 이동 뒤에는 common.ts가 window.__wgP()를 다시 부른다 */}
@@ -40,7 +43,7 @@ if(s.getItem('wg:us')==='krw')d.dataset.us='krw';if(s.getItem('wg:kr')==='usd')d
 var w=JSON.parse(s.getItem('wg:watch')||'[]').filter(function(x){return /^[A-Z0-9.]{1,12}$/.test(x)});
 var st=document.getElementById('wls');if(!st){st=document.createElement('style');st.id='wls';document.head.appendChild(st)}
 var b=w.map(function(x){return '.star[data-t="'+x+'"]'});st.textContent=w.length?b.join(',')+'{color:var(--brand)}'+b.map(function(x){return x+'::before'}).join(',')+'{content:"★"}':'';
-if(w.length)d.dataset.wl='1';else delete d.dataset.wl}catch(e){}
+if(w.length)d.dataset.wl='1';else delete d.dataset.wl;if(s.getItem('wg:internal')==='1')d.dataset.wgi='1';else delete d.dataset.wgi}catch(e){}
 var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d.dataset.theme==='light'?'#FFFFFF':'#141311'};window.__wgP()})();
 </script>
 <title>{title}</title>

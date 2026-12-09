@@ -15,9 +15,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     if (v) h.set(k, v);
   }
   try {
-    // 내부 접속(나·테스트 브라우저) 표시만 넘긴다(?i=1)
-    const i = new URL(request.url).searchParams.get('i') === '1' ? '?i=1' : '';
-    return await env.CRON.fetch(`https://cron/presence${i}`, { headers: h });
+    // 내부 접속(나·테스트 브라우저) 이중 확인: 쿠키 wg_internal=1이면 ?c=1만 넘긴다(쿠키 자체는 넘기지 않음)
+    const c = /(?:^|;\s*)wg_internal=1(?:;|$)/.test(request.headers.get('cookie') ?? '') ? '?c=1' : '';
+    return await env.CRON.fetch(`https://cron/presence${c}`, { headers: h });
   } catch {
     return new Response('Not found', { status: 404 });
   }

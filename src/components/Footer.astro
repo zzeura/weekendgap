@@ -1,11 +1,12 @@
 ---
-import { t } from '../lib/copy';
+import { t, INTERNAL_COPY } from '../lib/copy';
 import type { Lang } from '../lib/format';
 import { iconCount } from '../lib/icons';
 const logos = iconCount() > 0;
 interface Props { lang: Lang; path: string | null }
 const { lang, path } = Astro.props;
 const d = t(lang);
+const ic = INTERNAL_COPY[lang];
 const other: Lang = lang === 'ko' ? 'en' : 'ko';
 const otherHref = `/${other}${path && path !== '/' ? path : ''}`;
 ---
@@ -19,5 +20,6 @@ const otherHref = `/${other}${path && path !== '/' ? path : ''}`;
     <a href={`/${lang}/terms`}>{d.terms}</a>
     <a href={otherHref} hreflang={other} data-astro-reload>{other === 'en' ? 'English' : '한국어'}</a>
   </nav>
-  <p>© WeekendGap</p>
+  <p>© WeekendGap <button type="button" class="wgi" id="wgi" aria-expanded="false" aria-controls="wgih">{ic.tag}</button></p>
+  <p class="wgih" id="wgih" hidden>{ic.help} <a href={`/${lang}?wg_internal=0`} data-astro-reload>{ic.off}</a></p>
 </footer>

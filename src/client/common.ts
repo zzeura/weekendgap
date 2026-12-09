@@ -14,12 +14,14 @@ const initSearch = () => {
 };
 
 // 내부 접속 표시(?wg_internal=1/0): 쿠키·localStorage 저장 후 주소에서 쿼리 제거(src/lib/internal.ts)
-if (location.search.includes('wg_internal=')) {
+// 첫 진입은 <head> 인라인 스크립트가 이미 처리했다. 여기서는 사이트 내 이동으로 쿼리가 붙은 주소에 온 경우만
+document.addEventListener('astro:page-load', () => {
+  if (!location.search.includes('wg_internal=')) return;
   let ls: Storage | null = null;
   try { ls = localStorage; } catch { /* 저장소 불가 */ }
   const next = applyInternalParam(location.href, { setCookie: (c) => { document.cookie = c; }, ls });
-  if (next !== null) history.replaceState(history.state, '', next);
-}
+  if (next !== null) { history.replaceState(history.state, '', next); w.__wgP?.(); }
+});
 
 const root = document.documentElement;
 const w = window as any;
@@ -39,6 +41,9 @@ document.addEventListener('click', (e) => {
     const next = root.dataset.theme === 'light' ? 'dark' : 'light';
     set('wg:theme', next);
     w.__wgP?.();
+  } else if (btn.id === 'wgi') {
+    const h = document.getElementById('wgih');
+    if (h) { h.hidden = !h.hidden; btn.setAttribute('aria-expanded', String(!h.hidden)); }
   } else if (btn.id === 'back') {
     if (history.length > 1 && document.referrer.startsWith(location.origin)) history.back();
     else location.href = `/${root.lang === 'en' ? 'en' : 'ko'}`;

@@ -172,6 +172,12 @@ export const STOCK_COPY = {
 };
 
 /** 관리 화면(/admin/live, 한국어 전용) */
+/** 푸터 "· 내부 접속"(?wg_internal=1로 표시된 브라우저에서만 보임, src/lib/internal.ts) */
+export const INTERNAL_COPY = {
+  ko: { tag: '· 내부 접속', help: '이 브라우저는 내부 접속(나·테스트)으로 표시돼 접속 수에서 빠져요. 해제하려면 주소 끝에 ?wg_internal=0을 붙여 한 번 열어 주세요.', off: '지금 해제' },
+  en: { tag: '· Internal', help: 'This browser is marked as internal (me/test) and is left out of visitor counts. To undo, open the site once with ?wg_internal=0 at the end of the address.', off: 'Undo now' },
+};
+
 export const ADMIN_COPY = {
   title: '실시간 접속', appName: '위켄드갭 관리',
   now: '지금 접속 중', peak: '오늘 최고 동시 접속', pages: '지금 보고 있는 페이지', refs: '오늘 유입 경로', hist: '최근 24시간 동시 접속(5분 단위)',

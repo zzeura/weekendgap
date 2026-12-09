@@ -11,6 +11,7 @@
 //     (Access 앱 보호 경로는 /admin/*뿐 → 관리 API도 /admin/api/ 아래. API 인증 실패는 본문 없는 404)
 // 가격은 넣지 않는다(가격은 브라우저가 거래소 WebSocket으로만 받는다).
 import { BUILD_ID } from './_build';
+import { INTERNAL_SET_COOKIE, INTERNAL_CLEAR_COOKIE } from '../src/lib/internal';
 import allowIndex from '../data/nofut-index.json';
 import { accessOk, type AccessEnv } from './_access';
 
@@ -28,6 +29,9 @@ export const onRequest: PagesFunction<Env> = async (ctx) => {
   if (r.status === 101 || r.webSocket) return r; // WebSocket 업그레이드(/api/presence)는 그대로(감싸면 소켓이 사라진다)
   const out = new Response(r.body, r);
   out.headers.set('x-wg-build', BUILD_ID);
+  // 내부 접속 표시(?wg_internal=1/0): 서버 쿠키로도 심는다(Safari는 스크립트로 만든 쿠키를 7일로 줄인다). src/lib/internal.ts
+  const wi = new URL(ctx.request.url).searchParams.get('wg_internal');
+  if (wi === '1' || wi === '0') { out.headers.append('set-cookie', wi === '1' ? INTERNAL_SET_COOKIE : INTERNAL_CLEAR_COOKIE); out.headers.set('cache-control', 'no-store'); }
   return out;
 };
 

@@ -1,12 +1,14 @@
 // 실시간 접속 세기 Durable Object(SQLite 기반, 무료 플랜 호환). 인스턴스 하나('global')가 사이트 전체 연결을 받는다.
 // - WebSocket Hibernation API: 연결을 붙잡고 있어도 메시지가 없을 때는 잠들어 과금 시간이 거의 없다. 연결 수 = 지금 접속 중.
-// - 소켓마다 지금 경로와 내부 여부(i: 나·테스트 브라우저, ?i=1로 연결)만 붙여 둔다(serializeAttachment). IP·식별자는 받지도 저장하지도 않는다.
-// - 지금 접속·오늘 최고·페이지·유입은 실제 접속자(내부 제외) 기준. 내부 수는 따로(internal).
+// - 소켓마다 지금 경로와 내부 여부만 붙여 둔다(serializeAttachment, presence-count.ts): 연결 때 wg_internal 쿠키(c, Pages Function이 ?c=1로만 넘김)
+//   + 매 메시지의 i(h, 최신 값으로 바로 재분류). 둘 중 하나라도 내부면 내부. IP·식별자는 받지도 저장하지도 않는다.
+// - 지금 접속·오늘 최고·페이지·유입·5분 기록은 실제 접속자(내부 제외) 기준. 내부 수는 따로(internal).
+// - 오늘 최고는 분류가 끝난 뒤(메시지를 받을 때) 잰다: 연결 직후 아직 내부 여부를 모르는 순간을 세지 않게
 // - 오늘(KST) 최고 동시 접속·유입 경로 집계는 DO 저장소(SQLite)에. 유입은 탭의 첫 연결 때 브라우저가 보낸 referrer 호스트로만 분류하고 호스트는 버린다.
 // - 5분마다 cron(scheduled)이 /tick을 불러 D1 presence_5m에 1행(하루 288행). 14일 지난 행은 cron이 지운다.
 // - /stats: 관리 화면(/admin/api/live, Cloudflare Access로 잠금)이 서비스 바인딩으로만 부른다. 이 Worker는 공개 주소가 없다(workers_dev = false).
 import { DurableObject } from 'cloudflare:workers';
-import { countAtts, type Att } from './presence-count';
+import { applyMsg, countAtts, isInt, type Att } from './presence-count';
 
 interface Env { DB: D1Database }
 
@@ -25,7 +27,6 @@ export function refOf(host: string): Ref {
 }
 
 const kstDay = (now: number) => new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
-const cleanPath = (p: unknown) => (typeof p === 'string' && p.startsWith('/') ? p.split(/[?#]/)[0].slice(0, 80) : null);
 
 export class Presence extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -67,9 +68,8 @@ export class Presence extends DurableObject<Env> {
       if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('expected websocket', { status: 426 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      const internal = url.searchParams.get('i') === '1';
-      pair[1].serializeAttachment((internal ? { p: null, i: 1 } : { p: null }) satisfies Att);
-      if (!internal) this.bumpPeak(now);
+      const c = url.searchParams.get('c') === '1' || url.searchParams.get('i') === '1';
+      pair[1].serializeAttachment((c ? { p: null, c: 1 } : { p: null }) satisfies Att);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (url.pathname === '/stats') return Response.json(this.snapshot(now));
@@ -84,11 +84,12 @@ export class Presence extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
     if (typeof msg !== 'string' || msg.length > 300) return;
-    let m: { p?: unknown; r?: unknown };
+    let m: { p?: unknown; r?: unknown; i?: unknown };
     try { m = JSON.parse(msg); } catch { return; }
-    const internal = !!(ws.deserializeAttachment() as Att | null)?.i;
-    const p = cleanPath(m.p);
-    if (p) ws.serializeAttachment((internal ? { p, i: 1 } : { p }) satisfies Att);
+    const a = applyMsg(ws.deserializeAttachment() as Att | null, m);
+    ws.serializeAttachment(a);
+    const internal = isInt(a);
+    if (!internal) this.bumpPeak(Date.now());
     // 유입: 탭의 첫 연결에서만 r이 온다(브라우저 sessionStorage로 1회). 호스트는 분류만 하고 버린다. 내부 접속은 세지 않는다
     if (typeof m.r === 'string' && !internal) {
       const now = Date.now();

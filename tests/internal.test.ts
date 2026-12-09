@@ -43,3 +43,103 @@ describe('접속 세기: 내부 접속 분리', () => {
     expect(countAtts([{ p: '/ko', i: 1 }])).toEqual({ real: 0, internal: 1, top: [] });
   });
 });
+
+// ── 실제 흐름: 첫 페이지(<head> 인라인) → 접속 세기 소켓 → 사이트 내 이동 → 해제
+import { vi, beforeAll } from 'vitest';
+import { INTERNAL_HEAD_JS } from '../src/lib/internal';
+import { applyMsg, type Att } from '../workers/cron/src/presence-count';
+import { rootRedirect } from '../functions/_root';
+
+const store = new Map<string, string>();
+let cookie = '';
+const loc = { href: '', search: '', pathname: '/ko', hash: '', host: 'weekendgap.com', hostname: 'weekendgap.com', protocol: 'https:' };
+const hist = { state: null, replaceState: (_s: unknown, _t: string, u: string) => { const x = new URL(u, 'https://weekendgap.com'); go(x.href); } };
+function go(href: string) { const u = new URL(href); Object.assign(loc, { href: u.href, search: u.search, pathname: u.pathname, hash: u.hash }); }
+const hs = new Map<string, (() => void)[]>();
+const fire = (e: string) => (hs.get(e) ?? []).forEach((f) => f());
+const socks: FakeWs[] = [];
+class FakeWs {
+  static OPEN = 1;
+  readyState = 0; sent: any[] = []; onopen: any = null; onclose: any = null; onerror: any = null; closed = false;
+  att: Att | null; // 서버(DO) 쪽 attachment를 같이 흉내: 연결 때 쿠키(c)
+  constructor(public url: string) { socks.push(this); this.att = /(?:^|;\s*)wg_internal=1(?:;|$)/.test(cookie) ? { p: null, c: 1 } : { p: null }; }
+  open() { this.readyState = 1; this.onopen?.(); }
+  send(s: string) { const m = JSON.parse(s); this.sent.push(m); this.att = applyMsg(this.att, m); }
+  close() { this.closed = true; this.readyState = 3; }
+}
+const live = () => socks.filter((s) => !s.closed);
+const counts = () => countAtts(live().map((s) => s.att));
+
+beforeAll(() => {
+  vi.stubGlobal('location', loc);
+  vi.stubGlobal('history', hist);
+  vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+  vi.stubGlobal('sessionStorage', { getItem: () => '1', setItem: () => {} });
+  const doc = { hidden: false, referrer: '', addEventListener: (e: string, f: () => void) => { hs.set(e, [...(hs.get(e) ?? []), f]); } };
+  Object.defineProperty(doc, 'cookie', {
+    get: () => cookie,
+    set: (c: string) => { const [kv, ...attrs] = c.split(';'); const del = attrs.some((a) => /max-age=0/i.test(a.trim())); cookie = del ? '' : kv.trim(); },
+  });
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('WebSocket', FakeWs);
+  vi.stubGlobal('window', { WebSocket: FakeWs, setTimeout, clearTimeout });
+});
+
+describe('내부 표시 흐름', () => {
+  it('루트(/) 리다이렉트가 ?wg_internal=1을 버리지 않는다(아이폰에서 집계되던 원인)', async () => {
+    const r = rootRedirect(new Request('https://weekendgap.com/?wg_internal=1', { headers: { 'accept-language': 'ko-KR' } }));
+    expect(r.headers.get('location')).toBe('https://weekendgap.com/ko?wg_internal=1');
+  });
+
+  it('?wg_internal=1로 진입한 첫 페이지부터 내부로 집계', async () => {
+    go('https://weekendgap.com/ko?wg_internal=1');
+    new Function(INTERNAL_HEAD_JS)(); // <head> 맨 앞(어떤 연결보다 먼저)
+    expect(loc.search).toBe('');
+    expect(store.get('wg:internal')).toBe('1');
+    expect(cookie).toBe('wg_internal=1');
+    const { startPresence } = await import('../src/client/presence');
+    startPresence();
+    socks[0].open();
+    expect(socks[0].sent[0]).toMatchObject({ p: '/ko', i: 1 });
+    expect(counts()).toMatchObject({ real: 0, internal: 1 });
+  });
+
+  it('사이트 내 이동(ClientRouter) 뒤에도 같은 소켓으로 내부 유지', () => {
+    go('https://weekendgap.com/ko/stock/IONQ');
+    fire('astro:page-load');
+    expect(live()).toHaveLength(1);
+    expect(socks[0].sent.at(-1)).toEqual({ p: '/ko/stock/IONQ', i: 1 });
+    expect(counts()).toMatchObject({ real: 0, internal: 1, top: [] });
+  });
+
+  it('쿠키만 남아도(localStorage 삭제) 서버가 쿠키로 내부 유지', () => {
+    store.delete('wg:internal');
+    go('https://weekendgap.com/ko/stock/SMSN');
+    fire('astro:page-load');
+    expect(socks[0].sent.at(-1)).toMatchObject({ i: 1 });
+    expect(counts()).toMatchObject({ real: 0, internal: 1 });
+    store.set('wg:internal', '1');
+  });
+
+  it('해제(=0) 후 다음 하트비트부터 실제 접속자로 재분류', () => {
+    go('https://weekendgap.com/ko?wg_internal=0');
+    new Function(INTERNAL_HEAD_JS)();
+    expect(store.has('wg:internal')).toBe(false);
+    expect(cookie).toBe('');
+    fire('astro:page-load');
+    expect(socks[0].closed).toBe(true); // 쿠키 값을 서버가 새로 읽도록 다시 연결
+    socks[1].open();
+    expect(socks[1].sent[0]).toMatchObject({ p: '/ko', i: 0 });
+    expect(counts()).toEqual({ real: 1, internal: 0, top: [['/ko', 1]] });
+  });
+
+  it('서버: 최신 하트비트 값으로 바로 재분류(쿠키 없는 연결)', () => {
+    let a = applyMsg({ p: null }, { p: '/ko', i: 1 });
+    expect(countAtts([a]).internal).toBe(1);
+    a = applyMsg(a, { p: '/ko/stocks' }); // i 없는 메시지는 직전 값 유지
+    expect(countAtts([a]).internal).toBe(1);
+    a = applyMsg(a, { p: '/ko', i: 0 });
+    expect(countAtts([a])).toMatchObject({ real: 1, internal: 0 });
+    expect(countAtts([applyMsg({ p: null, c: 1 }, { p: '/ko', i: 0 })]).internal).toBe(1); // 쿠키가 있으면 내부(둘 중 하나)
+  });
+});
