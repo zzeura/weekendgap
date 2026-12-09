@@ -27,7 +27,7 @@ export type Level = 'row' | 'detail';
 /** f: 펀딩비(거래소 원래 주기의 비율: HL 1시간, Binance 정산 주기), vol: 24h 거래대금(USD) */
 /** kind: 이 값을 준 곳(mark = HL markPx, trade = Binance aggTrade, ticker = Binance ticker/miniTicker의 c, rest = 첫 값 REST 최근 체결가). xt: 거래소 시각, tt: 마지막 체결 시각
  *  live: 받은 뒤로 그 스트림을 계속 받고 있음. 구독 해제·숨김·소켓 끊김이면 false(그 사이 체결을 놓쳤을 수 있음) → 다시 볼 때 REST로 맞춘다 */
-export interface Val { px: number; ox: number | null; f: number | null; vol: number | null; kind: 'mark' | 'trade' | 'ticker' | 'rest'; at: number; xt: number; tt: number; gen: number; key: SockKey; live?: boolean; tid?: number }
+export interface Val { px: number; ox: number | null; f: number | null; vol: number | null; kind: 'mark' | 'trade' | 'ticker' | 'rest'; at: number; xt: number; tt: number; gen: number; key: SockKey; live?: boolean; tid?: number; cont?: boolean }
 type SockKey = 'hl' | 'bn:market';
 
 const HEARTBEAT_MS = 15_000, PING_MS = 10_000, REFRESH_MS = 23 * 3600_000, HIDDEN_CLOSE_MS = 5 * 60_000, RELEASE_MS = 10_000, IDLE_CLOSE_MS = 30_000;
@@ -104,11 +104,11 @@ function tradePut(sym: string, px: number, T: number, id: number, kind: 'trade' 
   if (!v) vals.set(sym, (v = { px: 0, ox: null, f: null, vol: null, kind, at: 0, xt: 0, tt: 0, gen: gens['bn:market'], key: 'bn:market', tid: 0 }));
   else if (v.at && !valid(v)) { v.px = 0; v.at = 0; v.xt = 0; v.tt = 0; v.tid = 0; told.delete(sym); }
   if (!(px > 0) || !acceptTrade({ tt: v.tt, tid: v.tid ?? 0 }, T, id)) {
-    if (kind === 'rest' && v.at && !v.live) { v.live = true; emit(sym); } // REST로 확인했더니 지금 값이 최신
+    if (kind === 'rest' && v.at && (!v.live || v.cont === false)) { v.live = true; v.cont = true; emit(sym); } // REST로 확인했더니 지금 값이 최신
     return;
   }
   v.px = px; v.tt = T; v.xt = T; if (id) v.tid = id;
-  v.kind = kind; v.key = 'bn:market'; v.gen = gens['bn:market']; v.at = Date.now(); v.live = true;
+  v.kind = kind; v.key = 'bn:market'; v.gen = gens['bn:market']; v.at = Date.now(); v.live = true; v.cont = true;
   emit(sym);
 }
 function putVol(sym: string, vol: number) {
@@ -406,6 +406,9 @@ function syncAll(keys: string[]) {
 /** 구독. 돌려받은 함수로 해제(실제 해제는 10초 뒤). cb는 그 심볼 값이 바뀐 프레임마다 1회 */
 export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): () => void {
   const keys = streamKeys(v, level);
+  // 종목 상세: 지금 aggTrade가 계속 구독 중(해제 대기 포함)이 아니었다면, 저장소의 값은 이전 방문·구독 해제 뒤의 값 →
+  // 가격은 보여 주되 체결 시각은 숨기고 흐리게(cont=false). 다음 체결이나 진입 REST(seedLast)가 오면 cont=true
+  if (v.ex === 'bn' && level === 'detail') { const x = vals.get(v.sym); if (x?.at && !refs.has(`bn:market|${bnTrade(v.sym)}`)) x.cont = false; }
   for (const k of keys) {
     clearTimeout(releaseT.get(k));
     releaseT.delete(k);
@@ -442,6 +445,8 @@ export function get(sym: string): Val | null {
 export const isOld = (v: Val) => !v.live && Date.now() - v.at > 60_000;
 /** 유효한 값: 지금 열린 같은 소켓에서 받은 값. REST 첫 값은 소켓이 열리기 전에도(같은 세대 동안) 유효 */
 function valid(v: Val) { return v.gen === gens[v.key] && (v.kind === 'rest' || sockOpen(v.key)); }
+/** 종목 상세: 지금 aggTrade 구독 중 계속 받은 값인지(false = 이전 방문·구독 해제 뒤의 값, 체결 시각 숨김·흐리게) */
+export const isFresh = (v: Val | null) => !!v && v.cont !== false;
 /** 마지막으로 받은 값(연결이 끊겼어도). 끊김 표시(흐리게)용 */
 export const last = (sym: string): Val | null => vals.get(sym) ?? null;
 /** 연결 상태 변화(열림·끊김·Binance 불가) */

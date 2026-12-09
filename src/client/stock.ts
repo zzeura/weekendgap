@@ -15,7 +15,7 @@ import { venueShort, dupEx } from '../lib/venues';
 import { API_BASE } from '../config';
 import type { BaseMethod } from '../lib/base';
 import type { Tab } from './candles';
-import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, onGapRest, isOld, type Val } from './store';
+import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, onGapRest, isOld, isFresh, type Val } from './store';
 import { headDead } from '../lib/feedplan';
 import { tradeClock, stlFit } from './stl';
 import { seed24, seedLast } from './seed24';
@@ -124,12 +124,14 @@ onPage('stock', (root) => {
     lastRep = v.px;
     lostAt = 0;
     if (pxEl && (pxEl.classList.contains('sk') || pxEl.classList.contains('dim'))) pxEl.classList.remove('sk', 'dim');
-    pxEl?.classList.toggle('old', isOld(v)); // 숨김 복귀 등 놓친 사이가 있고 60초 넘은 값: REST로 맞출 때까지 흐리게
+    // 숨김 복귀 등 놓친 사이가 있고 60초 넘은 값, 또는 이전 방문의 값(진입 REST 응답 전): 보조색으로 흐리게
+    const fresh = isFresh(v);
+    pxEl?.classList.toggle('old', isOld(v) || !fresh);
     pairSet(pxEl, fmtU(v.px), fmtK(v.px), flash, up);
     // 다른 통화 병기(작게): 원화 모드면 달러, 달러 모드면 원화
     const p2 = el('px2');
     if (p2) { const [a, k] = p2.querySelectorAll('.c-usd, .c-krw'); setDigits(a, fmtK(v.px), false, false); setDigits(k, fmtU(v.px), false, false); }
-    trade.set(v.tt);
+    trade.set(fresh ? v.tt : 0); // 응답 전 이전 값이면 첫 줄 체결 시각 숨김
     if (chg && base) {
       // 등락: 화면에 보이는 가격·기준가끼리(본래 통화, src/lib/format.ts move). 본래 통화가 아닌 쪽으로 볼 때는 금액 없이 %만
       const m = mv(v.px);
