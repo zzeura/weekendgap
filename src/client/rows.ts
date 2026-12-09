@@ -1,11 +1,11 @@
 // 목록형 화면(홈 관심종목·지수 타일·주말 움직임·전체 목록·선물 없는 종목 페이지) 공용 실시간 행 갱신.
 // - 종목마다 헤드라인 거래소(24h 거래대금 1위) 한 곳만 구독(행 수준). 거래소를 섞지 않는다.
-// - 화면에 보이는 행만 구독(위아래 한 화면 여유), 화면 밖으로 나간 행은 최근 본 순서로 40개까지 유지(LRU), 전체 상한 80.
+// - 화면에 보이는 행만 구독(위아래 한 화면 여유), 전체 상한 80. 화면 밖으로 나가면 소켓 구독만 해제(저장소 값은 남아 다시 보이면 즉시 그림).
 // - 첫 실시간 값 전에는 스켈레톤. 메모리 값은 "같은 소켓에서 받은 실시간 값"(store.get)일 때만 즉시 표시.
 // - 연결이 끊기면 마지막 값을 흐리게(.aged). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
 import { pricePair, moveOf, rateFor, type Dir } from '../lib/format';
 import { setDigits } from './flash';
-import { watch, get, last, onState, isBinanceDown, type Ex } from './store';
+import { watch, get, last, onState, isBinanceDown, debugSrc, type Ex } from './store';
 import { fetchBase, cachedBase } from './base';
 import { liveChg } from './state';
 import { bag } from './page';
@@ -57,12 +57,27 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   const firstShown = new Promise<void>((r) => { firstRes = r; });
   const lastPx = new Map<string, number>();
 
+  // ?debug=1: 행마다 가격 출처(REST·mini·trade·HL)와 받은 시각(KST)을 작게. 값이 없으면 "없음"
+  const DBG = new URLSearchParams(location.search).get('debug') === '1';
+  function dbg(els: NodeListOf<HTMLElement>, v: { ex: Ex; sym: string }) {
+    const s = debugSrc(v.sym);
+    const src = !s ? '없음' : v.ex === 'hl' ? 'HL' : s.kind === 'rest' ? 'REST' : s.kind === 'ticker' ? 'mini' : s.kind;
+    const d = s ? new Date(s.at + 9 * 3_600_000).toISOString().slice(11, 19) : '';
+    const txt = `${src} ${d}${s && !s.ok ? ' 무효' : ''} · ${v.sym}`;
+    els.forEach((row) => {
+      let x = row.querySelector<HTMLElement>('.wg-dbg');
+      if (!x) { x = document.createElement('small'); x.className = 'wg-dbg'; x.style.cssText = 'display:block;font-size:9px;opacity:.7;white-space:nowrap'; (row.querySelector('.wr-p') ?? row).appendChild(x); }
+      if (x.textContent !== txt) x.textContent = txt;
+    });
+  }
+
   function paint(t: string) {
     const r = hv.q[t];
     if (!r || !near.has(t)) return; // 화면 밖(LRU로 구독만 유지 중인) 행은 갱신하지 않는다. 다시 보이면 즉시 그린다
     const v = venueOf(r);
     const val = get(v.sym);
     const els = document.querySelectorAll<HTMLElement>(`[data-t="${CSS.escape(t)}"]:not(button)`);
+    if (DBG) dbg(els, v);
     if (!val) {
       // 끊김: 마지막 값이 있으면 흐리게
       if (last(v.sym)?.at) els.forEach((e) => e.classList.add('aged'));
@@ -134,18 +149,33 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     for (const t of [...subs.keys()]) if (!want.has(t)) unsub(t);
     for (const t of want) sub(t);
   }
+  // 화면 근처 행: 요소별로 기록하고(같은 종목이 여러 곳에 있어도, 다시 그린 행이 들어와도 셈이 어긋나지 않게) 종목 단위로 모은다.
+  // 요소가 화면 근처에 들어올 때마다(새로 그린 행 포함) 저장소 값으로 바로 그린다. 구독 해제는 소켓 구독만 끊고 저장소 값은 남는다
+  const inView = new Set<Element>();
+  function recount(t: string) {
+    let n = 0;
+    for (const [el, x] of seen) if (x === t && inView.has(el)) n++;
+    if (n > 0) { near.set(t, n); recent.delete(t); } else if (near.delete(t)) recent.set(t, Date.now());
+  }
   const io = new IntersectionObserver((es) => {
+    const ts = new Set<string>(), show = new Set<string>();
     for (const e of es) {
-      const t = seen.get(e.target)!;
-      const n = (near.get(t) ?? 0) + (e.isIntersecting ? 1 : -1);
-      if (n > 0) { const was = near.has(t); near.set(t, n); recent.delete(t); if (!was) paint(t); } else if (near.delete(t)) recent.set(t, Date.now());
+      const t = seen.get(e.target);
+      if (!t) continue;
+      if (e.isIntersecting) { inView.add(e.target); show.add(t); } else inView.delete(e.target);
+      ts.add(t);
     }
+    for (const t of ts) recount(t);
+    for (const t of show) paint(t);
     clearTimeout(t0);
     t0 = window.setTimeout(resync, subs.size ? 250 : 0); // 첫 구독은 바로(첫 가격 지연 없음)
   }, { rootMargin: `${innerHeight}px 0px` });
   b.add(() => { io.disconnect(); clearTimeout(t0); for (const t of [...subs.keys()]) unsub(t); });
   const scan = () => {
-    for (const [el] of seen) if (!el.isConnected) { io.unobserve(el); seen.delete(el); }
+    const gone = new Set<string>();
+    for (const [el, t] of seen) if (!el.isConnected) { io.unobserve(el); seen.delete(el); inView.delete(el); gone.add(t); }
+    for (const t of gone) recount(t);
+    if (gone.size) { clearTimeout(t0); t0 = window.setTimeout(resync, 250); }
     for (const el of scope()) {
       const t = el.dataset.t!;
       if (seen.has(el) || !hv.q[t]) continue;

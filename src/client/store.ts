@@ -285,6 +285,10 @@ export function seedBn(): Promise<Seed | null> {
   return seedP;
 }
 
+function fillFromSeed(sym: string) {
+  seedBn().then((m) => { const x = m?.get(sym); if (x && !get(sym)) put(sym, 'bn:market', x[0], null, null, 'rest', x[1]); });
+}
+
 const bnStreams = () => wanted('bn:market|');
 // 구독 변경 묶음: 마지막 전송 뒤 250ms가 지났으면 바로(첫 화면 즉시), 아니면 남은 시간 뒤 한 번에(SUBSCRIBE·UNSUBSCRIBE 2건 → 초당 8건 이하, 한도 10)
 const BN_GAP_MS = 250;
@@ -335,9 +339,9 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
     refs.set(k, (refs.get(k) ?? 0) + 1);
   }
   if (cb) { let s = listeners.get(v.sym); if (!s) { listeners.set(v.sym, (s = new Set())); if (!vals.get(v.sym)?.at) told.delete(v.sym); } s.add(cb); }
-  // REST 첫 값이 이미 와 있으면(이 심볼은 그때 화면에 없었음) 바로 채운다
-  if (v.ex === 'bn' && !vals.get(v.sym)?.at && seedP && Date.now() - seedAt < SEED_MS)
-    seedP.then((m) => { const x = m?.get(v.sym); if (x && !vals.get(v.sym)?.at) put(v.sym, 'bn:market', x[0], null, null, 'rest', x[1]); });
+  // 값이 없는 Binance 심볼(나중에 화면에 들어온 행·탭 전환·이동 후 새 행): REST 결과로 채운다.
+  // 60초 안이면 받아 둔 결과(같은 탭), 지났으면 다시 1회(여러 행이 동시에 와도 요청은 하나). 체결이 뜸한 종목은 miniTicker를 기다리면 영영 비기 때문
+  if (v.ex === 'bn' && !get(v.sym)) fillFromSeed(v.sym);
   syncAll(keys);
   let done = false;
   return () => {
@@ -396,3 +400,9 @@ export function debugState() {
 }
 /** 진단 패널용 Binance 마크가(대표가 아님) */
 export const debugMark = (sym: string) => marks.get(sym) ?? null;
+
+/** 진단(?debug=1) 행 표시용: 값의 출처와 받은 시각. 값이 없으면 null */
+export function debugSrc(sym: string): { kind: Val['kind']; at: number; ok: boolean } | null {
+  const v = vals.get(sym);
+  return v && v.at ? { kind: v.kind, at: v.at, ok: !!get(sym) } : null;
+}
