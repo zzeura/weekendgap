@@ -1,6 +1,6 @@
 // [필수 테스트] 장 상태·다음 개장 계산(src/lib/market-session.ts). 시각은 KST로 적고 UTC로 바꿔 넣는다.
 import { describe, expect, it } from 'vitest';
-import { marketStatus, countdownText, segLabels, tradeCard , isWeekendClosure } from '../src/lib/market-session';
+import { sessionSummary, marketStatus, countdownText, segLabels, tradeCard , isWeekendClosure } from '../src/lib/market-session';
 
 /** 'YYYY-MM-DD HH:MM' (KST) → UTC ms */
 const kst = (s: string) => Date.parse(s.replace(' ', 'T') + ':00+09:00');
@@ -247,4 +247,11 @@ describe('거래 시간 카드', () => {
     expect(c.seg.name).toBe('day');
     expect(c.line).toBe('장 마감 · 월 10:00 주간거래 시작 (1일 22시간 뒤)');
   });
+});
+
+describe('범위 바 아래 한 줄 요약', () => {
+  it('한국 장 마감 · 내일 08:00 프리마켓', () => expect(sessionSummary('KR', kst('2026-12-08 21:00'))).toBe('한국 장 마감 · 내일 08:00 프리마켓'));
+  it('미국 프리마켓 · 23:30 정규장', () => expect(sessionSummary('US', kst('2026-12-07 20:00'))).toBe('미국 프리마켓 · 23:30 정규장'));
+  it('주말: 요일', () => expect(sessionSummary('US', kst('2026-12-05 12:00'))).toBe('미국 장 마감 · 월 10:00 주간거래'));
+  it('휴장일', () => expect(sessionSummary('KR', kst('2026-09-24 12:00'))).toBe('한국 휴장 · 월 08:00 프리마켓'));
 });

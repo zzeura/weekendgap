@@ -360,3 +360,8 @@ html[data-theme=light] .nx-bar span.nxt i{color:var(--link)}
   .sr-in{padding-right:40px}
 }
 @media (min-width:640px){.sr{max-width:560px}}
+/* 범위 바 아래 한 줄 요약(장 상태 · 다음 세션): 보조 색 13px, 한 줄 말줄임, 누르면 "거래 시간" 카드로 */
+.nxs{display:block;margin-top:8px;font-size:13px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.nxs:hover{color:var(--tx)}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

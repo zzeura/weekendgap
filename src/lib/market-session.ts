@@ -265,3 +265,16 @@ export function isWeekendClosure(mkt: Market, now: number): boolean {
   const l = localParts(TZ[mkt], now), wd = l.wd;
   return wd === 0 || wd === 6 || (wd === 5 && l.h >= 20) || (wd === 1 && mkt === 'KR' && l.h < 8);
 }
+
+/**
+ * 종목 페이지 24시간 범위 바 아래 한 줄 요약: "{국가} {지금 세션 또는 장 마감} · {다음 세션 시각 + 이름}"
+ *  예: "한국 장 마감 · 내일 08:00 프리마켓", "미국 프리마켓 · 23:30 정규장". 다음 세션이 오늘(KST)이면 시각만, 아니면 "내일"·요일 + 시각
+ */
+export function sessionSummary(mkt: Market, now: number, lang: 'ko' | 'en' = 'ko'): string {
+  const s = marketStatus(mkt, now, lang);
+  const M = lang === 'ko' ? MKT_KO[mkt] : MKT_EN[mkt];
+  const cur = s.current ? sessionName(s.current.name, lang) : s.holiday ? (lang === 'ko' ? '휴장' : 'Holiday') : (lang === 'ko' ? '장 마감' : 'Closed');
+  const d = dayWord(now, s.next.start, lang);
+  const when = d === (lang === 'ko' ? '오늘' : 'today') ? kstHM(s.next.start) : `${d} ${kstHM(s.next.start)}`;
+  return `${M} ${cur} · ${when} ${sessionName(s.next.name, lang)}`;
+}

@@ -9,7 +9,7 @@ import type { FxInfo } from '../lib/fx';
 import { STOCK_COPY } from '../lib/copy';
 import { pushRecent } from '../lib/watchlist';
 import { get as pget, set as pset } from './prefs';
-import { marketStatus, segLabels, usDayNote, basisWord, tradeCard, isWeekendClosure } from '../lib/market-session';
+import { marketStatus, segLabels, usDayNote, basisWord, tradeCard, isWeekendClosure, sessionSummary } from '../lib/market-session';
 import { lastClose, type Market } from '../lib/market';
 import { venueShort, dupEx } from '../lib/venues';
 import { API_BASE } from '../config';
@@ -341,6 +341,8 @@ onPage('stock', (root) => {
     }
     const c = el('nxc');
     if (c && c.textContent !== tc.line) c.textContent = tc.line;
+    const sm = el('nxs'), smt = sessionSummary(q.lst, now, lang);
+    if (sm && sm.textContent !== smt) sm.textContent = smt;
     const n = el('nxn');
     if (n) n.textContent = usDayNote(st.day, lang);
     const k = el('nxk');

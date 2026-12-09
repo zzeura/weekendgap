@@ -8,7 +8,7 @@ import { related, clientQuote, snapshot, listing, hvRow, headOf, type StockVM } 
 import { stockFaq, faqJsonLd } from '../lib/faq';
 import { pricePair, rateFor, pts, mask, compactUsd, type Lang } from '../lib/format';
 import { localParts, marketTz } from '../lib/market';
-import { marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
+import { marketStatus, segLabels, usDayNote, basisWord, tradeCard, sessionSummary } from '../lib/market-session';
 import { venueShort, dupEx } from '../lib/venues';
 import { copy, STOCK_COPY } from '../lib/copy';
 import { t } from '../lib/i18n';
@@ -125,21 +125,12 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
               <p class="rg-t" id="rgt">&nbsp;</p>
               <div class="rg-b" aria-hidden="true"><i id="rgd"></i></div>
             </div>
+            {/* 한 줄 요약(장 상태 · 다음 세션). 누르면 아래 "거래 시간" 카드로 */}
+            <a class="nxs" id="nxs" href="#h-nx">{sessionSummary(lst, now, lang)}</a>
           </Fragment>
         )}
       </section>
 
-      {/* 거래 시간: 상단에서 주식시장 상태를 뺐으므로 24시간 범위 바 바로 아래로(지금 세션·다음 개장) */}
-      <section class="card" aria-labelledby="h-nx">
-        <h2 class="ct" id="h-nx">{ko ? '거래 시간' : 'Trading hours'}</h2>
-        <div class="nx" id="nx" data-mkt={lst}>
-          <div class="nx-bar" id="nxb" style={`grid-template-columns:repeat(${segs.length},minmax(0,1fr))`}>
-            {segs.map((x) => <span><i>&nbsp;</i><b>{x.text}</b></span>)}
-          </div>
-          <p class="nx-c" id="nxc">&nbsp;</p>
-          {lst === 'US' ? <p class="nx-n" id="nxn">{usDayNote(st.day, lang)}</p> : <p class="nx-n" id="nxk">{tradeCard(lst, now).close}</p>}
-        </div>
-      </section>
 
       {!s.retired && (
         <section class="card ch" id="ch" aria-label={ko ? '차트' : 'Chart'}>
@@ -178,6 +169,16 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
       )}
 
 
+      <section class="card" aria-labelledby="h-nx">
+        <h2 class="ct" id="h-nx">{ko ? '거래 시간' : 'Trading hours'}</h2>
+        <div class="nx" id="nx" data-mkt={lst}>
+          <div class="nx-bar" id="nxb" style={`grid-template-columns:repeat(${segs.length},minmax(0,1fr))`}>
+            {segs.map((x) => <span><i>&nbsp;</i><b>{x.text}</b></span>)}
+          </div>
+          <p class="nx-c" id="nxc">&nbsp;</p>
+          {lst === 'US' ? <p class="nx-n" id="nxn">{usDayNote(st.day, lang)}</p> : <p class="nx-n" id="nxk">{tradeCard(lst, now).close}</p>}
+        </div>
+      </section>
       <a class="card accl" id="accl" href={`/${lang}/accuracy#${s.t}`} hidden><span id="acct"></span> · <b>{ko ? '기록 →' : 'Record →'}</b></a>
     </aside>
   </div>
