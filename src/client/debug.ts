@@ -1,6 +1,6 @@
 // 진단 패널(?debug=1일 때만 동적 import, 평소 번들에 포함되지 않음).
 // 화면 오른쪽 아래 작은 패널: 사용 환율·출처, 기준가 출처(확정/서버/추정), 마지막 체결 시각, 대표가 스트림, Binance 마크가(대표가 아님), 연결 스트림·구독 수. 1초마다 갱신.
-import { debugState, debugMark, get, debugSrc } from './store';
+import { debugState, debugStreams, debugMark, get, debugSrc } from './store';
 import { fxSourceName, type FxInfo } from '../lib/fx';
 import { every } from './clock';
 
@@ -40,6 +40,7 @@ export function startDebug(info: () => DebugInfo): () => void {
       `마지막 체결 ${x.lastAt ? kst(x.lastAt) : '—'}${x.head ? ` · ${x.head}` : ''}`,
       ...headLines(x.head),
       ...debugState().map((s) => `${s.key} ${s.open ? '연결' : '끊김'} · 구독 ${s.subs}`),
+      ...debugStreams().map((x) => `${x.k} ${x.n}건 · ${kst(x.last)}`),
     ];
     const t = lines.join('\n');
     if (box.textContent !== t) box.textContent = t;

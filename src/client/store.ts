@@ -18,6 +18,7 @@
 //    오프라인이면 닫고 온라인이면 즉시, pagehide에서 닫고 pageshow(bfcache 복원)에서 즉시 재연결.
 import { HL_WS, bnUrl, bnMark, bnTicker, bnTrade, bnMini, BN_TP } from '../lib/feedplan';
 import { exFetch, noteBan, blockedUntil } from '../lib/exrest';
+import { diffStreams, aggVerdict, AGG_WATCH_MS, type AggWatch } from '../lib/bn-subs';
 
 export type Ex = 'hl' | 'bn';
 export interface VenueRef { ex: Ex; sym: string; dex?: string; fi?: number }
@@ -232,13 +233,17 @@ function diffHl(send: (m: object) => void) {
 // Binance: /market 하나(체결·티커·마크)
 let bnAt = new Set<string>();
 let bnId = 2;
+// 스트림별 수신 건수·마지막 수신 시각(?debug=1 패널, aggTrade 감시)
+const streamN = new Map<string, { n: number; last: number }>();
+const tickN = new Map<string, { n: number | null; c: number }>(); // 심볼 → 24h 티커 체결 수(n)·마지막 가격(c)
 function bnMessage(m: any) {
   const d = m.data;
   if (!d) return;
+  if (m.stream) { const x = streamN.get(m.stream); if (x) { x.n++; x.last = Date.now(); } else streamN.set(m.stream, { n: 1, last: Date.now() }); }
   const s: string = d.s;
   switch (d.e) {
     case 'aggTrade': put(s, 'bn:market', +d.p, null, null, 'trade', +d.T); break;
-    case '24hrTicker': case '24hrMiniTicker': put(s, 'bn:market', +d.c, null, null, 'ticker', +d.E); putVol(s, +d.q); break;
+    case '24hrTicker': case '24hrMiniTicker': tickN.set(s, { n: d.n == null ? null : +d.n, c: +d.c }); put(s, 'bn:market', +d.c, null, null, 'ticker', +d.E); putVol(s, +d.q); break;
     case 'markPriceUpdate': marks.set(s, +d.p); put(s, 'bn:market', null, +d.i, d.r === '' || d.r == null ? null : +d.r, null); break; // 마크가는 대표가 아님
   }
 }
@@ -337,8 +342,8 @@ function bnSync() {
   bnT = window.setTimeout(() => diffBn(s.send), Math.max(0, BN_GAP_MS - (Date.now() - bnSent)));
 }
 function diffBn(send: (m: object) => void) {
-  const w = new Set(bnStreams());
-  const add = [...w].filter((x) => !bnAt.has(x)), del = [...bnAt].filter((x) => !w.has(x));
+  // 실제로 보낸 목록(bnAt) 기준: 숨김 중 해제한 스트림은 다시 보일 때 반드시 다시 SUBSCRIBE(src/lib/bn-subs.ts)
+  const { add, del, next: w } = diffStreams(bnAt, wanted('bn:market|'), document.hidden);
   if (add.length) send({ method: 'SUBSCRIBE', params: add, id: bnId++ });
   if (del.length) {
     send({ method: 'UNSUBSCRIBE', params: del, id: bnId++ });
@@ -372,6 +377,7 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
     refs.set(k, (refs.get(k) ?? 0) + 1);
   }
   if (cb) { let s = listeners.get(v.sym); if (!s) { listeners.set(v.sym, (s = new Set())); if (!vals.get(v.sym)?.at) told.delete(v.sym); } s.add(cb); }
+  if (v.ex === 'bn' && level === 'detail') aggWatch(v.sym);
   // 값이 없는 Binance 심볼(나중에 화면에 들어온 행·탭 전환·이동 후 새 행): REST 결과로 채운다.
   // 60초 안이면 받아 둔 결과(같은 탭), 지났으면 다시 1회(여러 행이 동시에 와도 요청은 하나). 체결이 뜸한 종목은 miniTicker를 기다리면 영영 비기 때문
   // 다시 보이는 행처럼 구독 해제 뒤의 값(live=false)이면 그 사이 체결을 놓쳤을 수 있으니 같은 규칙으로 맞춘다(응답 전까지 기존 값 표시)
@@ -434,6 +440,8 @@ export function debugState() {
   const keys: SockKey[] = ['hl', 'bn:market'];
   return keys.map((k) => ({ key: k, open: sockOpen(k), subs: wanted(`${k}|`).length }));
 }
+/** 진단 패널용 스트림별 수신 건수·마지막 수신 시각(Binance /market) */
+export const debugStreams = () => [...streamN].map(([k, x]) => ({ k, n: x.n, last: x.last }));
 /** 진단 패널용 Binance 마크가(대표가 아님) */
 export const debugMark = (sym: string) => marks.get(sym) ?? null;
 
@@ -441,4 +449,33 @@ export const debugMark = (sym: string) => marks.get(sym) ?? null;
 export function debugSrc(sym: string): { kind: Val['kind']; at: number; ok: boolean } | null {
   const v = vals.get(sym);
   return v && v.at ? { kind: v.kind, at: v.at, ok: !!get(sym) } : null;
+}
+
+// ── aggTrade 감시(재발 방지): 상세 aggTrade 구독 뒤 20초 동안 체결 0건인데 24h 티커의 체결 수·가격은 바뀌었다면(= 체결이 있었다)
+//    구독이 빠진 것으로 보고 콘솔 경고 + 1회 다시 구독(UNSUBSCRIBE → SUBSCRIBE). 숨김 중에는 판단을 미룬다(src/lib/bn-subs.ts)
+const aggW = new Map<string, AggWatch>();
+function aggWatch(sym: string) {
+  if (aggW.has(sym)) return;
+  const stream = bnTrade(sym);
+  const t0 = tickN.get(sym);
+  const w: AggWatch = { since: Date.now(), agg: streamN.get(stream)?.n ?? 0, n0: t0?.n ?? null, c0: t0?.c ?? null, n: null, c: null, retried: false };
+  const base0 = w.agg;
+  aggW.set(sym, w);
+  const check = () => {
+    if (!refs.has(`bn:market|${stream}`)) { aggW.delete(sym); return; } // 구독 해제됨
+    if (document.hidden || !sockOpen('bn:market')) { w.since = Date.now(); window.setTimeout(check, AGG_WATCH_MS); return; }
+    const t = tickN.get(sym);
+    if (w.n0 === null && w.c0 === null && t) { w.n0 = t.n; w.c0 = t.c; w.since = Date.now(); window.setTimeout(check, AGG_WATCH_MS); return; } // 기준 티커가 이제 왔다
+    w.agg = (streamN.get(stream)?.n ?? 0) - base0; w.n = t?.n ?? null; w.c = t?.c ?? null;
+    const r = aggVerdict(w, Date.now());
+    if (r === 'wait') { window.setTimeout(check, AGG_WATCH_MS - (Date.now() - w.since) + 50); return; }
+    if (r === 'resub') {
+      console.warn(`[wg] ${stream}: 20초 동안 체결 0건인데 24h 티커는 바뀜(n ${w.n0}→${w.n}, c ${w.c0}→${w.c}) → 다시 구독`);
+      w.retried = true;
+      const s = socks['bn:market'];
+      if (s?.open()) { s.send({ method: 'UNSUBSCRIBE', params: [stream], id: bnId++ }); bnAt.delete(stream); bnSync(); }
+    }
+    aggW.delete(sym);
+  };
+  window.setTimeout(check, AGG_WATCH_MS + 50);
 }
