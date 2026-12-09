@@ -8,6 +8,7 @@ import { watchlist, set } from './prefs';
 import * as clock from './clock';
 import { readHv, startRows, type Hv } from './rows';
 import { lang as getLang } from './state';
+import type { Dir } from '../lib/format';
 
 type Tab = 'w' | 'r' | 'p';
 
@@ -53,15 +54,16 @@ onPage('home', () => {
   // ── 실시간 행(지수 타일·종목 탭·움직임 목록)
   const rows = startRows(hv, () => document.querySelectorAll<HTMLElement>('#home .ix-i[data-t], #wl:not([hidden]) .wr[data-t], #pop:not([hidden]) .wr[data-t], #mv .wr[data-t]'));
   b.add(rows.dispose);
-  let spark: { observe(): void; dispose(): void } | null = null;
+  let spark: { observe(): void; dispose(): void; tone(t: string, d: Dir): void } | null = null;
   b.add(() => spark?.dispose());
+  b.add(rows.onTone((t, d) => spark?.tone(t, d))); // 스파크라인 색 = 행 등락 숫자 색
   idle(() => import('./wl-spark').then((m) => {
     if (gone) return;
     spark = m.startWlSpark((t) => {
       const r = hv.q[t];
       if (!r || !r[5]) return null;
       const i = r[5].indexOf(':');
-      return { v: { ex: r[5].slice(0, i) as 'hl' | 'bn', sym: r[5].slice(i + 1) }, baseTs: lastClose(r[1], Date.now()).close, base: rows.base(t) };
+      return { v: { ex: r[5].slice(0, i) as 'hl' | 'bn', sym: r[5].slice(i + 1) }, baseTs: lastClose(r[1], Date.now()).close, base: rows.base(t), dir: rows.dir(t) };
     });
   }));
 

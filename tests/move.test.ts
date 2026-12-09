@@ -1,6 +1,7 @@
 // 등락 공용 함수: 화면에 보이는 가격·기준가끼리(src/lib/format.ts move/moveOf)
 import { describe, it, expect } from 'vitest';
-import { move, moveOf, pricePair } from '../src/lib/format';
+import { move, moveOf, pricePair, toneVar } from '../src/lib/format';
+import { readFileSync } from 'node:fs';
 
 describe('pricePair: 다른 통화 = 화면 표시값에서 환산', () => {
   const rate = 1312.34;
@@ -48,5 +49,22 @@ describe('move: 표시값 기준 등락', () => {
   });
   it('$0.8123 / $0.8100 → +0.28% +$0.0023', () => {
     expect(view(move(0.8123, 0.81, 'usd'))).toEqual(['up', '▲0.28%', '+$0.0023']);
+  });
+});
+
+describe('색 = 표시 등락률 부호 하나(숫자·차트 일치)', () => {
+  it('기준가 근처 원값 +0.004%($2,500.10 / $2,500.00)는 표시 0.00% → 중립, 숫자·차트 같은 회색', () => {
+    const m = move(2500.1, 2500, 'usd');
+    expect((2500.1 - 2500) / 2500 * 100).toBeCloseTo(0.004, 6);
+    expect(view(m)).toEqual(['flat', '0.00%', '']);
+    expect(m.r).toBe(0);
+    // 숫자 class(.flat)와 차트 선 색 변수가 같은 변수
+    const css = readFileSync('src/styles/global.css', 'utf8');
+    for (const d of ['up', 'down', 'flat'] as const) expect(css).toContain(`.${d}{color:var(${toneVar(d)})}`);
+    expect(toneVar(m.dir)).toBe('--mu');
+  });
+  it('표시 0.01% 이상이면 방향색', () => {
+    expect(move(2500.25, 2500, 'usd').dir).toBe('up');
+    expect(move(2499.75, 2500, 'usd').dir).toBe('down');
   });
 });

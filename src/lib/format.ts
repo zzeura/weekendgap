@@ -72,11 +72,15 @@ export const dir = (r: number | null) =>
  * %·금액·색·화살표를 모두 "화면에 보이는 가격"과 "화면에 보이는 기준가"끼리 계산한다.
  *  - 단위는 종목의 본래 통화: 한국 상장 = 원화(KRX 호가 단위로 반올림한 값끼리), 미국 상장 = 달러(표시 자릿수 $1 이상 2자리·미만 4자리로 반올림한 값끼리),
  *    지수 = 포인트(소수 2자리). $|원 토글은 큰 가격 표시만 바꾸고 %는 그대로(본래 통화 기준).
- *  - 표시 가격 = 표시 기준가면 r 0, 'flat'(중립 회색), "0.00%"(화살표 없음), 금액 없음.
+ *  - 표시 가격 = 표시 기준가면, 또는 표시 %가 0.00%로 반올림되면(예: 원값 +0.004%) r 0, 'flat'(중립 회색), "0.00%"(화살표 없음), 금액 없음.
+ *  - 색은 이 dir 하나로만: 등락 숫자·종목 차트 선·홈 스파크라인 모두(차트 첫 점·원값 비교 금지).
  * px·base는 본래 통화 값으로 넘긴다(한국 상장은 달러 × 환율).
  */
 export type Unit = 'usd' | 'krw' | 'pts';
-export interface Move { r: number; dir: 'up' | 'down' | 'flat'; pct: string; sign: '+' | '−' | ''; amt: string }
+export type Dir = 'up' | 'down' | 'flat';
+/** 방향 → 색 변수(숫자 class .up/.down/.flat과 같은 변수: global.css). 캔버스 차트가 쓴다 */
+export const toneVar = (d: Dir) => (d === 'up' ? '--up' : d === 'down' ? '--down' : '--mu');
+export interface Move { r: number; dir: Dir; pct: string; sign: '+' | '−' | ''; amt: string }
 // 화면 문자열과 똑같이 반올림(Intl 포맷 결과를 다시 숫자로): 31.215 → 화면 $31.21 → 31.21
 const fmtNum = (v: number, d: number) => Number(n(d, d).format(v).replace(/,/g, ''));
 const shownVal = (v: number, u: Unit) => (u === 'krw' ? krxRound(v) : fmtNum(v, u === 'usd' ? usdDigits(v) : 2));
@@ -85,10 +89,12 @@ export function move(px: number, base: number, u: Unit): Move {
   const d = u === 'krw' ? p - b : roundTo(p - b, u === 'usd' ? Math.max(usdDigits(px), usdDigits(base)) : 2);
   if (d === 0 || !(b > 0)) return { r: 0, dir: 'flat', pct: `${n(2, 2).format(0)}%`, sign: '', amt: '' };
   const r = d / b, up = d > 0;
+  const pc = n(2, 2).format(Math.abs(r * 100));
+  if (Number(pc) === 0) return { r: 0, dir: 'flat', pct: `${pc}%`, sign: '', amt: '' }; // 화면 0.00% → 중립(숫자·차트 같은 색)
   const a = Math.abs(d);
   return {
     r, dir: up ? 'up' : 'down',
-    pct: `${up ? '▲' : '▼'}${n(2, 2).format(Math.abs(r * 100))}%`,
+    pct: `${up ? '▲' : '▼'}${pc}%`,
     sign: up ? '+' : '−',
     amt: u === 'krw' ? krw(a) : u === 'usd' ? usdLike(a, px) : pts(a),
   };

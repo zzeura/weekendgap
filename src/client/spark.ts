@@ -1,5 +1,7 @@
 // 스파크라인: 라이브러리 없이 canvas로 그린다.
 // 기준가 점선 + 라벨, y축 최소·최대 라벨, 시간대 구간 배경(애프터 / 주말·야간), 터치·호버 툴팁.
+// 선 색은 등락 숫자와 같은 move().dir(tone)만 쓴다(차트 값끼리 비교하지 않음). 0.00%면 중립.
+import { toneVar, type Dir } from '../lib/format';
 export interface SparkData { t0: number; step: number; px: number[] }
 export type Band = 'pre' | 'regular' | 'after' | 'night';
 
@@ -23,8 +25,10 @@ export function sparkline(o: SparkOpts) {
   const ctx = canvas.getContext('2d');
   let data: SparkData = { t0: 0, step: 1, px: [] };
   let x = (_i: number) => 0;
+  let dir: Dir = 'flat', raf = 0;
 
   function draw(hover = -1) {
+    cancelAnimationFrame(raf); raf = 0; // 예약된 색 전환 그리기는 이번 그리기로 대신한다
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -69,8 +73,7 @@ export function sparkline(o: SparkOpts) {
       i0 = i;
     }
 
-    const last = px[n];
-    const color = base === null || last === base ? mu : last > base ? css('--up') : css('--down');
+    const color = css(toneVar(base ? dir : 'flat'));
 
     // 기준가 점선 + 라벨
     if (base) {
@@ -170,7 +173,13 @@ export function sparkline(o: SparkOpts) {
     set(d: SparkData) { data = { ...d, px: d.px.slice() }; draw(); },
     redraw: () => draw(),
     data: () => data,
-    dispose: () => { ro.disconnect(); mo.disconnect(); },
+    dispose: () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(raf); },
+    /** 등락 방향(등락 숫자와 같은 move().dir). 바뀔 때만 다음 프레임에 한 번 그린다(같은 틱의 push가 먼저 그리면 생략) */
+    tone(d: Dir) {
+      if (d === dir) return;
+      dir = d;
+      if (!raf && data.px.length > 1) raf = requestAnimationFrame(() => { raf = 0; if (tip.hidden) draw(); });
+    },
     has: () => data.px.length > 1,
     /** 최신 가격 반영: 마지막 구간이 지났으면 점을 추가하고, 아니면 마지막 점을 갱신 */
     push(t: number, p: number) {

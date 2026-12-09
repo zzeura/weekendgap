@@ -4,7 +4,7 @@
 // - 연결 끊김: 점 회색 + "재연결 중", 마지막 값 흐리게, 10초 넘으면 스켈레톤.
 // - 메인 거래소 값 없음·점검: 다음 거래대금 순위 거래소로 헤드라인 전환(상태 줄 거래소명·차트도 전환).
 // - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
-import { pricePair, moveOf, compactUsd, type Lang } from '../lib/format';
+import { pricePair, moveOf, compactUsd, type Lang, type Dir } from '../lib/format';
 import type { FxInfo } from '../lib/fx';
 import { STOCK_COPY } from '../lib/copy';
 import { pushRecent } from '../lib/watchlist';
@@ -124,6 +124,7 @@ onPage('stock', (root) => {
       const amt = m.amt ? `${m.sign}${m.amt}` : '';
       const html = `${m.pct} <span class="c-usd">${isIdx || !isKR ? amt : ''}</span><span class="c-krw">${isIdx || isKR ? amt : ''}</span>`;
       if (chg.dataset.v !== html) { chg.dataset.v = html; chg.innerHTML = html; } // 값이 같으면 DOM을 건드리지 않는다
+      curDir = m.dir; spark?.tone(curDir); // 차트 선 색 = 등락 숫자 색
       const cls = `pchg num ${m.dir}`;
       if (chg.className !== cls) chg.className = cls;
     } else if (chg && chg.textContent !== '—') { chg.textContent = '—'; chg.className = 'pchg flat'; delete chg.dataset.v; }
@@ -250,6 +251,7 @@ onPage('stock', (root) => {
   const ch = el('ch');
   // 차트 코드(canvas·캔들)는 첫 가격 뒤에 불러온다(동적 import)
   let spark: ReturnType<typeof import('./spark').sparkline> | null = null;
+  let curDir: Dir = 'flat';
   const chartMods = () => Promise.all([import('./spark'), import('./candles'), import('../lib/exrest')]);
   const makeSpark = (m: typeof import('./spark')) => (spark ??= m.sparkline({
     canvas: el('spark') as HTMLCanvasElement,
@@ -279,6 +281,7 @@ onPage('stock', (root) => {
     chartMods().then(([sm, cm, ex]) => {
       if (ex.blockedUntil(v.ex) > Date.now()) { ch?.classList.add('wait'); return; }
       const sp = makeSpark(sm);
+      sp.tone(curDir);
       return cm.getRange(v, tab).then((c) => {
         if (vOf(headSym).sym !== v.sym) return;
         sp.set(c);

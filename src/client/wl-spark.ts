@@ -2,11 +2,13 @@
 //  - 캐시가 없으면 화면에 보이는 행만 캔들 1회 요청(Binance limit ≤ 99 / HL 필요 구간). 요청 사이 300ms, 페이지당 분당 최대 10건,
 //    그 거래소 REST 차단 기록이 있으면 요청하지 않는다(스켈레톤 유지)
 //  - SVG(축·숫자 없음): 등락 색 선 + 기준가 위치의 아주 옅은 점선. 받기 전에는 같은 크기의 옅은 스켈레톤
+//  - 색은 그 행 등락 숫자와 같은 move().dir(info.dir)만. 방향이 바뀌면 tone()으로 svg class만 바꾼다(다시 그리지 않음)
 import { getCandles, cachedCandles } from './candles';
 import { blockedUntil } from '../lib/exrest';
 import type { SparkData } from './spark';
+import type { Dir } from '../lib/format';
 
-export interface WlInfo { v: { ex: 'hl' | 'bn'; sym: string } | null; baseTs: number | null; base: number | null }
+export interface WlInfo { v: { ex: 'hl' | 'bn'; sym: string } | null; baseTs: number | null; base: number | null; dir: Dir }
 
 export function startWlSpark(info: (t: string) => WlInfo | null) {
   const series = new Map<string, SparkData>();
@@ -27,8 +29,7 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
     const n = d.px.length - 1;
     const y = (p: number) => (28 - ((p - lo) / (hi - lo)) * 28).toFixed(2);
     const pts = d.px.map((p, k) => `${((k / n) * 100).toFixed(2)},${y(p)}`).join(' ');
-    const last = d.px[n];
-    const cls = base === null || last === base ? 'flat' : last > base ? 'up' : 'down';
+    const cls = i?.dir ?? 'flat';
     const bl = base ? `<line x1="0" x2="100" y1="${y(base)}" y2="${y(base)}" class="wsp-b" vector-effect="non-scaling-stroke"/>` : '';
     return `<svg viewBox="0 0 100 28" preserveAspectRatio="none" class="${cls}">${bl}<polyline points="${pts}" vector-effect="non-scaling-stroke"/></svg>`;
   }
@@ -98,5 +99,9 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
       paint(t);
     },
     redraw: paint,
+    /** 등락 방향 전환: 이미 그린 svg의 class만 바꾼다 */
+    tone(t: string, d: Dir) {
+      document.querySelectorAll(`.wsp[data-t="${t}"] svg`).forEach((el) => { if (el.getAttribute('class') !== d) el.setAttribute('class', d); });
+    },
   };
 }

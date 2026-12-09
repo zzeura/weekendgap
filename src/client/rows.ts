@@ -3,7 +3,7 @@
 // - 화면에 보이는 행만 구독(위아래 한 화면 여유), 화면 밖으로 나간 행은 최근 본 순서로 40개까지 유지(LRU), 전체 상한 80.
 // - 첫 실시간 값 전에는 스켈레톤. 메모리 값은 "같은 소켓에서 받은 실시간 값"(store.get)일 때만 즉시 표시.
 // - 연결이 끊기면 마지막 값을 흐리게(.aged). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
-import { pricePair, moveOf } from '../lib/format';
+import { pricePair, moveOf, type Dir } from '../lib/format';
 import { setDigits } from './flash';
 import { watch, get, last, onState, isBinanceDown, type Ex } from './store';
 import { fetchBase, cachedBase } from './base';
@@ -36,6 +36,7 @@ export function venueOf(r: HvRow) {
 }
 
 export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
+  const dirs = new Map<string, Dir>(), toneCbs = new Set<(t: string, d: Dir) => void>();
   const b = bag();
   let rate = hv.fx;
   // 기준가는 "지금 기준 직전 정규장 마감"의 값만 쓴다(미국 16:00 ET, 한국 15:30 KST 선물 가격으로 추정한 종가). 빌드 때 값이 그 마감이 아니면 쓰지 않는다
@@ -66,6 +67,8 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     // 등락: 화면에 보이는 가격·기준가끼리(본래 통화, src/lib/format.ts move)
     const m = bs ? moveOf(r[2], r[1], val.px, bs, rate) : null;
     if (m) liveChg.set(t, m.r);
+    const dr = m ? m.dir : 'flat';
+    if (dirs.get(t) !== dr) { dirs.set(t, dr); for (const f of toneCbs) f(t, dr); } // 스파크라인 색(같은 dir)
     const [u, k] = priceTexts(r, val.px, rate);
     firstRes();
     const prev = lastPx.get(t);
@@ -200,5 +203,5 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   /** 화면 범위(위아래 한 화면 여유 포함)에 있는 행 */
   const nearby = () => [...near.keys()];
 
-  return { needsEst, nearby, onClose: (f: () => void) => { closeCbs.add(f); return () => closeCbs.delete(f); }, rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
+  return { dir: (t: string): Dir => dirs.get(t) ?? 'flat', onTone: (f: (t: string, d: Dir) => void) => { toneCbs.add(f); return () => toneCbs.delete(f); }, needsEst, nearby, onClose: (f: () => void) => { closeCbs.add(f); return () => closeCbs.delete(f); }, rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
 }
