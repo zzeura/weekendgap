@@ -96,3 +96,28 @@ describe('재진입: 진입마다 REST 최근 체결, 응답 전 이전 값은 �
     expect(calls.filter((u) => u.includes('trades?symbol=IONQUSDT&limit=1')).length).toBe(2);
   });
 });
+
+describe('체결 ID 기준: aggTrade는 l(마지막 개별 체결 ID), a(묶음 ID) 아님', () => {
+  it('a와 l이 다를 때 최신 판정·고장 감시 모두 l로 비교', () => {
+    S.watch({ ex: 'bn', sym: 'IDCHKUSDT' }, 'detail', () => {});
+    vi.advanceTimersByTime(300);
+    const ws = [...FakeWS.all].reverse().find((w) => w.url.includes('binance'))!;
+    if (ws.readyState === 0) ws.open();
+    const T = Date.now() + 10_000;
+    // 묶음 ID a=10, 개별 체결 범위 f=495~l=500
+    ws.msg('idchkusdt@aggTrade', { e: 'aggTrade', s: 'IDCHKUSDT', p: '10.00', T, a: 10, f: 495, l: 500 });
+    expect(S.get('IDCHKUSDT')).toMatchObject({ px: 10, tid: 500 });
+    // 같은 시각, 개별 체결 ID 400(trades의 id)은 더 이전 → 무시(a=10보다 크지만 l=500보다 작다)
+    S.putLastTrade('IDCHKUSDT', 9.5, T, 400);
+    expect(S.get('IDCHKUSDT')?.px).toBe(10);
+    // 같은 시각, id 501은 더 최신 → 반영
+    S.putLastTrade('IDCHKUSDT', 10.1, T, 501);
+    expect(S.get('IDCHKUSDT')).toMatchObject({ px: 10.1, tid: 501 });
+    // 고장 감시: 티커 L=501(개별 ID) = 받은 체결 501 → 앞섬 아님(a=10과 비교했다면 앞섬으로 잘못 판단)
+    const before = S.debugGaps().resub;
+    ws.msg('idchkusdt@aggTrade', { e: 'aggTrade', s: 'IDCHKUSDT', p: '10.10', T: T + 1, a: 11, f: 501, l: 501 });
+    ws.msg('idchkusdt@ticker', { e: '24hrTicker', s: 'IDCHKUSDT', c: '10.10', E: T + 2, q: '1', L: 501 });
+    vi.advanceTimersByTime(6_000);
+    expect(S.debugGaps().resub).toBe(before);
+  });
+});
