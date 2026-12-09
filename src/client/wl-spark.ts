@@ -1,12 +1,17 @@
 // 관심종목 미니 스파크라인(56px): 직전 정규장 마감 → 지금, 헤드라인 거래소 캔들(종목 페이지 차트와 같은 캐시 15분) + 실시간 틱으로 끝점 연장.
-//  - 캐시가 없으면 화면에 보이는 행만 캔들 1회 요청(Binance limit ≤ 99 / HL 필요 구간). 요청 사이 300ms, 페이지당 분당 최대 10건,
-//    그 거래소 REST 차단 기록이 있으면 요청하지 않는다(스켈레톤 유지)
-//  - SVG(축·숫자 없음): 등락 색 선 + 기준가 위치의 아주 옅은 점선. 받기 전에는 같은 크기의 옅은 스켈레톤
+//  - 캐시가 없으면 지금 화면에 보이는 행만 캔들 1회 요청(Binance limit ≤ 99 = weight 1 / HL 필요 구간). 보이는 행 먼저, 요청 사이 300ms,
+//    페이지당 분당 최대 20건. 그 거래소 REST 차단 기록이 있으면 요청하지 않는다
+//  - SVG(축·숫자 없음): 등락 색 선 + 기준가 위치의 아주 옅은 점선. 받기 전에는 같은 크기의 옅은 스켈레톤.
+//    실패·차단·한도 대기면 빈 회색 박스 대신 기준선(점선)만 그리고, 차단이 풀리거나 다시 화면에 들어오면(1분 뒤) 다시 시도
 //  - 색은 그 행 등락 숫자와 같은 move().dir(info.dir)만. 방향이 바뀌면 tone()으로 svg class만 바꾼다(다시 그리지 않음)
 import { getCandles, cachedCandles } from './candles';
 import { blockedUntil } from '../lib/exrest';
 import type { SparkData } from './spark';
 import type { Dir } from '../lib/format';
+
+/** 캔들이 없을 때(실패·차단·대기): 기준선만 */
+export const BASE_ONLY = '<svg viewBox="0 0 100 28" preserveAspectRatio="none" class="flat"><line x1="0" x2="100" y1="14" y2="14" class="wsp-b" vector-effect="non-scaling-stroke"/></svg>';
+const CAP = 20, GAP_MS = 300, RETRY_MS = 60_000;
 
 export interface WlInfo { v: { ex: 'hl' | 'bn'; sym: string } | null; baseTs: number | null; base: number | null; dir: Dir }
 
@@ -14,7 +19,8 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
   const series = new Map<string, SparkData>();
   const queue: string[] = [];
   const sent: number[] = [];
-  const asked = new Set<string>();
+  const asked = new Map<string, number>(); // 티커 → 요청(또는 실패) 시각. 실패한 것은 RETRY_MS 뒤 다시
+  const vis = new Set<string>(); // 지금 화면에 보이는 자리
   let running = false;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,27 +41,41 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
   }
   function paint(t: string) {
     const h = svg(t);
-    if (!h) return;
-    document.querySelectorAll(`.wsp[data-t="${t}"]`).forEach((el) => { el.innerHTML = h; el.classList.remove('sk'); });
+    if (h) put(t, h);
   }
+  function put(t: string, h: string) {
+    document.querySelectorAll(`.wsp[data-t="${t}"]`).forEach((el) => { if (el.innerHTML !== h) el.innerHTML = h; el.classList.remove('sk'); });
+  }
+  /** 캔들 없이 기준선만(이미 선이 있으면 그대로) */
+  const flat = (t: string) => { if (!series.has(t)) put(t, BASE_ONLY); };
+  const timers = new Set<number>();
+  /** 실패·차단: 기준선만 두고 1분 뒤(아직 보이면) 다시 */
+  const later = (t: string) => {
+    flat(t); asked.set(t, Date.now());
+    const id = window.setTimeout(() => { timers.delete(id); if (vis.has(t)) want(t); }, RETRY_MS + 50);
+    timers.add(id);
+  };
 
   async function pump() {
     if (running) return;
     running = true;
     while (queue.length) {
-      const t = queue.shift()!;
+      // 보이는 행 먼저. 화면을 벗어난 것은 빼 두었다가 다시 들어오면 요청
+      const k = queue.findIndex((x) => vis.has(x));
+      if (k < 0) { for (const x of queue) asked.delete(x); queue.length = 0; break; }
+      const t = queue.splice(k, 1)[0];
       const i = info(t);
       if (!i?.v || !i.baseTs || series.has(t)) continue;
-      if (blockedUntil(i.v.ex) > Date.now()) continue; // 차단 중: 요청하지 않음(스켈레톤 유지)
+      if (blockedUntil(i.v.ex) > Date.now()) { later(t); continue; } // 차단 중: 요청하지 않음(기준선만, 1분 뒤 다시)
       const now = Date.now();
       while (sent.length && now - sent[0] > 60_000) sent.shift();
-      if (sent.length >= 10) { queue.unshift(t); await sleep(60_000 - (now - sent[0]) + 50); continue; }
+      if (sent.length >= CAP) { queue.unshift(t); for (const x of queue) flat(x); await sleep(60_000 - (now - sent[0]) + 50); continue; }
       sent.push(now);
       try {
         series.set(t, structuredClone(await getCandles(i.v, i.baseTs, i.base)));
         paint(t);
-      } catch { /* 실패: 스켈레톤 유지 */ }
-      await sleep(300);
+      } catch { later(t); } // 실패: 기준선만(1분 뒤 다시 보이면 재시도)
+      await sleep(GAP_MS);
     }
     running = false;
   }
@@ -66,18 +86,23 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
     if (!i?.v || !i.baseTs) return;
     const c = cachedCandles(i.v.sym, i.baseTs);
     if (c) { series.set(t, structuredClone(c)); return paint(t); }
-    if (asked.has(t)) return;
-    asked.add(t);
+    const a = asked.get(t);
+    if (a !== undefined && (queue.includes(t) || Date.now() - a < RETRY_MS)) return;
+    asked.set(t, Date.now());
     queue.push(t);
     pump();
   }
 
   // 보이는 스파크라인 자리만(표·카드 중 숨겨진 보기는 교차하지 않는다)
   const io = new IntersectionObserver((es) => {
-    for (const e of es) if (e.isIntersecting) want((e.target as HTMLElement).dataset.t!);
+    for (const e of es) {
+      const t = (e.target as HTMLElement).dataset.t!;
+      if (e.isIntersecting) { vis.add(t); want(t); } else vis.delete(t);
+    }
   });
   const observe = () => {
     io.disconnect();
+    vis.clear();
     document.querySelectorAll<HTMLElement>('.wsp[data-t]').forEach((el) => {
       if (series.has(el.dataset.t!)) { const h = svg(el.dataset.t!); if (h) { el.innerHTML = h; el.classList.remove('sk'); } }
       io.observe(el);
@@ -87,7 +112,7 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
 
   return {
     observe,
-    dispose: () => io.disconnect(),
+    dispose: () => { io.disconnect(); for (const id of timers) clearTimeout(id); queue.length = 0; },
     /** 헤드라인 거래소 실시간 틱: 끝점을 이어 그린다(지난 구간은 마지막 값으로 채움) */
     tick(t: string, p: number) {
       const d = series.get(t);

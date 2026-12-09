@@ -4,7 +4,7 @@
 
 ## 절대 원칙
 - **무료 구조**: 브라우저 → 거래소 WebSocket 직결. 중계 서버 도입 금지.
-- **가격은 WebSocket만**: REST로 가격 조회 금지. 오래된 값·localStorage 값·서버 저장값을 가격으로 표시 금지. 첫 실시간 값 전에는 스켈레톤.
+- **가격은 WebSocket만**: REST로 가격 조회 금지(유일한 예외: Binance 첫 값용 `/fapi/v1/ticker/price` 전 종목 1회·탭당 60초 캐시, `store.ts` seedBn — 체결 스트림은 체결이 있어야 오기 때문). 오래된 값·localStorage 값·서버 저장값을 가격으로 표시 금지. 첫 실시간 값 전에는 스켈레톤.
 - **헤드라인 거래소**(24h 거래대금 1위) 마크가만 크게, 차트도 같은 거래소. 거래소 혼합 금지.
 - **바이낸스 REST 최소화**(IP 밴 위험): 개발 중 반복 호출·새로고침 테스트 금지. 418/429 차단 상태(`src/lib/exrest.ts`)를 지킨다. 로컬 빌드 확인은 `WG_SKIP_REFRESH=1 npm run build:pages`(거래소 REST 안 부름).
 - 공식 시세(KRX·NXT·미국 거래소) 표시 금지. Nasdaq/Yahoo/Naver/증권사 비공식 API 금지. 데이터 출처는 이용 약관(상업적 이용) 먼저 확인.

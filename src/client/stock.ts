@@ -119,7 +119,7 @@ onPage('stock', (root) => {
     // 다른 통화 병기(작게): 원화 모드면 달러, 달러 모드면 원화
     const p2 = el('px2');
     if (p2) { const [a, k] = p2.querySelectorAll('.c-usd, .c-krw'); setDigits(a, fmtK(v.px), false, false); setDigits(k, fmtU(v.px), false, false); }
-    tradeTime(v.at);
+    tradeTime(v.tt);
     if (chg && base) {
       // 등락: 화면에 보이는 가격·기준가끼리(본래 통화, src/lib/format.ts move). 본래 통화가 아닌 쪽으로 볼 때는 금액 없이 %만
       const m = mv(v.px);
@@ -166,7 +166,7 @@ onPage('stock', (root) => {
   regularNote();
   b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); regularNote(); }));
 
-  // ── 기준 문장 끝 마지막 체결(값 수신) 시각 "· 10:41:23"(KST). 새 값이 오면 갱신하고, 없으면 그 시각 그대로 둔다(경과 시간 표현 없음)
+  // ── 기준 문장 끝 마지막 체결 시각 "· 10:41:23"(KST, 거래소 체결 시각 = store tt). 새 체결이 오면 갱신하고, 없으면 그 시각 그대로 둔다(거래소 앱과 같음)
   let lastAt = 0;
   function tradeTime(at: number) {
     const t = el('btm');

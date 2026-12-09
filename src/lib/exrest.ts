@@ -1,4 +1,4 @@
-// 거래소 REST 공통 호출(브라우저). 가격 표시에는 쓰지 않고, 차트 캔들·기준가 추정처럼 부가 데이터에만 쓴다.
+// 거래소 REST 공통 호출(브라우저). 차트 캔들·기준가 추정 같은 부가 데이터, 그리고 Binance 첫 값 1회(store.ts seedBn, 전 종목 ticker/price)에만 쓴다.
 //  - 418 / -1003(IP 차단): 응답의 해제 시각("banned until …")까지 그 거래소 REST를 전혀 부르지 않는다
 //  - 429(한도 초과): Retry-After(없으면 60초) 동안 쉰다
 //  - X-MBX-USED-WEIGHT-1m이 읽히고 한도(2400)의 75%를 넘으면 1분 쉰다
@@ -19,7 +19,10 @@ function block(ex: Ex, until: number) {
 export async function exFetch(ex: Ex, url: string, init?: RequestInit): Promise<Response> {
   const b = blockedUntil(ex);
   if (b > Date.now()) throw new ExBlocked(ex, b, 0);
-  const r = await fetch(url, init);
+  return noteBan(ex, await fetch(url, init));
+}
+/** 응답의 한도·차단 신호를 기록(<head>에서 먼저 보낸 요청에도). 418/429면 ExBlocked */
+export async function noteBan(ex: Ex, r: Response): Promise<Response> {
   const used = Number(r.headers.get('x-mbx-used-weight-1m'));
   if (ex === 'bn' && used > 1800) block(ex, Date.now() + 60_000);
   if (r.status === 418 || r.status === 429) {

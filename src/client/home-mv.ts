@@ -1,12 +1,11 @@
 // 홈 "주말에 많이 움직인 종목"(동적 import: 본장이 닫힌 주말·휴장일에만 불러온다).
-// Binance !miniTicker@arr(최근 체결가 c, 목록과 같은 스트림)을 몇 초 모아 계산하고 해제, 이후 상위 5개만 행으로 구독(rows).
-// 모으는 동안 체결이 없던 종목은 순위에서 빠진다.
-// 5초 안에 결과가 없으면 섹션 전체를 숨긴다(오류 문구 없음)
+// 페이지 첫 값용 REST 최근 체결가(store seedBn, 전 종목 1회 · 탭당 60초 캐시)와 기준가로 순위를 매기고, 상위 5개만 행으로 구독(rows).
+// 따로 소켓·요청을 더 쓰지 않는다. 5초 안에 결과가 없으면 섹션 전체를 숨긴다(오류 문구 없음)
 import { basisWord } from '../lib/market-session';
 import { lastClose } from '../lib/market';
 import { LEVERAGED_RE } from '../config';
 import { iconHtml } from '../lib/icon-color';
-import { lastArrOnce } from './store';
+import { seedBn } from './store';
 import type { Hv } from './rows';
 
 interface Rows { ready: Promise<void>; base(t: string): number | null; rescan(): void }
@@ -48,12 +47,12 @@ export function startMovers(hv: Hv, rows: Rows, lang: 'ko' | 'en'): () => void {
   const hide = () => { if (!ranked.length) mvSec.hidden = true; };
   const hideT = window.setTimeout(hide, 5000);
   let alive = true;
-  Promise.all([rows.ready, lastArrOnce(new Set(cand.values()), 4800)]).then(([, last]) => {
+  Promise.all([rows.ready, seedBn()]).then(([, last]) => {
     if (!alive) return;
     if (!last) return hide();
     const out: { t: string; c: number }[] = [];
     for (const [t, sym] of cand) {
-      const p = last.get(sym), base = rows.base(t);
+      const p = last.get(sym)?.[0], base = rows.base(t);
       if (p && base) out.push({ t, c: p / base - 1 });
     }
     ranked = out.sort((a, z) => z.c - a.c);
