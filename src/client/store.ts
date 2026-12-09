@@ -18,7 +18,7 @@
 //    오프라인이면 닫고 온라인이면 즉시, pagehide에서 닫고 pageshow(bfcache 복원)에서 즉시 재연결.
 import { HL_WS, bnUrl, bnMark, bnTicker, bnTrade, bnMini, BN_TP } from '../lib/feedplan';
 import { exFetch, noteBan, blockedUntil } from '../lib/exrest';
-import { diffStreams, aggVerdict, AGG_WATCH_MS, type AggWatch } from '../lib/bn-subs';
+import { diffStreams, aggVerdict, AGG_WATCH_MS, pickNewer, type AggWatch } from '../lib/bn-subs';
 
 export type Ex = 'hl' | 'bn';
 export interface VenueRef { ex: Ex; sym: string; dex?: string; fi?: number }
@@ -291,7 +291,7 @@ export function seedBn(): Promise<Seed | null> {
 /** REST 값 넣기: 더 최신이면 가격 교체, 지금 값이 더 최신(그 사이 체결 없음)이면 값은 두고 "최신 확인"(live)만 */
 function restPut(sym: string, px: number, xt: number) {
   const v = vals.get(sym);
-  if (v?.at && valid(v) && xt < v.xt) { if (!v.live) { v.live = true; emit(sym); } return; }
+  if (pickNewer(v?.at && valid(v) ? v : null, { xt }) === 'keep') { if (!v!.live) { v!.live = true; emit(sym); } return; }
   put(sym, 'bn:market', px, null, null, 'rest', xt);
 }
 /** REST 값 넣기(종목 상세 seed24.ts, ticker/24hr): 가격 + 24h 거래대금(없었거나 놓친 사이였으면) */
@@ -299,6 +299,16 @@ export function putRest(sym: string, px: number, xt: number, vol: number) {
   const v = vals.get(sym), stale = v?.vol == null || !v.live;
   restPut(sym, px, xt);
   if (stale) putVol(sym, vol);
+}
+/**
+ * 종목 상세 진입 시 최근 체결 1건(REST ticker/price?symbol, time = 마지막 체결 시각): 첫 줄 "· HH:MM:SS 체결"과 가격을 바로.
+ * 표시 가격은 이 체결가와 이미 있는 첫 값 중 더 최신 체결(거래소 시각) 하나만. 이후는 aggTrade로 갱신
+ */
+export function putLastTrade(sym: string, px: number, time: number) {
+  if (!(px > 0) || !(time > 0)) return;
+  restPut(sym, px, time);
+  const v = vals.get(sym);
+  if (v && time > v.tt) { v.tt = time; emit(sym); }
 }
 /** 목록 행: ticker/price(60초 캐시 규칙, 여러 행이 동시에 와도 요청 하나)로 값 채우기·맞추기 */
 function fillFromSeed(sym: string) {

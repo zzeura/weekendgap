@@ -18,3 +18,8 @@ export function aggVerdict(w: AggWatch, now: number): 'resub' | 'wait' | 'ok' {
   const traded = (w.n0 !== null && w.n !== null && w.n > w.n0) || (w.c0 !== null && w.c !== null && w.c !== w.c0);
   return traded && !w.retried ? 'resub' : 'ok';
 }
+
+/** 첫 값 고르기: 지금 값(cur, 거래소 시각 xt)과 REST 값(rest) 중 더 최신 체결 하나만. 'rest' = REST 값으로 교체, 'keep' = 지금 값 유지 */
+export function pickNewer(cur: { xt: number } | null, rest: { xt: number }): 'rest' | 'keep' {
+  return cur && rest.xt < cur.xt ? 'keep' : 'rest';
+}

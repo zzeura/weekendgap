@@ -18,7 +18,7 @@ import type { Tab } from './candles';
 import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, isOld, type Val } from './store';
 import { headDead } from '../lib/feedplan';
 import { tradeClock, stlFit } from './stl';
-import { seed24 } from './seed24';
+import { seed24, seedLast } from './seed24';
 import { fetchBase } from './base';
 import { setDigits } from './flash';
 import { onPage, bag, entryMode, pageStart } from './page';
@@ -88,6 +88,8 @@ onPage('stock', (root) => {
   const releases = new Map<string, () => void>();
   // Binance 종목: 첫 값 + 24h 거래대금은 그 심볼 ticker/24hr 1회(seed24.ts)
   onDetailRefresh(seed24); // 값이 없거나·거래대금이 없거나·놓친 사이가 있으면(숨김 복귀 등) 스토어가 부른다
+  // 진입(직접·사이트 내 이동) 때마다 최근 체결 1건: 첫 줄에 실제 마지막 체결 시각·가격을 바로(seed24.ts seedLast)
+  for (const x of q.venues) if (x.ex === 'bn' && x.sym === (q.head ?? '')) seedLast(x.sym);
   const sub = (v: V) => { if (!releases.has(v.sym)) releases.set(v.sym, watch(v, 'detail', onTick)); };
   b.add(() => { for (const r of releases.values()) r(); });
 
