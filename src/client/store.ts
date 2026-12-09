@@ -10,7 +10,7 @@
 //    Binance 마크가는 대표가에 쓰지 않는다(펀딩과 ?debug=1 진단에만).
 //  - 첫 값: <head>에서 먼저 연 연결(window.__wgWS)·REST 요청(window.__wgTP)을 넘겨받는다. 종목 페이지는 메모리 값(홈에서 이동) → REST 최근 체결가 →
 //    첫 aggTrade·ticker. 목록은 화면 근처 행만 <sym>@miniTicker. 메시지 순서가 섞여도 거래소 시각(xt)이 더 늦은 값만 받는다.
-//  - tt = 마지막 체결 시각(aggTrade T, REST time, 티커는 가격이 바뀐 경우의 이벤트 시각). "마지막 체결" 표시용
+//  - tt = 마지막 체결 시각: Binance aggTrade의 T만(받기 전·HL은 0 → 시각을 보이지 않는다). "마지막 체결" 표시용
 //  - 화면 갱신: 메시지마다 콜백하지 않고 심볼별 최신 값만 고쳐 두었다가 requestAnimationFrame당 1회 알린다. 값이 같으면 알리지 않는다.
 //  - 탭이 숨겨지면 메시지를 해석하지 않고(하트비트 시각만 갱신) 화면 알림도 멈춘다. 5분 넘게 숨겨지면 닫고, 보이면 즉시 다시 연결·알림.
 //  - 메모리 값은 "지금 열린 같은 소켓에서 받은 값"일 때만 돌려준다(get). 소켓이 끊기면 그 값들은 무효(gen 증가).
@@ -82,8 +82,8 @@ function put(sym: string, key: SockKey, px: number | null, ox: number | null, f:
   // 거래소 시각이 같거나 늦을 때만(체결·티커·REST 순서 섞임 방지)
   if (px !== null && px > 0 && (!v.at || xt >= v.xt)) {
     if (v.px !== px || v.kind !== kind || v.key !== key || !v.at) ch = true;
-    // 마지막 체결 시각: 체결(aggTrade)·REST는 그 시각, 티커는 가격이 바뀌었을 때만(바뀌지 않았으면 그 사이 체결이 없었다고 본다)
-    if (kind !== 'ticker' || v.px !== px || !v.tt) v.tt = kind === 'mark' ? Date.now() : xt;
+    // 마지막 체결 시각: 실제 체결(aggTrade T)만. REST(ticker/24hr closeTime = 통계 갱신 시각)·티커 이벤트 시각·HL(체결 시각 없음)은 쓰지 않는다
+    if (kind === 'trade') v.tt = xt;
     v.px = px; v.kind = kind!; v.key = key; v.gen = gens[key]; v.at = Date.now(); v.xt = xt;
   }
   if (ox !== null && v.ox !== ox) { v.ox = ox; ch = true; }

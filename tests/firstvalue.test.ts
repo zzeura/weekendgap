@@ -39,7 +39,7 @@ describe('Binance 첫 값(체결 없는 종목)', () => {
     const v = st.get('QUIETUSDT');
     expect(v?.px).toBe(12.5);
     expect(v?.kind).toBe('rest');
-    expect(v?.tt).toBe(1_700_000_000_000); // 마지막 체결 시각 = 거래소 체결 시각
+    expect(v?.tt).toBe(0); // REST 시각은 체결 시각으로 쓰지 않는다(실제 aggTrade를 받기 전엔 시각 숨김)
     expect(cb).toHaveBeenCalledWith('QUIETUSDT');
     expect(seed?.get('OTHERUSDT')?.[0]).toBe(3); // 화면 밖 종목도 결과에(움직인 종목 순위용)
     await st.seedBn();

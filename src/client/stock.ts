@@ -169,12 +169,13 @@ onPage('stock', (root) => {
   regularNote();
   b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); regularNote(); aging(); fitStl(); }));
 
-  // ── 상태 줄 오른쪽 "바이낸스 · 15:14:41 체결"(KST, 거래소 체결 시각 = store tt). 새 체결이 오면 갱신 + 점 깜빡임, 없으면 그 시각 그대로(거래소 앱과 같음).
+  // ── 상태 줄 오른쪽 "바이낸스 · 15:14:41 체결"(KST, 실제 체결 시각 = store tt, aggTrade만. 받기 전·HL은 거래소 이름만). 새 체결이 오면 갱신 + 점 깜빡임, 없으면 그 시각 그대로(거래소 앱과 같음).
   //    10분 넘게 체결이 없으면 보조 색. 한 줄에 안 들어가면(375px 등) "체결" 글자만 숨긴다
   let lastAt = 0;
   function tradeTime(at: number) {
     const t = el('btm'), tt = el('btt');
-    if (!t || !tt || !at || at === lastAt) return;
+    if (!t || !tt || at === lastAt) return;
+    if (!at) { lastAt = 0; t.hidden = true; return; } // 실제 체결 시각을 받기 전(또는 HL): 거래소 이름만
     const was = lastAt;
     lastAt = at;
     tt.textContent = new Date(at + 9 * 3_600_000).toISOString().slice(11, 19);
