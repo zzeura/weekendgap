@@ -55,8 +55,9 @@ let cookie = '';
 const loc = { href: '', search: '', pathname: '/ko', hash: '', host: 'weekendgap.com', hostname: 'weekendgap.com', protocol: 'https:' };
 const hist = { state: null, replaceState: (_s: unknown, _t: string, u: string) => { const x = new URL(u, 'https://weekendgap.com'); go(x.href); } };
 function go(href: string) { const u = new URL(href); Object.assign(loc, { href: u.href, search: u.search, pathname: u.pathname, hash: u.hash }); }
-const hs = new Map<string, (() => void)[]>();
-const fire = (e: string) => (hs.get(e) ?? []).forEach((f) => f());
+const hs = new Map<string, ((ev?: any) => void)[]>();
+const fire = (e: string, ev?: any) => (hs.get(e) ?? []).forEach((f) => f(ev));
+const root = { dataset: {} as Record<string, string> };
 const socks: FakeWs[] = [];
 class FakeWs {
   static OPEN = 1;
@@ -75,7 +76,8 @@ beforeAll(() => {
   vi.stubGlobal('history', hist);
   vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
   vi.stubGlobal('sessionStorage', { getItem: () => '1', setItem: () => {} });
-  const doc = { hidden: false, referrer: '', addEventListener: (e: string, f: () => void) => { hs.set(e, [...(hs.get(e) ?? []), f]); } };
+  vi.stubGlobal('addEventListener', (e: string, f: (ev: any) => void) => { hs.set('w:' + e, [...(hs.get('w:' + e) ?? []), f]); });
+  const doc = { hidden: false, referrer: '', documentElement: root, addEventListener: (e: string, f: () => void) => { hs.set(e, [...(hs.get(e) ?? []), f]); } };
   Object.defineProperty(doc, 'cookie', {
     get: () => cookie,
     set: (c: string) => { const [kv, ...attrs] = c.split(';'); const del = attrs.some((a) => /max-age=0/i.test(a.trim())); cookie = del ? '' : kv.trim(); },
@@ -141,5 +143,36 @@ describe('내부 표시 흐름', () => {
     a = applyMsg(a, { p: '/ko', i: 0 });
     expect(countAtts([a])).toMatchObject({ real: 1, internal: 0 });
     expect(countAtts([applyMsg({ p: null, c: 1 }, { p: '/ko', i: 0 })]).internal).toBe(1); // 쿠키가 있으면 내부(둘 중 하나)
+  });
+});
+
+describe('탭 복귀·bfcache 복원(아이폰 Safari)', () => {
+  it('pageshow persisted: 푸터 표시 다시 그리고, 몰래 닫힌 소켓은 다시 연결해 첫 하트비트부터 내부', async () => {
+    go('https://weekendgap.com/ko?wg_internal=1');
+    new Function(INTERNAL_HEAD_JS)();
+    const { watchInternalMark } = await import('../src/client/internal-mark');
+    watchInternalMark();
+    expect(root.dataset.wgi).toBe('1');
+    delete root.dataset.wgi; // 복원 뒤 표시가 사라진 상태
+    const cur = live().at(-1)!;
+    cur.readyState = 3; cur.closed = true; // Safari: onclose 없이 닫힘(서버에서도 끊김)
+    const n = socks.length;
+    fire('w:pageshow', { persisted: true });
+    expect(root.dataset.wgi).toBe('1');
+    expect(socks.length).toBe(n + 1);
+    socks[n].open();
+    expect(socks[n].sent[0]).toMatchObject({ i: 1 });
+  });
+
+  it('localStorage 없이 쿠키만 있어도 내부(푸터·하트비트)', () => {
+    store.delete('wg:internal');
+    expect(cookie).toBe('wg_internal=1');
+    delete root.dataset.wgi;
+    fire('visibilitychange');
+    expect(root.dataset.wgi).toBe('1');
+    go('https://weekendgap.com/ko/stock/IONQ');
+    fire('astro:page-load');
+    expect(live().at(-1)!.sent.at(-1)).toMatchObject({ p: '/ko/stock/IONQ', i: 1 });
+    expect(counts()).toMatchObject({ real: 0, internal: 1 });
   });
 });

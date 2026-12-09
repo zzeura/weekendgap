@@ -43,7 +43,7 @@ if(s.getItem('wg:us')==='krw')d.dataset.us='krw';if(s.getItem('wg:kr')==='usd')d
 var w=JSON.parse(s.getItem('wg:watch')||'[]').filter(function(x){return /^[A-Z0-9.]{1,12}$/.test(x)});
 var st=document.getElementById('wls');if(!st){st=document.createElement('style');st.id='wls';document.head.appendChild(st)}
 var b=w.map(function(x){return '.star[data-t="'+x+'"]'});st.textContent=w.length?b.join(',')+'{color:var(--brand)}'+b.map(function(x){return x+'::before'}).join(',')+'{content:"★"}':'';
-if(w.length)d.dataset.wl='1';else delete d.dataset.wl;if(s.getItem('wg:internal')==='1')d.dataset.wgi='1';else delete d.dataset.wgi}catch(e){}
+if(w.length)d.dataset.wl='1';else delete d.dataset.wl;if(s.getItem('wg:internal')==='1'||/(?:^|;\s*)wg_internal=1(?:;|$)/.test(document.cookie))d.dataset.wgi='1';else delete d.dataset.wgi}catch(e){}
 var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d.dataset.theme==='light'?'#FFFFFF':'#141311'};window.__wgP()})();
 </script>
 <title>{title}</title>

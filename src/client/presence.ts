@@ -57,6 +57,14 @@ function connect() {
   me.onerror = () => { /* onclose에서 처리 */ };
 }
 
+/** bfcache 복원·탭 복귀: Safari는 숨김/보관 중 소켓을 onclose 없이 닫기도 한다 → 닫힌 소켓은 버리고 다시 연결.
+ *  내부 여부는 send()가 매번 새로 읽으므로 새 연결의 첫 하트비트부터 맞다 */
+function revive() {
+  if (document.hidden) return;
+  if (ws && ws.readyState >= 2) { const s = ws; ws = null; s.onclose = null; }
+  if (!ws) { tries = 0; connect(); }
+}
+
 export function startPresence() {
   if (started || !('WebSocket' in window)) return;
   started = true;
@@ -67,6 +75,7 @@ export function startPresence() {
     clearTimeout(hidT);
     if (document.hidden) {
       hidT = window.setTimeout(() => { const s = ws; ws = null; s?.close(1000); }, HIDE_MS);
-    } else if (!ws) { tries = 0; connect(); }
+    } else revive();
   });
+  addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) revive(); });
 }

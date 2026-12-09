@@ -3,6 +3,7 @@
 import { get, set, syncStars, toggleWatch } from './prefs';
 import { watch, type Ex } from './store';
 import { applyInternalParam } from '../lib/internal';
+import { watchInternalMark } from './internal-mark';
 // 첫 가격과 무관한 기능은 필요할 때 불러온다(동적 import): 검색(포커스·첫 입력·'/' 키), 용어 ⓘ, PWA 안내
 const initSearch = () => {
   const q = document.getElementById('q') as HTMLInputElement | null;
@@ -14,6 +15,7 @@ const initSearch = () => {
 };
 
 // 내부 접속 표시(?wg_internal=1/0): 쿠키·localStorage 저장 후 주소에서 쿼리 제거(src/lib/internal.ts)
+watchInternalMark(); // 푸터 "· 내부 접속": pageshow·탭 복귀·이동마다 다시 확인
 // 첫 진입은 <head> 인라인 스크립트가 이미 처리했다. 여기서는 사이트 내 이동으로 쿼리가 붙은 주소에 온 경우만
 document.addEventListener('astro:page-load', () => {
   if (!location.search.includes('wg_internal=')) return;
