@@ -18,7 +18,8 @@
 //    오프라인이면 닫고 온라인이면 즉시, pagehide에서 닫고 pageshow(bfcache 복원)에서 즉시 재연결.
 import { HL_WS, bnUrl, bnMark, bnTicker, bnTrade, bnMini, BN_TP } from '../lib/feedplan';
 import { exFetch, noteBan, blockedUntil } from '../lib/exrest';
-import { diffStreams, aggVerdict, AGG_WATCH_MS, pickNewer, type AggWatch } from '../lib/bn-subs';
+import { diffStreams, pickNewer } from '../lib/bn-subs';
+import { acceptTrade, gapCheck, newGap, GAP_RESUB_MS, GAP_REST_MS, type Gap } from '../lib/bn-trade';
 
 export type Ex = 'hl' | 'bn';
 export interface VenueRef { ex: Ex; sym: string; dex?: string; fi?: number }
@@ -26,7 +27,7 @@ export type Level = 'row' | 'detail';
 /** f: 펀딩비(거래소 원래 주기의 비율: HL 1시간, Binance 정산 주기), vol: 24h 거래대금(USD) */
 /** kind: 이 값을 준 곳(mark = HL markPx, trade = Binance aggTrade, ticker = Binance ticker/miniTicker의 c, rest = 첫 값 REST 최근 체결가). xt: 거래소 시각, tt: 마지막 체결 시각
  *  live: 받은 뒤로 그 스트림을 계속 받고 있음. 구독 해제·숨김·소켓 끊김이면 false(그 사이 체결을 놓쳤을 수 있음) → 다시 볼 때 REST로 맞춘다 */
-export interface Val { px: number; ox: number | null; f: number | null; vol: number | null; kind: 'mark' | 'trade' | 'ticker' | 'rest'; at: number; xt: number; tt: number; gen: number; key: SockKey; live?: boolean }
+export interface Val { px: number; ox: number | null; f: number | null; vol: number | null; kind: 'mark' | 'trade' | 'ticker' | 'rest'; at: number; xt: number; tt: number; gen: number; key: SockKey; live?: boolean; tid?: number }
 type SockKey = 'hl' | 'bn:market';
 
 const HEARTBEAT_MS = 15_000, PING_MS = 10_000, REFRESH_MS = 23 * 3600_000, HIDDEN_CLOSE_MS = 5 * 60_000, RELEASE_MS = 10_000, IDLE_CLOSE_MS = 30_000;
@@ -93,6 +94,22 @@ function put(sym: string, key: SockKey, px: number | null, ox: number | null, f:
   if (ox !== null && v.ox !== ox) { v.ox = ox; ch = true; }
   if (f !== null && v.f !== f) { v.f = f; ch = true; }
   if (ch) emit(sym);
+}
+/**
+ * 종목 상세(Binance) 대표 가격·체결 시각: 체결 이벤트 한 쌍으로만(aggTrade p·T·l, REST ticker/price price·time). src/lib/bn-trade.ts
+ * 체결 시각이 지금 표시보다 이르면(과거 이벤트) 가격·시각 모두 덮어쓰지 않는다
+ */
+function tradePut(sym: string, px: number, T: number, id: number, kind: 'trade' | 'rest') {
+  let v = vals.get(sym);
+  if (!v) vals.set(sym, (v = { px: 0, ox: null, f: null, vol: null, kind, at: 0, xt: 0, tt: 0, gen: gens['bn:market'], key: 'bn:market', tid: 0 }));
+  else if (v.at && !valid(v)) { v.px = 0; v.at = 0; v.xt = 0; v.tt = 0; v.tid = 0; told.delete(sym); }
+  if (!(px > 0) || !acceptTrade({ tt: v.tt, tid: v.tid ?? 0 }, T, id)) {
+    if (kind === 'rest' && v.at && !v.live) { v.live = true; emit(sym); } // REST로 확인했더니 지금 값이 최신
+    return;
+  }
+  v.px = px; v.tt = T; v.xt = T; if (id) v.tid = id;
+  v.kind = kind; v.key = 'bn:market'; v.gen = gens['bn:market']; v.at = Date.now(); v.live = true;
+  emit(sym);
 }
 function putVol(sym: string, vol: number) {
   const v = vals.get(sym);
@@ -235,15 +252,23 @@ let bnAt = new Set<string>();
 let bnId = 2;
 // 스트림별 수신 건수·마지막 수신 시각(?debug=1 패널, aggTrade 감시)
 const streamN = new Map<string, { n: number; last: number }>();
-const tickN = new Map<string, { n: number | null; c: number }>(); // 심볼 → 24h 티커 체결 수(n)·마지막 가격(c)
 function bnMessage(m: any) {
   const d = m.data;
   if (!d) return;
   if (m.stream) { const x = streamN.get(m.stream); if (x) { x.n++; x.last = Date.now(); } else streamN.set(m.stream, { n: 1, last: Date.now() }); }
   const s: string = d.s;
   switch (d.e) {
-    case 'aggTrade': put(s, 'bn:market', +d.p, null, null, 'trade', +d.T); break;
-    case '24hrTicker': case '24hrMiniTicker': tickN.set(s, { n: d.n == null ? null : +d.n, c: +d.c }); put(s, 'bn:market', +d.c, null, null, 'ticker', +d.E); putVol(s, +d.q); break;
+    case 'aggTrade': {
+      tradePut(s, +d.p, +d.T, +d.l, 'trade');
+      const g = gaps.get(s); if (g && +d.l > g.aggL) g.aggL = +d.l;
+      break;
+    }
+    case '24hrTicker': case '24hrMiniTicker':
+      putVol(s, +d.q);
+      // 종목 상세(aggTrade 구독 중): 티커는 통계·고장 감시만, 대표 가격은 바꾸지 않는다. 목록 행(miniTicker)은 지금처럼 c가 가격
+      if (isDetail(s)) { if (d.L != null) gapSeen(s, +d.L); }
+      else put(s, 'bn:market', +d.c, null, null, 'ticker', +d.E);
+      break;
     case 'markPriceUpdate': marks.set(s, +d.p); put(s, 'bn:market', null, +d.i, d.r === '' || d.r == null ? null : +d.r, null); break; // 마크가는 대표가 아님
   }
 }
@@ -290,6 +315,7 @@ export function seedBn(): Promise<Seed | null> {
 
 /** REST 값 넣기: 더 최신이면 가격 교체, 지금 값이 더 최신(그 사이 체결 없음)이면 값은 두고 "최신 확인"(live)만 */
 function restPut(sym: string, px: number, xt: number) {
+  if (isDetail(sym)) { tradePut(sym, px, xt, 0, 'rest'); return; } // 상세: ticker/price의 price·time은 체결 한 쌍
   const v = vals.get(sym);
   if (pickNewer(v?.at && valid(v) ? v : null, { xt }) === 'keep') { if (!v!.live) { v!.live = true; emit(sym); } return; }
   put(sym, 'bn:market', px, null, null, 'rest', xt);
@@ -297,8 +323,9 @@ function restPut(sym: string, px: number, xt: number) {
 /** REST 값 넣기(종목 상세 seed24.ts, ticker/24hr): 가격 + 24h 거래대금(없었거나 놓친 사이였으면) */
 export function putRest(sym: string, px: number, xt: number, vol: number) {
   const v = vals.get(sym), stale = v?.vol == null || !v.live;
-  restPut(sym, px, xt);
-  if (stale) putVol(sym, vol);
+  // 상세는 24h 거래대금만(lastPrice·closeTime은 체결 한 쌍이 아니라 대표 가격에 쓰지 않는다: 가격은 seedLast ticker/price)
+  if (!isDetail(sym)) restPut(sym, px, xt);
+  if (stale || isDetail(sym)) putVol(sym, vol);
 }
 /**
  * 종목 상세 진입 시 최근 체결 1건(REST ticker/price?symbol, time = 마지막 체결 시각): 첫 줄 "· HH:MM:SS 체결"과 가격을 바로.
@@ -306,9 +333,7 @@ export function putRest(sym: string, px: number, xt: number, vol: number) {
  */
 export function putLastTrade(sym: string, px: number, time: number) {
   if (!(px > 0) || !(time > 0)) return;
-  restPut(sym, px, time);
-  const v = vals.get(sym);
-  if (v && time > v.tt) { v.tt = time; emit(sym); }
+  tradePut(sym, px, time, 0, 'rest');
 }
 /** 목록 행: ticker/price(60초 캐시 규칙, 여러 행이 동시에 와도 요청 하나)로 값 채우기·맞추기 */
 function fillFromSeed(sym: string) {
@@ -387,7 +412,6 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
     refs.set(k, (refs.get(k) ?? 0) + 1);
   }
   if (cb) { let s = listeners.get(v.sym); if (!s) { listeners.set(v.sym, (s = new Set())); if (!vals.get(v.sym)?.at) told.delete(v.sym); } s.add(cb); }
-  if (v.ex === 'bn' && level === 'detail') aggWatch(v.sym);
   // 값이 없는 Binance 심볼(나중에 화면에 들어온 행·탭 전환·이동 후 새 행): REST 결과로 채운다.
   // 60초 안이면 받아 둔 결과(같은 탭), 지났으면 다시 1회(여러 행이 동시에 와도 요청은 하나). 체결이 뜸한 종목은 miniTicker를 기다리면 영영 비기 때문
   // 다시 보이는 행처럼 구독 해제 뒤의 값(live=false)이면 그 사이 체결을 놓쳤을 수 있으니 같은 규칙으로 맞춘다(응답 전까지 기존 값 표시)
@@ -452,6 +476,8 @@ export function debugState() {
 }
 /** 진단 패널용 스트림별 수신 건수·마지막 수신 시각(Binance /market) */
 export const debugStreams = () => [...streamN].map(([k, x]) => ({ k, n: x.n, last: x.last }));
+/** 진단 패널용 고장 감시 횟수(재구독·REST 보정) */
+export const debugGaps = () => ({ ...gapStats });
 /** 진단 패널용 Binance 마크가(대표가 아님) */
 export const debugMark = (sym: string) => marks.get(sym) ?? null;
 
@@ -461,31 +487,39 @@ export function debugSrc(sym: string): { kind: Val['kind']; at: number; ok: bool
   return v && v.at ? { kind: v.kind, at: v.at, ok: !!get(sym) } : null;
 }
 
-// ── aggTrade 감시(재발 방지): 상세 aggTrade 구독 뒤 20초 동안 체결 0건인데 24h 티커의 체결 수·가격은 바뀌었다면(= 체결이 있었다)
-//    구독이 빠진 것으로 보고 콘솔 경고 + 1회 다시 구독(UNSUBSCRIBE → SUBSCRIBE). 숨김 중에는 판단을 미룬다(src/lib/bn-subs.ts)
-const aggW = new Map<string, AggWatch>();
-function aggWatch(sym: string) {
-  if (aggW.has(sym)) return;
+// ── 고장 감시(체결 스트림이 조용히 멈췄는지): @ticker의 마지막 체결 ID(L)가 받은 aggTrade의 마지막 체결 ID(l)보다 앞섰는데
+//    5초 안에 그 체결이 aggTrade로 안 오면 aggTrade 다시 구독 1회 + 콘솔 경고, 그 뒤 10초 안에도 안 오면 REST ticker/price 1회로 가격·시각 맞춤.
+//    반복 시 60초에 1회 이하, 따라잡으면 처음부터(src/lib/bn-trade.ts). 횟수는 ?debug=1 패널
+const gaps = new Map<string, Gap>();
+const gapT = new Map<string, number>();
+export const gapStats = { resub: 0, rest: 0 };
+let gapRest: ((sym: string) => void) | null = null;
+/** REST 보정 함수(stock.ts가 seedLast를 넣는다: 홈 번들에 넣지 않으려고) */
+export const onGapRest = (f: (sym: string) => void) => { gapRest = f; };
+function gapSeen(sym: string, L: number) {
+  let g = gaps.get(sym);
+  if (!g) { gaps.set(sym, (g = newGap())); g.aggL = vals.get(sym)?.tid ?? 0; }
+  if (L > g.tickerL) g.tickerL = L;
+  gapRun(sym);
+}
+function gapRun(sym: string) {
+  const g = gaps.get(sym);
+  if (!g) return;
+  clearTimeout(gapT.get(sym));
+  if (!isDetail(sym)) { gaps.delete(sym); return; }
+  if (document.hidden) return; // 숨김 중에는 판단하지 않는다(보이면 다시 구독되고 티커가 다시 부른다)
+  const r = gapCheck(g, Date.now());
   const stream = bnTrade(sym);
-  const t0 = tickN.get(sym);
-  const w: AggWatch = { since: Date.now(), agg: streamN.get(stream)?.n ?? 0, n0: t0?.n ?? null, c0: t0?.c ?? null, n: null, c: null, retried: false };
-  const base0 = w.agg;
-  aggW.set(sym, w);
-  const check = () => {
-    if (!refs.has(`bn:market|${stream}`)) { aggW.delete(sym); return; } // 구독 해제됨
-    if (document.hidden || !sockOpen('bn:market')) { w.since = Date.now(); window.setTimeout(check, AGG_WATCH_MS); return; }
-    const t = tickN.get(sym);
-    if (w.n0 === null && w.c0 === null && t) { w.n0 = t.n; w.c0 = t.c; w.since = Date.now(); window.setTimeout(check, AGG_WATCH_MS); return; } // 기준 티커가 이제 왔다
-    w.agg = (streamN.get(stream)?.n ?? 0) - base0; w.n = t?.n ?? null; w.c = t?.c ?? null;
-    const r = aggVerdict(w, Date.now());
-    if (r === 'wait') { window.setTimeout(check, AGG_WATCH_MS - (Date.now() - w.since) + 50); return; }
-    if (r === 'resub') {
-      console.warn(`[wg] ${stream}: 20초 동안 체결 0건인데 24h 티커는 바뀜(n ${w.n0}→${w.n}, c ${w.c0}→${w.c}) → 다시 구독`);
-      w.retried = true;
-      const s = socks['bn:market'];
-      if (s?.open()) { s.send({ method: 'UNSUBSCRIBE', params: [stream], id: bnId++ }); bnAt.delete(stream); bnSync(); }
-    }
-    aggW.delete(sym);
-  };
-  window.setTimeout(check, AGG_WATCH_MS + 50);
+  if (r === 'resub') {
+    gapStats.resub++;
+    console.warn(`[wg] ${stream}: 티커 마지막 체결 ID ${g.tickerL} > 받은 aggTrade ${g.aggL}, 5초 무수신 → 다시 구독`);
+    const s = socks['bn:market'];
+    if (s?.open()) { s.send({ method: 'UNSUBSCRIBE', params: [stream], id: bnId++ }); bnAt.delete(stream); bnSync(); }
+  } else if (r === 'rest') {
+    gapStats.rest++;
+    console.warn(`[wg] ${stream}: 다시 구독 뒤 10초에도 체결 무수신 → REST ticker/price로 맞춤`);
+    gapRest?.(sym);
+  }
+  // 아직 앞서 있으면 다음 판단 시각에 다시
+  if (g.since !== null) gapT.set(sym, window.setTimeout(() => gapRun(sym), g.stage === 0 ? GAP_RESUB_MS + 50 : GAP_REST_MS + 50));
 }

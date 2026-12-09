@@ -1,0 +1,71 @@
+// 가격 스토어(store.ts) 통합: 가짜 WebSocket으로 종목 상세 Binance 흐름을 검증
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+class FakeWS {
+  static all: FakeWS[] = [];
+  readyState = 0; sent: string[] = []; url: string;
+  onopen: ((e: any) => void) | null = null; onmessage: ((e: any) => void) | null = null; onclose: ((e: any) => void) | null = null;
+  constructor(u: string) { this.url = u; FakeWS.all.push(this); }
+  send(m: string) { this.sent.push(m); }
+  close() { this.readyState = 3; this.onclose?.({}); }
+  open() { this.readyState = 1; this.onopen?.({}); }
+  msg(stream: string, data: object) { this.onmessage?.({ data: JSON.stringify({ stream, data }) }); }
+}
+const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+
+let S: typeof import('../src/client/store');
+beforeAll(async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.parse('2026-12-09T12:56:00Z'));
+  const listeners: Record<string, Function[]> = {};
+  const g = globalThis as any;
+  g.window = g; g.WebSocket = FakeWS; g.localStorage = mem(); g.sessionStorage = mem();
+  Object.defineProperty(g, 'navigator', { value: { onLine: true, sendBeacon: () => true }, configurable: true });
+  g.document = { hidden: false, addEventListener: (t: string, f: Function) => (listeners[t] ??= []).push(f), dispatchEvent: () => true, getElementById: () => null };
+  g.CustomEvent = class { constructor(public type: string) {} };
+  g.addEventListener = () => {};
+  g.requestAnimationFrame = (f: Function) => setTimeout(() => f(), 0);
+  g.MessageEvent = class { data: string; constructor(_t: string, o: any) { this.data = o.data; } };
+  S = await import('../src/client/store');
+});
+
+describe('종목 상세 대표 가격·체결 시각', () => {
+  it('티커만 가격이 바뀌면 대표 가격·시각 불변, 과거 aggTrade는 무시', async () => {
+    S.watch({ ex: 'bn', sym: 'IONQUSDT' }, 'detail', () => {});
+    vi.advanceTimersByTime(300);
+    const ws = FakeWS.all.find((w) => w.url.includes('binance'))!;
+    ws.open();
+    const T = Date.parse('2026-12-09T12:56:00.400Z');
+    ws.msg('ionqusdt@aggTrade', { e: 'aggTrade', s: 'IONQUSDT', p: '30.72', T, a: 1, l: 500 });
+    expect(S.get('IONQUSDT')).toMatchObject({ px: 30.72, tt: T });
+    // 티커: 가격 c가 달라도, 이벤트 시각 E가 더 늦어도 대표 가격·시각은 그대로
+    ws.msg('ionqusdt@ticker', { e: '24hrTicker', s: 'IONQUSDT', c: '30.70', E: T + 900, q: '1000', L: 500 });
+    expect(S.get('IONQUSDT')).toMatchObject({ px: 30.72, tt: T, vol: 1000 });
+    // 그 뒤 도착한 체결(T가 티커 E보다 이름)도 받아야 한다(예전엔 E 때문에 버려졌다)
+    ws.msg('ionqusdt@aggTrade', { e: 'aggTrade', s: 'IONQUSDT', p: '30.70', T: T + 500, a: 2, l: 501 });
+    expect(S.get('IONQUSDT')).toMatchObject({ px: 30.70, tt: T + 500 });
+    // 과거 체결은 무시
+    ws.msg('ionqusdt@aggTrade', { e: 'aggTrade', s: 'IONQUSDT', p: '29.00', T: T - 1000, a: 0, l: 499 });
+    expect(S.get('IONQUSDT')).toMatchObject({ px: 30.70, tt: T + 500 });
+  });
+
+  it('티커 L 앞섬 + 5초 무수신 → aggTrade 재구독, 10초 더 무수신 → REST 보정', () => {
+    const rest = vi.fn();
+    S.onGapRest(rest);
+    const ws = FakeWS.all.find((w) => w.url.includes('binance'))!;
+    ws.sent.length = 0;
+    ws.msg('ionqusdt@ticker', { e: '24hrTicker', s: 'IONQUSDT', c: '30.80', E: Date.now(), q: '1000', L: 510 });
+    vi.advanceTimersByTime(5_100);
+    const subs = ws.sent.map((m) => JSON.parse(m)).filter((m) => m.method !== 'LIST_SUBSCRIPTIONS');
+    vi.advanceTimersByTime(300); // 구독 묶음 전송
+    const all = ws.sent.map((m) => JSON.parse(m)).filter((m) => m.method !== 'LIST_SUBSCRIPTIONS');
+    expect(all.find((m) => m.method === 'UNSUBSCRIBE')?.params).toEqual(['ionqusdt@aggTrade']);
+    expect(all.find((m) => m.method === 'SUBSCRIBE')?.params).toContain('ionqusdt@aggTrade');
+    expect(subs.length).toBeGreaterThan(0);
+    expect(rest).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10_100);
+    expect(rest).toHaveBeenCalledWith('IONQUSDT');
+    expect(S.debugGaps()).toEqual({ resub: 1, rest: 1 });
+    expect(S.get('IONQUSDT')?.px).toBe(30.70); // 티커 c(30.80)는 여전히 대표 가격이 아니다
+  });
+});

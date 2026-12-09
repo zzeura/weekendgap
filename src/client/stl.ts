@@ -32,7 +32,7 @@ export function tradeClock(lang: 'ko' | 'en' = 'ko') {
       if (!at) { lastAt = 0; t.hidden = true; age(); stlFit(); return; }
       const was = lastAt;
       lastAt = at;
-      tt.textContent = feedLine('', at, Date.now(), lang).time!;
+      tt.textContent = feedLine('', at, Date.now(), lang).time!; // KST, 초 단위 내림(src/lib/bn-trade.ts kstHMS와 같은 규칙)
       t.hidden = false;
       if (was && at > was) { const d = $('sdl'); if (d) { d.classList.remove('fl'); void d.offsetWidth; d.classList.add('fl'); } }
       age();
