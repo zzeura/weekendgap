@@ -8,7 +8,9 @@ vi.mock('../src/client/candles', () => ({
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
 const fetchMock = vi.fn(async (u: unknown) => String(u).includes('/ticker/24hr') ? new Response(JSON.stringify(
-  { symbol: 'DETAILUSDT', lastPrice: '31.07', quoteVolume: '5000000', closeTime: 1_700_000_000_500 }), { status: 200 }) : new Response(JSON.stringify([
+  { symbol: 'DETAILUSDT', lastPrice: '31.07', quoteVolume: '5000000', closeTime: 1_700_000_000_500 }), { status: 200 })
+  : String(u).includes('/ticker/price?symbol=DETAILUSDT') ? new Response(JSON.stringify({ symbol: 'DETAILUSDT', price: '31.05', time: 1_700_000_000_400 }), { status: 200 })
+  : new Response(JSON.stringify([
   { symbol: 'QUIETUSDT', price: '12.50', time: 1_700_000_000_000 },
   { symbol: 'OTHERUSDT', price: '3.00', time: 1_700_000_000_000 },
 ]), { status: 200 }));
@@ -50,13 +52,17 @@ describe('Binance 첫 값(체결 없는 종목)', () => {
 });
 
 describe('종목 상세 첫 값 + 거래대금(체결 없는 종목)', () => {
-  it('ticker/24hr 1회로 가격과 24h 거래대금을 함께 채운다', async () => {
+  it('종목 상세: ticker/24hr는 24h 거래대금만, 가격·체결 시각은 ticker/price?symbol 한 쌍', async () => {
     const st = await import('../src/client/store');
     st.watch({ ex: 'bn', sym: 'DETAILUSDT' }, 'detail', () => {});
-    await (await import('../src/client/seed24')).seed24('DETAILUSDT');
+    const m = await import('../src/client/seed24');
+    await m.seed24('DETAILUSDT');
+    expect(st.last('DETAILUSDT')?.vol).toBe(5_000_000);
+    expect(st.get('DETAILUSDT')).toBeNull(); // lastPrice(통계 시각)는 대표 가격이 아니다
+    await m.seedLast('DETAILUSDT');
     const v = st.get('DETAILUSDT');
-    expect(v?.px).toBe(31.07);
-    expect(v?.vol).toBe(5_000_000);
+    expect(v?.px).toBe(31.05);
+    expect(v?.tt).toBe(1_700_000_000_400);
     const calls = fetchMock.mock.calls.map((c) => String((c as unknown[])[0]));
     expect(calls.filter((u) => u.includes('/ticker/24hr'))).toEqual(['https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=DETAILUSDT']);
   });
