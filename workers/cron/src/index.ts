@@ -4,10 +4,11 @@
 //  (2026-12: 서버가 HTML 가격을 바꾸던 D1 live 기록은 없앴다. 가격은 브라우저가 WebSocket으로만 받는다)
 //  1) 기준가 추정: 실험(data/base-experiment.json)으로 채택한 HL 1분봉(미국 16:00, 한국 15:35) → D1 closes(provisional).
 //     Binance 인덱스 방식 종목은 서버가 Binance에 막혀(403/451) 기록하지 않고 방문자 브라우저가 계산한다
-//  2) 정확도: 휴장 후 첫 거래일 정규장 개장 5분 전 헤드라인 마크가(est), 개장 5분 후 oraclePx(open) → D1 predictions(basis='regular')
+//  2) 정확도: 휴장 후 첫 거래일 개장 전 추정값(est) = HL 체결가 1분봉 종가(미국 개장 5분 전, 한국 08:59 — 화면 원화가·등락률 스냅샷도),
+//     비교값(open) = 미국 개장 5분 후 oraclePx, 한국 개장 직후 체결가 1분봉(09:00~09:01) 종가(공식 시초가는 쓸 수 있는 데이터가 없음) → D1 predictions(basis='regular')
 //     미국·한국 모두 정규장 개장 기준(미국 09:35 ET = 23:35 KST·서머타임 22:35). 2026-12-07에 잠시 쓴 '주간거래 시작 5분 후'(basis='day')는
 //     HIP-3 오라클의 야간 반영 여부를 종목별로 확인하기 전까지 중단(기록이 있으면 별도 표시·평균 제외). 비교 값은 공식 체결가가 아니다
-//  3) 환율: 10분마다 → KV 'fx'
+//  3) 환율: 10분마다 → KV 'fx'(값이 바뀔 때만 쓰기, 로그는 매번 한 줄: 출처·값)
 //  1b) 공식 종가: 폐장 30분 뒤(미국 16:30 ET)부터 다음 개장 전까지 매 실행마다 EOD 공급자에서 아직 못 받은 종목을 받아
 //      'official'로 덮어쓴다(실패하면 다음 실행에서 재시도). 끝까지 못 받으면 1)의 임시 값이 '임시 기준가'로 남는다.
 //  4) 신규 상장(5분마다): HL xyz·io·para meta를 KV의 이전 집합과 비교(바뀔 때만 KV 쓰기). 새 주식 코인은 KV 'hl:new'에 기록 →
@@ -24,6 +25,7 @@ import { fetchKrw } from '../../../src/lib/fx-fetch';
 import { popularRank, kstDate } from '../../../src/lib/popular';
 import { DEFAULT_WATCH } from '../../../src/lib/watchlist';
 import type { FxInfo } from '../../../src/lib/fx';
+import { moveOf, krxRound, rateFor } from '../../../src/lib/format';
 export { Presence } from './presence';
 
 interface Env {
@@ -37,7 +39,7 @@ interface Env {
   PRESENCE: DurableObjectNamespace; // 실시간 접속 세기(src/presence.ts)
 }
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string }
-interface Stock { t: string; mkt: Market; kind?: string; head?: string; bm?: BaseMethod; lev?: 0 | 1; venues: Venue[] }
+interface Stock { t: string; mkt: Market; lst?: Market; kind?: string; head?: string; bm?: BaseMethod; lev?: 0 | 1; venues: Venue[] }
 
 const MIN = 60_000;
 const HL = 'https://api.hyperliquid.xyz/info';
@@ -116,8 +118,10 @@ const FB_DEXES = ['xyz', 'io', 'para'];
 
 /** 기준가 추정(HL 1분봉 방식 종목 + 바이낸스 방식 종목의 HL 대체값). 이미 공식 종가가 있으면 건드리지 않는다(INSERT OR IGNORE) */
 async function recordCloses(env: Env, mkt: Market, s: Session, list: Stock[]) {
-  const stmt = env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?)");
-  const fbStmt = env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'fallback', ?)");
+  // fx: 기록 시점(마감 직후) 환율을 기준가와 함께 고정(한국 상장 종목 원화 = px × fx)
+  const stmt = env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts, fx) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?, ?)");
+  const fbStmt = env.DB.prepare("INSERT OR IGNORE INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts, fx) VALUES (?, ?, ?, ?, ?, ?, 'fallback', ?, ?)");
+  const fxr = (await env.KV.get<FxInfo>('fx', 'json'))?.rate ?? null;
   const done = new Set((await env.DB.prepare('SELECT t FROM closes WHERE date = ? AND mkt = ?').bind(s.date, mkt).all<{ t: string }>()).results.map((r) => r.t));
   const now = Date.now();
   const batch: D1PreparedStatement[] = [];
@@ -136,7 +140,7 @@ async function recordCloses(env: Env, mkt: Market, s: Session, list: Stock[]) {
       const r = isFb
         ? await fetchBaseApprox(mkt, 'hlx', x.venues.filter((v) => v.ex === 'hl' && FB_DEXES.includes(v.dex ?? '')).map((v) => ({ ...v, vol: FB_DEXES.length - FB_DEXES.indexOf(v.dex!) })), s.close, (body) => hl(body))
         : await fetchBaseApprox(mkt, x.bm ?? 'hl', x.venues, s.close, (body) => hl(body));
-      if (r) batch.push((isFb ? fbStmt : stmt).bind(x.t, mkt, s.date, s.close, r.px, r.src, now));
+      if (r) batch.push((isFb ? fbStmt : stmt).bind(x.t, mkt, s.date, s.close, r.px, r.src, now, fxr));
     } catch (e) { console.error(`base ${x.t}: ${(e as Error).message}`); }
   }
   if (batch.length) await env.DB.batch(batch);
@@ -178,34 +182,72 @@ async function recordOfficialCloses(env: Env, mkt: Market, s: Session, list: Sto
   return batch.length;
 }
 
-/** 주말 예상가 = 개장 5분 전 헤드라인 마크가. 헤드라인이 Binance면 서버가 볼 수 없어 HL(xyz 우선) 마크가로 기록하고 est_src에 남긴다 */
+/** 개장 전 추정값 시각: 미국 개장 5분 전, 한국 08:59(개장 1분 전 화면 표시값) */
+const estAtOf = (mkt: Market, open: number) => open - (mkt === 'KR' ? 1 : 5) * MIN;
+const EST_PER_RUN = 25; // 하위 요청 한도(무료 50) 안에서(같은 실행의 신규 상장·환율·오라클 조회 몫을 남긴다)
+
+/**
+ * 주말 예상가 = 개장 전 추정 시각(estAtOf)의 헤드라인 체결가 1분봉 종가(그 시각 전 마지막 봉). 헤드라인이 Binance면 서버가 볼 수 없어
+ * HL(xyz 우선, 거래대금 순) 체결가로 기록하고 est_src에 남긴다(Binance REST 호출 없음).
+ * 한국 상장: 08:59 화면 표시값 스냅샷(원화 = 기준가 고정 환율 × 체결가 → KRX 호가 단위, 등락률 = move() 결과)과
+ *   비교값 = 개장 직후 체결가 1분봉(09:00~09:01) 종가(공식 시초가는 쓸 수 있는 데이터가 없어 대체, 정확도 기록 페이지에 한계 명시)
+ */
 async function recordEstimates(env: Env, mkt: Market, s: Session, list: Stock[], basis: string) {
-  const have = await env.DB.prepare('SELECT COUNT(*) n FROM predictions WHERE date = ? AND mkt = ?').bind(s.date, mkt).first<{ n: number }>();
-  if (have && have.n > 0) return;
-  const ctx = await contexts(list);
-  // 직전 정규장 종가 = 개장 전 가장 최근 closes
-  const bases = await env.DB.prepare('SELECT t, px FROM closes c WHERE mkt = ? AND ts = (SELECT MAX(ts) FROM closes WHERE t = c.t AND ts < ?)')
-    .bind(mkt, lastClose(mkt, s.open).close + 1).all<{ t: string; px: number }>();
-  const base = new Map(bases.results.map((r) => [r.t, r.px]));
-  const now = Date.now();
-  const stmt = env.DB.prepare('INSERT OR IGNORE INTO predictions (t, mkt, date, base, est, est_ts, est_src, basis) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-  const batch = list.flatMap((x) => {
+  const done = new Set((await env.DB.prepare('SELECT t FROM predictions WHERE date = ? AND mkt = ? AND est IS NOT NULL').bind(s.date, mkt).all<{ t: string }>()).results.map((r) => r.t));
+  const todo = list.filter((x) => !done.has(x.t)).slice(0, EST_PER_RUN);
+  if (!todo.length) return;
+  const ctx = await contexts(todo);
+  // 직전 정규장 종가 = 개장 전 가장 최근 closes(+ 기준 시점 고정 환율)
+  const bases = await env.DB.prepare('SELECT t, px, fx FROM closes c WHERE mkt = ? AND ts = (SELECT MAX(ts) FROM closes WHERE t = c.t AND ts < ?)')
+    .bind(mkt, lastClose(mkt, s.open).close + 1).all<{ t: string; px: number; fx: number | null }>();
+  const base = new Map(bases.results.map((r) => [r.t, r]));
+  const curFx = (await env.KV.get<FxInfo>('fx', 'json'))?.rate ?? 0;
+  const estAt = estAtOf(mkt, s.open), openAt = s.open + MIN;
+  const stmt = env.DB.prepare(
+    'INSERT INTO predictions (t, mkt, date, base, est, est_ts, est_src, basis, est_krw, est_pct, kind, open, open_ts, open_src) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+    + 'ON CONFLICT (t, date) DO UPDATE SET base = excluded.base, est = excluded.est, est_ts = excluded.est_ts, est_src = excluded.est_src, est_krw = excluded.est_krw, est_pct = excluded.est_pct, kind = excluded.kind, '
+    + 'open = COALESCE(predictions.open, excluded.open), open_ts = COALESCE(predictions.open_ts, excluded.open_ts), open_src = COALESCE(predictions.open_src, excluded.open_src) WHERE predictions.est IS NULL',
+  );
+  const batch: D1PreparedStatement[] = [];
+  for (const x of todo) {
     const head = x.venues.find((v) => v.sym === x.head && v.ex === 'hl');
     const alt = x.venues.filter((v) => v.ex === 'hl').sort((a, b) => (a.dex === 'xyz' ? -1 : b.dex === 'xyz' ? 1 : (ctx(b)?.vol ?? 0) - (ctx(a)?.vol ?? 0)))[0];
     const v = head ?? alt;
-    const c = v && ctx(v);
-    return c && c.mark > 0 ? [stmt.bind(x.t, mkt, s.date, base.get(x.t) ?? null, c.mark, now, `hl:mark:${v!.sym}${head ? '' : ':alt'}`, basis)] : [];
-  });
+    if (!v) continue;
+    try {
+      const end = mkt === 'KR' ? openAt : estAt;
+      const k = await hl<{ t: number; c: string }[]>({ type: 'candleSnapshot', req: { coin: v.sym, interval: '1m', startTime: estAt - 10 * MIN, endTime: end - 1 } });
+      const ec = k.filter((c) => c.t < estAt).at(-1);
+      if (!ec) continue;
+      const est = Number(ec.c);
+      const b = base.get(x.t);
+      const lst = x.lst ?? x.mkt;
+      let krwv: number | null = null, pct: number | null = null;
+      if (b?.px) {
+        const r = rateFor(lst, curFx, b.fx);
+        pct = moveOf(x.kind ?? 'stock', lst, est, b.px, r).r; // 화면과 같은 계산(표시값 기준)
+        if (lst === 'KR' && x.kind !== 'index' && r > 0) krwv = krxRound(est * r);
+      }
+      let open: number | null = null, openSrc: string | null = null;
+      if (mkt === 'KR') {
+        const oc = k.find((c) => c.t >= s.open && c.t < openAt);
+        if (oc) { open = Number(oc.c); openSrc = `hl:trade1m:${v.sym}`; }
+      }
+      batch.push(stmt.bind(x.t, mkt, s.date, b?.px ?? null, est, estAt, `hl:trade1m:${v.sym}${head ? '' : ':alt'}`, basis, krwv, pct, x.kind ?? null, open, open ? openAt : null, openSrc));
+    } catch (e) { console.error(`est ${x.t}: ${(e as Error).message}`); }
+  }
   if (batch.length) await env.DB.batch(batch);
 }
 
-async function recordOpens(env: Env, mkt: Market, s: Session, list: Stock[]) {
+/** 미국 비교값: 개장 5분 후 oraclePx(공식 체결가 아님). 추정값 행보다 먼저 와도 기록되게 upsert */
+async function recordOpens(env: Env, mkt: Market, s: Session, list: Stock[], basis: string) {
   const ctx = await contexts(list);
   const now = Date.now();
-  const stmt = env.DB.prepare('UPDATE predictions SET open = ?, open_ts = ? WHERE t = ? AND date = ? AND open IS NULL');
+  const stmt = env.DB.prepare('INSERT INTO predictions (t, mkt, date, open, open_ts, open_src, basis, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?) '
+    + 'ON CONFLICT (t, date) DO UPDATE SET open = excluded.open, open_ts = excluded.open_ts, open_src = excluded.open_src WHERE predictions.open IS NULL');
   const batch = list.flatMap((x) => {
     const o = oracleOf(x, ctx);
-    return o ? [stmt.bind(o.px, now, x.t, s.date)] : [];
+    return o ? [stmt.bind(x.t, mkt, s.date, o.px, now, o.src, basis, x.kind ?? null)] : [];
   });
   if (batch.length) await env.DB.batch(batch);
 }
@@ -213,19 +255,22 @@ async function recordOpens(env: Env, mkt: Market, s: Session, list: Stock[]) {
 /** 환율(src/lib/fx.ts 참고): 하이퍼리퀴드 xyz:KRW 오라클(상장 시) → ECB(Frankfurter) → Upbit KRW-USDT(김프 포함, 라벨 구분) */
 async function refreshFx(env: Env) {
   const fx = await fetchKrw((u) => fetch(u).then((r) => r.json()), (body) => hl(body));
-  // 값(환율·출처)이 바뀔 때만 쓴다(KV 무료 쓰기 한도). 갱신 시각만 바뀐 경우는 쓰지 않는다
+  // 값(환율·출처)이 바뀔 때만 쓴다(KV 무료 쓰기 한도). 갱신 시각만 바뀐 경우는 쓰지 않는다. 로그는 매번 한 줄
   const cur = await env.KV.get<FxInfo>('fx', 'json');
-  if (cur && cur.rate === fx.rate && cur.src === fx.src) return false;
+  const same = !!cur && cur.rate === fx.rate && cur.src === fx.src;
+  console.log(`fx ${fx.src} ${fx.rate}${same ? ' (같음, KV 쓰기 없음)' : cur ? ` (이전 ${cur.src} ${cur.rate})` : ''}`);
+  if (same) return false;
   await env.KV.put('fx', JSON.stringify(fx));
   return true;
 }
 
 /** /api/base 응답을 미리 만들어 KV에 둔다: 종목별 가장 최근 종가 + 환율 */
 async function rebuildBase(env: Env) {
-  const rows = await env.DB.prepare('SELECT t, px, ts, kind, src FROM closes c WHERE ts = (SELECT MAX(ts) FROM closes WHERE t = c.t)')
-    .all<{ t: string; px: number; ts: number; kind: string; src: string }>();
+  const rows = await env.DB.prepare('SELECT t, px, ts, kind, src, fx FROM closes c WHERE ts = (SELECT MAX(ts) FROM closes WHERE t = c.t)')
+    .all<{ t: string; px: number; ts: number; kind: string; src: string; fx: number | null }>();
   const fx = await env.KV.get('fx', 'json');
-  const base = Object.fromEntries(rows.results.map((r) => [r.t, { px: r.px, ts: r.ts, kind: r.kind, src: r.src }]));
+  // fx: 기준 시점 고정 환율(한국 상장 종목 FX 중립, 없으면 생략 → 화면은 지금 환율)
+  const base = Object.fromEntries(rows.results.map((r) => [r.t, { px: r.px, ts: r.ts, kind: r.kind, src: r.src, ...(r.fx ? { fx: r.fx } : {}) }]));
   // 내용(fx·base)이 바뀔 때만 쓴다
   const cur = await env.KV.get<{ fx: unknown; base: unknown }>('base', 'json');
   if (cur && JSON.stringify({ fx: cur.fx, base: cur.base }) === JSON.stringify({ fx, base })) return;
@@ -344,11 +389,12 @@ async function run(env: Env, now: number) {
     for (const s of cands) {
     if (isFirstDayAfterBreak(mkt, s)) {
       // 정규장 개장 기준(미국·한국). 주간거래 기준('day')은 오라클 검증 전까지 쓰지 않는다
-      const first = s.open;
-      const est = first - 5 * MIN, open = first + 5 * MIN;
       const basis = 'regular';
-      if (now >= est && now < est + 5 * MIN) jobs.push(recordEstimates(env, mkt, s, list, basis));
-      if (now >= open && now < open + 5 * MIN) jobs.push(recordOpens(env, mkt, s, list));
+      // 추정값: 체결가 1분봉은 지난 값이라 개장 2분 뒤부터 40분 동안(5분마다, 실행당 최대 30종목) 남은 종목을 채운다
+      if (now >= s.open + 2 * MIN && now < s.open + 42 * MIN) jobs.push(recordEstimates(env, mkt, s, list, basis));
+      // 미국 비교값: 개장 5분 후 oraclePx(5분 창). 한국은 recordEstimates가 개장 직후 체결가 1분봉으로 함께 기록
+      const open = s.open + 5 * MIN;
+      if (mkt === 'US' && now >= open && now < open + 5 * MIN) jobs.push(recordOpens(env, mkt, s, list, basis));
     }
     }
   }

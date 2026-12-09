@@ -15,7 +15,7 @@
 - 문구: 열림 "미국 · 정규장"/"미국 · 주간거래 중", 닫힘 "미국 · 마감 · 월 10:00 열림"(24시간 이내면 "3시간 12분 뒤 열림"), "휴장"은 공휴일만.
 
 ### 화면 구조
-- 홈: 헤더(로고·검색·테마) → 장 상태 2칸 → 지수 타일 3칸(S&P500·나스닥100·코스피200) → 관심종목(56px 스파크라인, 비어 있으면 삼성전자·SK하이닉스 등 기본 + 안내) → 주말에 많이 움직인 종목(`!miniTicker@arr` 최근 체결가를 몇 초 모아 계산 후 해제, 상위 5개만 개별 구독, 레버리지·인버스 제외) → 광고 1자리 → 많이 찾는 종목 칩(구독 없음) → 전체 종목 보기(`/ko/stocks`, 보이는 행만 구독·LRU 40).
+- 홈: 헤더(로고·검색·테마) → 장 상태 2칸 → 지수 타일 3칸(S&P500·나스닥100·코스피200) → 관심종목(56px 스파크라인, 비어 있으면 삼성전자·SK하이닉스 등 기본 + 안내) → 주말에 많이 움직인 종목(`!miniTicker@arr` 최근 체결가를 몇 초 모아 계산 후 해제, 상위 5개만 개별 구독, 레버리지·인버스 제외) → 광고 1자리 → 많이 찾는 종목 칩(구독 없음) → 전체 종목 보기(`/ko/stocks`, 화면 근처 행만 구독, 화면 밖은 해제).
 - 종목·지수(`/ko/stock/<티커>`): 상단 바(뒤로·로고·검색·테마, 스크롤 시 작은 가격) → 이름 줄(공유·☆) → 상태 줄 → 가격 44(다른 통화 병기·$|원) → 기준 문장(추정 · 체결 시각 ⓘ) → 최근 24시간 범위 → 차트(1일/1주/1개월, 헤드라인 거래소, 탭별 15분 캐시) → 거래소별 가격 → 다음 거래 → 정확도 한 줄 → 광고 → 같이 보는 종목(`data/related.json`) → FAQ(FAQPage) → 면책. 데스크톱은 오른쪽 360px 2단.
 - 선물 없는 종목: 정적 파일을 만들지 않고 `functions/_middleware.ts`가 `/ko/nofutures` 템플릿으로 서버 렌더링(엣지 캐시 5분, 기본 noindex, 색인 허용 목록 `data/nofut-index.json`, 방문 수 D1 `nofut_visits`).
 - 한국 종목: 원화 기본, KRX 호가 단위 반올림(`krxTick`), 등락률은 달러끼리, 등락 금액은 화면 숫자끼리.
@@ -36,7 +36,7 @@
 다크 기본(bg #141311, card #1D1C19, line #2F2D28, text #F3F0EA, brand #F5A524, up #F2584B, down #5B95F7, live #4CC38A), 화이트 토글(헤더 버튼, localStorage `wg:theme`, 첫 페인트 전 인라인 적용). 그림자·그라데이션 없음, 웹폰트 없음, 숫자 tabular-nums. 모든 텍스트 색은 배경 대비 4.5:1 이상으로 계산해 맞춤(아이콘 대체 글자 배경 포함).
 
 ### 첫 가격 최적화와 측정
-- `src/client/store.ts`: 공용 가격 스토어. Astro ClientRouter로 사이트 내 이동 시 소켓·메모리 값 유지, 구독 해제는 10초 지연. `src/components/EarlyWs.astro`: `<head>` 맨 앞에서 헤드라인 거래소만 연결(Binance는 결합 스트림 URL에 구독을 넣어 /market 하나). 대표가 = 거래소 화면 헤더 값(`src/lib/feedplan.ts`): Binance 최근 체결가(종목 페이지 `aggTrade` + 첫 값 `ticker`의 c, 목록 `!miniTicker@arr`의 c + 첫 값용 `miniTicker`), Hyperliquid `markPx`(웹 헤더 "Mark"). Binance 마크가는 펀딩·`?debug=1`에만.
+- `src/client/store.ts`: 공용 가격 스토어. Astro ClientRouter로 사이트 내 이동 시 소켓·메모리 값 유지, 구독 해제는 10초 지연. `src/components/EarlyWs.astro`: `<head>` 맨 앞에서 헤드라인 거래소만 연결(Binance는 결합 스트림 URL에 구독을 넣어 /market 하나). 대표가 = 거래소 화면 헤더 값(`src/lib/feedplan.ts`): Binance 최근 체결가(종목 페이지 `aggTrade` + `ticker`의 c, 체결가 전 임시값은 `/public` `bookTicker` 중간가 → 체결가가 오면 해제; 목록은 화면 근처 행만 `<sym>@miniTicker`의 c, 구독 변경은 250ms로 묶어 초당 한도 안에서), Hyperliquid `markPx`(웹 헤더 "Mark"). 전 종목 배열(`!miniTicker@arr`)은 움직인 종목 계산 때만 잠깐. Binance 마크가는 펀딩·`?debug=1`에만. 한국 상장 FX 중립: 기준가와 함께 그 시점 환율(D1 `closes.fx`, `/api/base`의 `fx`)을 고정해 원화 = 가격 × 기준 환율(`src/lib/format.ts` `rateFor`).
 - 종목 링크 pointerdown/hover 시 미리 구독. pagehide에서 소켓 정리, bfcache 복원 시 즉시 재연결.
 - 측정: 첫 가격까지 ms를 10% 샘플로 `POST /api/telemetry/fp` → D1 `fp_daily`(거래소·첫 스트림 종류 mark/mid/depth/memory·진입 방식 entry/nav별 건수·합계·구간 수). 조회: `npx wrangler d1 execute weekendgap --remote -c workers/cron/wrangler.toml --command "SELECT ex,kind,mode,SUM(n),SUM(sum_ms)/SUM(n) avg FROM fp_daily GROUP BY 1,2,3"`. 공개 페이지에는 노출하지 않음.
 

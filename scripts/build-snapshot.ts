@@ -64,7 +64,7 @@ async function main() {
   const prevSnap = (() => { try { return JSON.parse(fs.readFileSync(new URL('snapshot.json', DATA), 'utf8')); } catch { return null; } })();
 
   // 기준가 1순위: D1에 기록된 마지막 정규장 종가(oraclePx)
-  let d1: Record<string, { px: number; ts: number; kind?: string; src?: string }> = {};
+  let d1: Record<string, { px: number; ts: number; kind?: string; src?: string; fx?: number }> = {};
   try {
     d1 = (await getJson<{ base: typeof d1 }>(`${process.env.BASE_API_URL || SITE + '/api/base'}`)).base ?? {};
   } catch { console.warn('· /api/base 없음 → 선물 기준 추정(1분봉)으로 계산'); }
@@ -120,7 +120,9 @@ async function main() {
       if (base === null && prevQ?.baseTs === close && prevQ.base) { base = prevQ.base; baseKind = prevQ.baseKind ?? 'provisional'; baseSrc = prevQ.baseSrc ?? null; }
       if (base === null && d) { base = d.px; baseKind = d.kind === 'fallback' ? 'fallback' : 'provisional'; baseSrc = d.src ?? null; }
     }
-    q[s.t] = { v, base, baseTs: close, baseKind, baseSrc };
+    // 기준 시점 고정 환율(한국 상장 FX 중립): 서버 기록 → 같은 마감의 이전 스냅샷. 없으면 null(화면은 지금 환율, 서버 값이 오면 교체)
+    const baseFx = base === null ? null : d?.fx ?? (prevSnap?.q?.[s.t]?.baseTs === close ? prevSnap.q[s.t].baseFx ?? null : null);
+    q[s.t] = { v, base, baseTs: close, baseKind, baseSrc, baseFx };
   });
 
   const fx = await fetchFx();

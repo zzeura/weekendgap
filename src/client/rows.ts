@@ -3,7 +3,7 @@
 // - 화면에 보이는 행만 구독(위아래 한 화면 여유), 화면 밖으로 나간 행은 최근 본 순서로 40개까지 유지(LRU), 전체 상한 80.
 // - 첫 실시간 값 전에는 스켈레톤. 메모리 값은 "같은 소켓에서 받은 실시간 값"(store.get)일 때만 즉시 표시.
 // - 연결이 끊기면 마지막 값을 흐리게(.aged). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
-import { pricePair, moveOf, type Dir } from '../lib/format';
+import { pricePair, moveOf, rateFor, type Dir } from '../lib/format';
 import { setDigits } from './flash';
 import { watch, get, last, onState, isBinanceDown, type Ex } from './store';
 import { fetchBase, cachedBase } from './base';
@@ -13,7 +13,8 @@ import { lastClose } from '../lib/market';
 import * as clock from './clock';
 
 /** hv 행: [이름, 상장시장, 종류, 기준가, 기준시각, 헤드라인 "ex:sym", 다른 거래소 "ex:sym,…"(거래대금 순), 로고, 레버리지, 기준가방식, 펀딩주기] */
-export type HvRow = [string, 'US' | 'KR', 'stock' | 'etf' | 'index', number | null, number | null, string, string, 0 | 1, 0 | 1, string, number];
+/** [이름, 상장, 종류, 기준가, 기준 시각, 헤드라인, 다른 거래소, 0, 레버리지, 기준가 방식, 펀딩 주기, 기준 시점 환율(0 = 없음)] */
+export type HvRow = [string, 'US' | 'KR', 'stock' | 'etf' | 'index', number | null, number | null, string, string, 0 | 1, 0 | 1, string, number, number?];
 export interface Hv { fx: number; q: Record<string, HvRow> }
 
 const split = (h: string) => { const i = h.indexOf(':'); return { ex: h.slice(0, i) as Ex, sym: h.slice(i + 1) }; };
@@ -46,6 +47,10 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   const base = new Map<string, number | null>(Object.entries(hv.q).map(([t, r]) => [t, r[4] === closeOf(r) ? r[3] : null]));
   const subs = new Map<string, () => void>(); // 티커 → 해제
   const own = new Set<string>(); // "추정" 표시: 이 브라우저가 계산한 기준가 + 서버 대체 기준가
+  // 기준 시점 고정 환율(한국 상장 FX 중립): 원화 = 가격 × 이 환율. 없으면 지금 환율(rateFor)
+  const bfx = new Map<string, number>(Object.entries(hv.q).filter(([, r]) => r[11] && r[4] === closeOf(r)).map(([t, r]) => [t, r[11]!]));
+  const rt = (t: string) => rateFor(hv.q[t][1], rate, bfx.get(t));
+  const setFx = (t: string, fx?: number) => { if (fx && fx > 0) bfx.set(t, fx); else bfx.delete(t); };
   const fb = new Set<string>(); // 서버 대체 기준가(kind='fallback'): 확정 아님 → 브라우저 계산·크라우드 제출 대상으로 남긴다
   let firstRes: () => void = () => {};
   /** 첫 실시간 가격이 화면에 그려진 뒤 풀린다(부가 작업은 그 뒤에) */
@@ -65,11 +70,11 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     }
     const bs = base.get(t) ?? null;
     // 등락: 화면에 보이는 가격·기준가끼리(본래 통화, src/lib/format.ts move)
-    const m = bs ? moveOf(r[2], r[1], val.px, bs, rate) : null;
+    const m = bs ? moveOf(r[2], r[1], val.px, bs, rt(t)) : null;
     if (m) liveChg.set(t, m.r);
     const dr = m ? m.dir : 'flat';
     if (dirs.get(t) !== dr) { dirs.set(t, dr); for (const f of toneCbs) f(t, dr); } // 스파크라인 색(같은 dir)
-    const [u, k] = priceTexts(r, val.px, rate);
+    const [u, k] = priceTexts(r, val.px, rt(t));
     firstRes();
     const prev = lastPx.get(t);
     const flash = prev !== undefined && prev !== val.px;
@@ -99,7 +104,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     if (!r) return;
     const bs = base.get(t) ?? null;
     const est = bs && own.has(t) ? ' 추정' : '';
-    const [u, k] = bs ? priceTexts(r, bs, rate).map((x) => x + est) : ['—', '—'];
+    const [u, k] = bs ? priceTexts(r, bs, rt(t)).map((x) => x + est) : ['—', '—'];
     document.querySelectorAll(`.wr[data-t="${CSS.escape(t)}"] .wr-n small`).forEach((sm) => {
       const [a, c] = sm.querySelectorAll('.c-usd, .c-krw');
       if (a && a.textContent !== u) a.textContent = u;
@@ -115,8 +120,9 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   }
   function unsub(t: string) { subs.get(t)?.(); subs.delete(t); }
 
-  // ── 보이는 행 구독(LRU)
-  const KEEP = 40, MAX = 80;
+  // ── 보이는 행 구독: 화면(위아래 한 화면 여유) 근처 행만 <sym>@miniTicker. 화면 밖으로 나가면 해제(스토어가 10초 뒤 실제 해제),
+  //    스크롤 중에는 250ms 디바운스로 묶는다(구독 요청은 스토어가 다시 묶어 초당 한도 안에서 보낸다)
+  const KEEP = 0, MAX = 80;
   const seen = new Map<Element, string>();
   const near = new Map<string, number>();
   const recent = new Map<string, number>();
@@ -135,7 +141,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
       if (n > 0) { const was = near.has(t); near.set(t, n); recent.delete(t); if (!was) paint(t); } else if (near.delete(t)) recent.set(t, Date.now());
     }
     clearTimeout(t0);
-    t0 = window.setTimeout(resync, 0);
+    t0 = window.setTimeout(resync, subs.size ? 250 : 0); // 첫 구독은 바로(첫 가격 지연 없음)
   }, { rootMargin: `${innerHeight}px 0px` });
   b.add(() => { io.disconnect(); clearTimeout(t0); for (const t of [...subs.keys()]) unsub(t); });
   const scan = () => {
@@ -159,9 +165,9 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
       const y = x?.base[t], c = closeOf(r);
       if (y && y.ts === c && y.kind === 'fallback') {
         // 대체 기준가: 이 브라우저 값(캐시)이 있으면 그것을, 없으면 대체값을 "추정"으로
-        if (base.get(t) == null || fb.has(t)) { const z = cachedBase(t, c); base.set(t, z ? z.px : y.px); own.add(t); if (z) fb.delete(t); else fb.add(t); }
-      } else if (y && y.ts === c) { base.set(t, y.px); own.delete(t); fb.delete(t); }
-      else if (base.get(t) == null) { const z = cachedBase(t, c); if (z) { base.set(t, z.px); own.add(t); } }
+        if (base.get(t) == null || fb.has(t)) { const z = cachedBase(t, c); base.set(t, z ? z.px : y.px); setFx(t, z ? z.fx : y.fx); own.add(t); if (z) fb.delete(t); else fb.add(t); }
+      } else if (y && y.ts === c) { base.set(t, y.px); setFx(t, y.fx); own.delete(t); fb.delete(t); }
+      else if (base.get(t) == null) { const z = cachedBase(t, c); if (z) { base.set(t, z.px); setFx(t, z.fx); own.add(t); } }
     }
     for (const t of subs.keys()) paint(t);
     for (const t of new Set(seen.values())) paintBase(t);
@@ -179,7 +185,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
       if (c === close[m]) continue;
       close[m] = c;
       changed = true;
-      for (const [t, r] of Object.entries(hv.q)) if (r[1] === m) { base.set(t, r[4] === c ? r[3] : null); own.delete(t); fb.delete(t); }
+      for (const [t, r] of Object.entries(hv.q)) if (r[1] === m) { base.set(t, r[4] === c ? r[3] : null); setFx(t, r[4] === c ? r[11] : 0); own.delete(t); fb.delete(t); }
     }
     if (!changed) return;
     for (const t of subs.keys()) paint(t);
@@ -188,8 +194,9 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   }));
 
   /** 기준가 주입: 이 브라우저가 계산한 값(own=true, "추정") 또는 서버 확정값 */
-  function setBase(t: string, px: number, isOwn: boolean) {
+  function setBase(t: string, px: number, isOwn: boolean, fx?: number) {
     base.set(t, px);
+    if (fx) setFx(t, fx); // 크라우드 확정값(fx 없음)은 이 브라우저 계산 때 고정한 환율을 그대로
     fb.delete(t);
     if (isOwn) own.add(t); else own.delete(t);
     paintBase(t);

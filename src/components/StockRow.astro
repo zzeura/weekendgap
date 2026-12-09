@@ -1,7 +1,7 @@
 ---
 import type { StockVM } from '../lib/data';
 import { snapshot, listing, headOf } from '../lib/data';
-import { pricePair, pts, mask } from '../lib/format';
+import { pricePair, rateFor, pts, mask } from '../lib/format';
 import { t } from '../lib/i18n';
 import type { Lang } from '../lib/format';
 import Icon from './Icon.astro';
@@ -21,7 +21,7 @@ const ko = lang === 'ko';
     <span class="row-p">
       {s.kind === 'index'
         ? <span class="px num sk">{s.rep !== null ? mask(pts(s.rep)) : '0,000.00'}</span>
-        : <span class="px num sk"><span class="c-usd">{s.rep !== null ? mask(pricePair(s.kind, listing(s), s.rep, rate)[0]) : '$00.00'}</span><span class="c-krw">{s.rep !== null ? mask(pricePair(s.kind, listing(s), s.rep, rate)[1]) : '₩00,000'}</span></span>}
+        : <span class="px num sk"><span class="c-usd">{s.rep !== null ? mask(pricePair(s.kind, listing(s), s.rep, rateFor(listing(s), rate, s.baseFx))[0]) : '$00.00'}</span><span class="c-krw">{s.rep !== null ? mask(pricePair(s.kind, listing(s), s.rep, rateFor(listing(s), rate, s.baseFx))[1]) : '₩00,000'}</span></span>}
       <span class="chg num sk">▲0.00%</span>
     </span>
   </a>

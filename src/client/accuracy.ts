@@ -16,8 +16,18 @@ onPage('accpage', () => {
   const trial = (r: Row) => r.basis === 'day';
   fetch(`${API_BASE}/accuracy`, { signal: AbortSignal.timeout(6000) })
     .then((r) => (r.ok ? r.json() : null))
-    .then((d: { overall: Sum; trial?: Sum; tickers: Record<string, Sum>; rows: Row[] } | null) => {
-      if (!d || !d.rows?.length) return;
+    .then((d: { overall: Sum; recent4w?: Record<'KR' | 'US' | 'index', Sum>; trial?: Sum; tickers: Record<string, Sum>; rows: Row[] } | null) => {
+      if (!d) return;
+      // 최근 4주 평균 오차(한국·미국·지수). 3건 미만이면 "집계 중"
+      const r4 = document.getElementById('acc-4w');
+      if (r4) {
+        const lab = { KR: ko ? '한국' : 'Korea', US: ko ? '미국' : 'US', index: ko ? '지수' : 'Indices' } as const;
+        r4.innerHTML = (['KR', 'US', 'index'] as const).map((g) => {
+          const s = d.recent4w?.[g];
+          return `<li><b>${lab[g]}</b> ${s && s.n >= 3 ? `±${(s.mae * 100).toFixed(2)}% <small>(${s.n}${ko ? '건' : ''})</small>` : (ko ? '집계 중' : 'Collecting')}</li>`;
+        }).join('');
+      }
+      if (!d.rows?.length) return;
       const o = d.overall;
       let h = o.n ? `<p><b>${ko ? '전체' : 'Overall'}</b>: ${ko ? '평균 차이' : 'MAE'} ±${(o.mae * 100).toFixed(2)}% · ${ko ? '방향 일치' : 'direction'} ${o.hit}/${o.nDir ?? o.n} (${o.n}${ko ? '건' : ''})</p>` : '';
       if (d.trial?.n) h += `<p class="note">${ko ? '주간거래 시작 직후(10:05) 시험 기록 · 평균에서 제외' : 'Day-session trial records (excluded)'}: ±${(d.trial.mae * 100).toFixed(2)}% (${d.trial.n}${ko ? '건' : ''})</p>`;

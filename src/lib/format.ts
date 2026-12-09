@@ -99,7 +99,15 @@ export function move(px: number, base: number, u: Unit): Move {
     amt: u === 'krw' ? krw(a) : u === 'usd' ? usdLike(a, px) : pts(a),
   };
 }
-/** 종목의 본래 통화로 등락: kind·상장시장·환율로 단위를 고른다 */
+/**
+ * 한국 상장 종목 FX 중립: 원화 환산에 "지금 환율"이 아니라 기준가와 함께 고정한 기준 시점 환율(bfx)을 쓴다.
+ *  - 등락률 = 지금 선물가(USD) ÷ 기준 시점 선물가(USD) − 1 (환율 없음: 같은 bfx로 양쪽을 곱하므로 비율 그대로)
+ *  - 원화 표시가 = 기준가(USD × bfx, 원화) × (1 + 등락률) = 지금 선물가 × bfx → KRX 호가 단위 반올림
+ *  - 지금 환율이 바뀌어도 원화가·등락률은 그대로. 달러 보조 표시는 지금 USD 가격 그대로(pricePair)
+ * 미국 상장·지수는 지금 환율(원화 병기만 바뀐다). bfx가 없으면(기준가 없음·옛 기록) 지금 환율
+ */
+export const rateFor = (lst: string, rate: number, bfx?: number | null) => (lst === 'KR' && bfx && bfx > 0 ? bfx : rate);
+/** 종목의 본래 통화로 등락: kind·상장시장·환율로 단위를 고른다(한국 상장은 rate에 rateFor(…, bfx)를 넘긴다) */
 export const moveOf = (kind: string, lst: string, px: number, base: number, rate: number): Move =>
   kind === 'index' ? move(px, base, 'pts') : lst === 'KR' ? move(px * rate, base * rate, 'krw') : move(px, base, 'usd');
 
@@ -107,14 +115,14 @@ export const moveOf = (kind: string, lst: string, px: number, base: number, rate
  * 가격 두 통화 표시 [달러, 원화](사이트 공용: 큰 가격·병기·거래소별 가격·스티키 작은 가격·차트 툴팁·기준가·목록 행).
  * 본래 통화로 먼저 "화면에 보이는 값"을 정하고, 다른 통화는 그 표시값에서 환산한다(반올림 전 원값 × 환율이 아님):
  *  - 미국 상장: 달러 표시값($1 이상 2자리, 미만 4자리) × 환율 → 1원 단위 반올림
- *  - 한국 상장: 원화 표시값(KRX 호가 단위) ÷ 환율 → 소수 2자리
+ *  - 한국 상장: 원화 = 가격 × 환율(rateFor: 기준 시점 고정 환율) → KRX 호가 단위, 달러 = 지금 USD 가격 그대로(표시 자릿수)
  *  - 지수: 포인트(소수 2자리) 둘 다
  * 원값이 $31.6512 ↔ $31.6489로 흔들려도 화면이 $31.65면 원화도 그대로: 큰 가격이나 환율이 바뀔 때만 바뀐다.
  * px는 달러(거래소 가격).
  */
 export function pricePair(kind: string, lst: string, px: number, rate: number): [string, string] {
   if (kind === 'index') { const t = pts(px); return [t, t]; }
-  if (lst === 'KR') { const k = krxRound(px * rate); return [`$${n(2, 2).format(k / rate)}`, krw(k)]; }
+  if (lst === 'KR') return [usd(shownVal(px, 'usd')), krw(krxRound(px * rate))];
   const u = shownVal(px, 'usd');
   return [usd(u), krw(u * rate)];
 }

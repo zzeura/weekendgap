@@ -18,7 +18,7 @@ export interface Stock {
   theme: string; added: string; code?: string; head?: string; bm?: BaseMethod; venues: Venue[];
 }
 export interface VenueSnap { px: number; ox: number | null; f: number | null; sp: number | null; vol: number }
-interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseKind?: 'official' | 'provisional' | 'fallback' | null; baseSrc: string | null }
+interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseKind?: 'official' | 'provisional' | 'fallback' | null; baseSrc: string | null; baseFx?: number | null }
 export interface Fx { rate: number; src: import('./fx').FxSrc; date: string; ts: number }
 interface Snapshot { ts: number; fx: Fx; q: Record<string, Quote> }
 
@@ -33,6 +33,8 @@ export interface StockVM extends Stock {
   bm: BaseMethod; baseErr: number | null;
   gap: number | null; funding: number | null; spread: number | null; thin: boolean;
   base: number | null; baseTs: number | null; baseSrc: string | null;
+  /** 기준 시점 고정 환율(한국 상장 FX 중립, src/lib/format.ts rateFor). 없으면 null → 지금 환율 */
+  baseFx: number | null;
   /** 'official' = 공식 정규장 종가, 'provisional' = 임시 기준가(선물 기준) */
   baseKind: 'official' | 'provisional' | 'fallback' | null;
   liq: Liquidity; diverge: boolean;
@@ -76,7 +78,7 @@ function vm(s: Stock): StockVM {
     gap: h && h.ox ? h.px / h.ox - 1 : null, funding: h?.f ?? null, spread: h?.sp ?? null,
     thin: h?.sp != null && h.sp > THIN_SPREAD,
     bm, baseErr: bm === 'hlx' ? null : BASE_ERR_MAX[lst][bm][LEVERAGED_EXTRA.includes(s.t) || LEVERAGED_RE.test(s.en) ? 'lev' : 'reg'],
-    base, baseTs: q?.baseTs ?? null, baseSrc: q?.baseSrc ?? null,
+    base, baseTs: q?.baseTs ?? null, baseSrc: q?.baseSrc ?? null, baseFx: q?.baseFx ?? null,
     baseKind: q?.base == null ? null : q.baseKind === 'official' || q.baseKind === 'fallback' ? q.baseKind : 'provisional',
     liq: liquidity(vol),
     diverge: rep !== null && divergentFromHead(quotes.filter((x) => x.sym !== h?.sym), rep),
@@ -121,7 +123,7 @@ export function clientQuote(s: StockVM) {
   return {
     t: s.t, mkt: s.mkt, lst: listing(s), kind: s.kind, head: s.head ?? s.headSym, bm: s.bm,
     venues: s.quotes.map(({ ex, dex, sym, fi, px, ox, f, sp, vol }) => ({ ex, dex, sym, fi, px, ox, f, sp, vol })),
-    base: s.base, baseTs: s.baseTs, baseKind: s.baseKind, baseSrc: s.baseSrc, baseErr: s.baseErr, ts: snapshot.ts,
+    base: s.base, baseTs: s.baseTs, baseKind: s.baseKind, baseSrc: s.baseSrc, baseErr: s.baseErr, baseFx: s.baseFx, ts: snapshot.ts,
     fx: snapshot.fx,
   };
 }
@@ -131,6 +133,6 @@ export function hvRow(s: StockVM, lang: 'ko' | 'en' = 'ko') {
   const head = s.headVenue;
   const alts = [...s.quotes].filter((q) => q.sym !== head?.sym).sort((a, b) => b.vol - a.vol).map((q) => `${q.ex}:${q.sym}`).join(',');
   const lev = LEVERAGED_EXTRA.includes(s.t) || LEVERAGED_RE.test(s.en) ? 1 : 0;
-  return [lang === 'ko' ? s.ko : s.en, listing(s), s.kind, s.base, s.baseTs, head ? `${head.ex}:${head.sym}` : '', alts, 0, lev, s.bm, head?.fi ?? 0] as const;
+  return [lang === 'ko' ? s.ko : s.en, listing(s), s.kind, s.base, s.baseTs, head ? `${head.ex}:${head.sym}` : '', alts, 0, lev, s.bm, head?.fi ?? 0, s.baseFx ?? 0] as const;
 }
 export const headOf = (s: StockVM) => (s.headVenue ? `${s.headVenue.ex}:${s.headVenue.sym}` : undefined);

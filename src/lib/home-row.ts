@@ -1,6 +1,6 @@
 // 홈 종목 행 마크업(서버 렌더링용). 홈 인라인 스크립트(HomePage.astro)의 row()와 같은 모양이어야 한다(rows.ts가 이 구조를 갱신).
 // 인기 탭 행은 빌드 때(기본 목록)와 Pages 미들웨어(KV 'popular' 순위, /pop-rows.json)가 이 함수로 만든 HTML을 쓴다.
-import { pricePair, mask } from './format';
+import { pricePair, rateFor, mask } from './format';
 import { hasIcon } from './icons';
 import { iconHtml } from './icon-color';
 import { headOf, type StockVM } from './data';
@@ -10,8 +10,9 @@ export type RowData = [string, 'US' | 'KR', string, string, 0 | 1, string, strin
 
 export function rowData(s: StockVM, lang: 'ko' | 'en', rate: number): RowData {
   const lst = s.lst ?? s.mkt;
-  const [bu, bk] = s.base === null ? ['—', '—'] : pricePair(s.kind, lst, s.base, rate);
-  const [pu, pk] = s.rep === null ? ['$00.00', '₩00,000'] : pricePair(s.kind, lst, s.rep, rate).map(mask);
+  const r = rateFor(lst, rate, s.baseFx); // 한국 상장: 기준 시점 고정 환율(FX 중립)
+  const [bu, bk] = s.base === null ? ['—', '—'] : pricePair(s.kind, lst, s.base, r);
+  const [pu, pk] = s.rep === null ? ['$00.00', '₩00,000'] : pricePair(s.kind, lst, s.rep, r).map(mask);
   return [lang === 'ko' ? s.ko : s.en, s.lst ?? s.mkt, bu, bk, hasIcon(s.t) ? 1 : 0, headOf(s) ?? '', pu, pk];
 }
 

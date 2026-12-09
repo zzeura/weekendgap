@@ -12,7 +12,7 @@ import { blockedUntil } from '../lib/exrest';
 import type { HvRow } from './rows';
 import type { BaseVenue } from '../lib/base';
 
-interface Rows { base(t: string): number | null; needsEst?(t: string): boolean; setBase(t: string, px: number, own: boolean): void; closeFor(t: string): number }
+interface Rows { base(t: string): number | null; needsEst?(t: string): boolean; setBase(t: string, px: number, own: boolean, fx?: number): void; closeFor(t: string): number; rate(): number }
 interface Opts { maxTotal?: number }
 
 const MAX_PER_PASS = 15, GAP_MS = 300, RETRY_MS = 60_000, MAX_ROUNDS = 10;
@@ -58,11 +58,11 @@ export function startWlBase(q: Record<string, HvRow>, tickers: () => string[], r
       done++;
       total++;
       tried.add(`${t}:${closeTs}:${round}`);
-      const e = await estimateBase(t, r[1], bm, venuesOf(r), closeTs);
+      const e = await estimateBase(t, r[1], bm, venuesOf(r), closeTs, rows.rate());
       if (!alive()) return;
       if (rows.closeFor(t) !== closeTs) continue;
       if (e) {
-        if (needs(t)) rows.setBase(t, e.px, true);
+        if (needs(t)) rows.setBase(t, e.px, true, e.fx);
         if (bm === 'bn' && e.src.startsWith('bn:')) submitBase(t, closeTs, e.px).then((px) => { if (px && alive() && rows.closeFor(t) === closeTs) rows.setBase(t, px, false); });
       } else {
         // 도중에 418/429를 받았으면(exFetch가 차단 시각 저장) 즉시 중단

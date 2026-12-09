@@ -4,7 +4,8 @@ import { get } from './prefs';
 
 export interface BaseResp {
   fx: import('../lib/fx').FxInfo | null;
-  base: Record<string, { px: number; ts: number; kind?: 'official' | 'provisional' | 'fallback'; src?: string }>;
+  /** fx: 기준 시점에 고정한 환율(한국 상장 종목 원화 = px × fx, src/lib/format.ts rateFor). 없으면 지금 환율 */
+  base: Record<string, { px: number; ts: number; kind?: 'official' | 'provisional' | 'fallback'; src?: string; fx?: number }>;
 }
 
 let baseP: Promise<BaseResp | null> | null = null, baseAt = 0;
@@ -28,8 +29,8 @@ async function fetchBase0(): Promise<BaseResp | null> {
  * 같은 종가 시점 값은 바뀌지 않으므로 localStorage에 캐시한다.
  */
 /** 이 브라우저가 이미 계산해 둔 기준가(요청 없음). 홈·목록은 이것만 쓴다 */
-export function cachedBase(t: string, closeTs: number): { px: number; src: string } | null {
-  const c = get<{ ts: number; px: number; src: string } | null>(`wg:b:${t}`, null);
+export function cachedBase(t: string, closeTs: number): { px: number; src: string; fx?: number } | null {
+  const c = get<{ ts: number; px: number; src: string; fx?: number } | null>(`wg:b:${t}`, null);
   return c && c.ts === closeTs && !c.src?.startsWith('bn:index') ? c : null; // 옛 인덱스 방식 캐시는 버린다(체결가 1분봉으로 다시)
 }
 

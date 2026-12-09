@@ -6,17 +6,17 @@ import { exFetch } from '../lib/exrest';
 import { cachedBase } from './base';
 
 const hlPost = async (body: object) => (await exFetch('hl', 'https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
-const inflight = new Map<string, Promise<{ px: number; src: string } | null>>();
+const inflight = new Map<string, Promise<{ px: number; src: string; fx?: number } | null>>();
 
-/** 종목 페이지 전용: 기준가 1회 추정(Binance weight 1, 차단 중이면 건너뜀). 같은 탭의 중복 요청은 공유 */
-export function estimateBase(t: string, mkt: Market, bm: BaseMethod, venues: BaseVenue[], closeTs: number): Promise<{ px: number; src: string } | null> {
+/** 기준가 1회 추정(Binance weight 1, 차단 중이면 건너뜀). 같은 탭의 중복 요청은 공유. fx = 계산 시점 환율(기준가와 함께 고정) */
+export function estimateBase(t: string, mkt: Market, bm: BaseMethod, venues: BaseVenue[], closeTs: number, fx?: number): Promise<{ px: number; src: string; fx?: number } | null> {
   const c = cachedBase(t, closeTs);
   if (c) return Promise.resolve(c);
   const k = `${t}:${closeTs}`;
   let p = inflight.get(k);
   if (!p) {
     p = fetchBaseApprox(mkt, bm, venues, closeTs, hlPost)
-      .then((r) => { if (r) set(`wg:b:${t}`, { ts: closeTs, ...r }); return r; })
+      .then((r) => { const x = r && fx ? { ...r, fx } : r; if (x) set(`wg:b:${t}`, { ts: closeTs, ...x }); return x; })
       .catch(() => null)
       .finally(() => inflight.delete(k));
     inflight.set(k, p);

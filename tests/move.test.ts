@@ -1,6 +1,6 @@
 // 등락 공용 함수: 화면에 보이는 가격·기준가끼리(src/lib/format.ts move/moveOf)
 import { describe, it, expect } from 'vitest';
-import { move, moveOf, pricePair, toneVar } from '../src/lib/format';
+import { move, moveOf, pricePair, toneVar, rateFor } from '../src/lib/format';
 import { readFileSync } from 'node:fs';
 
 describe('pricePair: 다른 통화 = 화면 표시값에서 환산', () => {
@@ -11,11 +11,10 @@ describe('pricePair: 다른 통화 = 화면 표시값에서 환산', () => {
     expect(a).toEqual(b);
     expect(a[1]).toBe(`₩${Math.round(31.65 * rate).toLocaleString('en-US')}`);
   });
-  it('한국 종목: 호가 단위 원화가 같으면 달러(소수 2자리)도 같은 값', () => {
-    const a = pricePair('stock', 'KR', 160_220 / rate, rate), b = pricePair('stock', 'KR', 160_180 / rate, rate);
+  it('한국 종목: 원화 = 가격 × 기준 환율(KRX 호가 단위), 달러 = 지금 USD 가격 그대로', () => {
+    const a = pricePair('stock', 'KR', 160_220 / rate, rate);
     expect(a[1]).toBe('₩160,200');
-    expect(a).toEqual(b);
-    expect(a[0]).toBe(`$${(160_200 / rate).toFixed(2)}`);
+    expect(a[0]).toBe(`$${(160_220 / rate).toFixed(2)}`);
   });
 });
 
@@ -66,5 +65,27 @@ describe('색 = 표시 등락률 부호 하나(숫자·차트 일치)', () => {
   it('표시 0.01% 이상이면 방향색', () => {
     expect(move(2500.25, 2500, 'usd').dir).toBe('up');
     expect(move(2499.75, 2500, 'usd').dir).toBe('down');
+  });
+});
+
+describe('한국 종목 FX 중립: 기준 시점 환율 고정', () => {
+  it('지금 환율 1300 → 1400으로 바뀌어도 등락률·원화 표시가 불변(달러 보조는 지금 USD 그대로)', () => {
+    const base = 100, px = 103.37, bfx = 1350; // 기준가 $100(기준 시점 환율 1,350 → ₩135,000), 지금 $103.37
+    const at = (cur: number) => {
+      const r = rateFor('KR', cur, bfx);
+      return { m: moveOf('stock', 'KR', px, base, r), p: pricePair('stock', 'KR', px, r), b: pricePair('stock', 'KR', base, r) };
+    };
+    const a = at(1300), z = at(1400);
+    expect(z).toEqual(a);
+    expect(a.b[1]).toBe('₩135,000');
+    expect(a.p[1]).toBe('₩139,500'); // 135,000 × 1.0337 = 139,549.5 → 호가 단위(100원) 반올림
+    expect(a.m.pct).toBe('▲3.33%'); // 표시값끼리: 139,500 / 135,000 − 1
+    expect(a.p[0]).toBe('$103.37');
+    // 환율은 등락률에 쓰지 않는다: USD 비율과 같은 방향·크기(호가 단위 반올림 범위 안)
+    expect(Math.abs(a.m.r - (px / base - 1))).toBeLessThan(0.005);
+  });
+  it('미국 상장은 지금 환율(rateFor가 bfx를 무시)', () => {
+    expect(rateFor('US', 1400, 1350)).toBe(1400);
+    expect(rateFor('KR', 1400, null)).toBe(1400);
   });
 });

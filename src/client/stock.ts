@@ -4,7 +4,7 @@
 // - 연결 끊김: 점 회색 + "재연결 중", 마지막 값 흐리게, 10초 넘으면 스켈레톤.
 // - 메인 거래소 값 없음·점검: 다음 거래대금 순위 거래소로 헤드라인 전환(상태 줄 거래소명·차트도 전환).
 // - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
-import { pricePair, moveOf, compactUsd, type Lang, type Dir } from '../lib/format';
+import { pricePair, moveOf, rateFor, compactUsd, type Lang, type Dir } from '../lib/format';
 import type { FxInfo } from '../lib/fx';
 import { STOCK_COPY } from '../lib/copy';
 import { pushRecent } from '../lib/watchlist';
@@ -25,7 +25,7 @@ import { liveChg, lang as getLang } from './state';
 interface V { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number; vol: number }
 interface Q {
   t: string; mkt: Market; lst: Market; kind: 'stock' | 'etf' | 'index'; head: string | null; bm: BaseMethod;
-  base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | 'fallback' | null; baseErr: number | null;
+  base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | 'fallback' | null; baseErr: number | null; baseFx?: number | null;
   venues: V[]; fx: FxInfo; name: string; baseDate: string | null;
 }
 
@@ -43,14 +43,17 @@ onPage('stock', (root) => {
   // 장이 새로 마감되면(평일 매일) 1분 안에 새 마감 기준으로 바꾼다
   let lc = lastClose(q.lst, Date.now());
   let base = q.baseTs === lc.close ? q.base : null;
+  // 기준 시점 고정 환율(한국 상장 FX 중립: 원화 = 가격 × 이 환율, 지금 환율이 바뀌어도 원화가·등락률 그대로). 없으면 지금 환율
+  let baseFx: number | null = base !== null ? q.baseFx ?? null : null;
+  const rt = () => rateFor(q.lst, rate, baseFx);
   const html = document.documentElement;
   const krwMode = () => !isIdx && (isKR ? html.dataset.kr !== 'usd' : html.dataset.us === 'krw');
   // 두 통화 표시는 공용 함수(src/lib/format.ts pricePair): 다른 통화 = 본래 통화의 표시값에서 환산
-  const fmtU = (v: number) => pricePair(q.kind, q.lst, v, rate)[0];
-  const fmtK = (v: number) => pricePair(q.kind, q.lst, v, rate)[1];
+  const fmtU = (v: number) => pricePair(q.kind, q.lst, v, rt())[0];
+  const fmtK = (v: number) => pricePair(q.kind, q.lst, v, rt())[1];
   const fmt = (v: number) => (krwMode() ? fmtK(v) : fmtU(v));
   /** 등락(기준가가 있을 때만 부른다) */
-  const mv = (px: number) => moveOf(q.kind, q.lst, px, base!, rate);
+  const mv = (px: number) => moveOf(q.kind, q.lst, px, base!, rt());
   const pairSet = (node: Element | null, u: string, k: string, flash = false, up = false) => {
     if (!node) return;
     const [a, c] = node.querySelectorAll('.c-usd, .c-krw');
@@ -357,7 +360,7 @@ onPage('stock', (root) => {
     const k = el('nxk');
     if (k) k.textContent = tc.close;
     const nl = lastClose(q.lst, now);
-    if (nl.close !== lc.close) { lc = nl; base = null; loadBase(); }
+    if (nl.close !== lc.close) { lc = nl; base = null; baseFx = null; loadBase(); }
     const bt = el('basis-t');
     if (bt) bt.textContent = basisWord(lc.date, now, lang);
   }
@@ -365,8 +368,9 @@ onPage('stock', (root) => {
   b.add(clock.minute(nextCard)); // 카운트다운: 분 경계에 맞춘 공용 타이머
 
   // ── 기준가: D1 공식/추정 → 없으면(Binance 방식) 브라우저가 추정해 크라우드 제출
-  function showBase(px: number) {
+  function showBase(px: number, bfx?: number | null) {
     base = px;
+    if (bfx !== undefined) baseFx = bfx ?? null;
     pairSet(el('basis-v'), fmtU(px), fmtK(px));
     spark?.redraw();
     paint();
@@ -387,10 +391,10 @@ onPage('stock', (root) => {
     if (!y || y.ts !== closeTs || closeTs !== lc.close) return false;
     serverKind = y.kind ?? null;
     if (y.kind === 'fallback') {
-      if (baseSrc === null || (baseSrc === 'fb' && base !== y.px)) { baseSrc = 'fb'; showBase(y.px); }
+      if (baseSrc === null || (baseSrc === 'fb' && base !== y.px)) { baseSrc = 'fb'; showBase(y.px, y.fx ?? null); }
       return false; // 확정 아님: 브라우저 계산·제출·재확인 계속
     }
-    if (baseSrc !== 'server' || base !== y.px) { baseSrc = 'server'; showBase(y.px); }
+    if (baseSrc !== 'server' || base !== y.px || (y.fx && y.fx !== baseFx)) { baseSrc = 'server'; showBase(y.px, y.fx ?? null); }
     recheckT();
     return true;
   }
@@ -401,10 +405,10 @@ onPage('stock', (root) => {
     const wait = closeTs + 30_000 - Date.now();
     if (wait > 0) { ownT(); ownT = clock.after(wait, () => own(closeTs)); return; }
     const m = await import('./base-est');
-    const e = await m.estimateBase(q.t, q.lst, q.bm, q.venues, closeTs);
+    const e = await m.estimateBase(q.t, q.lst, q.bm, q.venues, closeTs, rate);
     if (closeTs !== lc.close || isServer()) return; // 계산하는 사이 서버 값이 왔으면 그대로
     if (e) {
-      if (base === null || baseSrc === 'fb') { baseSrc = 'own'; showBase(e.px); }
+      if (base === null || baseSrc === 'fb') { baseSrc = 'own'; showBase(e.px, e.fx ?? null); }
       if (q.bm === 'bn' && e.src.startsWith('bn:')) m.submitBase(q.t, closeTs, e.px).then((px) => { if (px && closeTs === lc.close) { baseSrc = 'server'; showBase(px); } });
     } else if (++ownTry < 10) ownT = clock.after(60_000, () => own(closeTs)); // 숨김 중이면 보일 때
   }

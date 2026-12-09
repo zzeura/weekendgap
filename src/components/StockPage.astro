@@ -6,7 +6,7 @@ import AdSlot from './AdSlot.astro';
 import Icon from './Icon.astro';
 import { related, clientQuote, snapshot, listing, hvRow, headOf, type StockVM } from '../lib/data';
 import { stockFaq, faqJsonLd } from '../lib/faq';
-import { pricePair, pts, mask, compactUsd, type Lang } from '../lib/format';
+import { pricePair, rateFor, pts, mask, compactUsd, type Lang } from '../lib/format';
 import { localParts, marketTz } from '../lib/market';
 import { marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
 import { venueShort, dupEx } from '../lib/venues';
@@ -26,7 +26,8 @@ const lst = listing(s);
 const isKR = lst === 'KR';
 const name = ko ? s.ko : s.en;
 // 두 통화 표시(공용): 다른 통화 = 본래 통화의 표시값에서 환산(src/lib/format.ts pricePair)
-const pair = (v: number) => pricePair(s.kind, lst, v, rate);
+// 한국 상장은 기준 시점 고정 환율(rateFor, FX 중립)
+const pair = (v: number) => pricePair(s.kind, lst, v, rateFor(lst, rate, s.baseFx));
 const title = ko
   ? `${s.ko}(${s.t}) 주말 선물가 실시간 | WeekendGap`
   : `${s.en} (${s.t}) weekend futures price, live | WeekendGap`;

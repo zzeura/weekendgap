@@ -24,18 +24,20 @@ const at = (t: number, plus: number) => kstHM(t + plus * 60_000);
     <h1>{ko ? '정확도 기록' : 'Accuracy record'}</h1>
     {ko ? (
       <Fragment>
-        <p>휴장 후 첫 거래일마다 <b>월요일 정규장 개장 5분 전</b>의 메인 거래소 선물가(주말 선물가)와 <b>개장 5분 후</b>의 비교값을 기록해요.</p>
+        <p>휴장 후 첫 거래일마다 <b>정규장 개장 직전</b>의 선물 체결가(주말 선물가, 그 시각 1분봉 체결가)와 <b>개장 직후</b>의 비교값을 기록해요.</p>
         <ul>
-          <li>미국 종목: 정규장 개장 직후(한국 시간 {at(w, 5)}, 서머타임 {at(s, 5)}). 주말 선물가는 {at(w, -5)}(서머타임 {at(s, -5)}) 값이에요.</li>
-          <li>한국 종목: 정규장 개장 5분 후(09:05).</li>
-          <li><b>비교값은 하이퍼리퀴드 오라클 가격</b>이에요(정규장 중에는 거래소 시세를 반영). 공식 체결가가 아니라 실제 시초가와 조금 다를 수 있어요.</li>
+          <li>미국 종목: 주말 선물가는 개장 5분 전 {at(w, -5)}(서머타임 {at(s, -5)}), 비교값은 개장 5분 후 {at(w, 5)}(서머타임 {at(s, 5)})의 <b>하이퍼리퀴드 오라클 가격</b>(정규장 중에는 거래소 시세를 반영)이에요. 공식 체결가가 아니라 실제 시초가와 조금 다를 수 있어요.</li>
+          <li>한국 종목: 주말 선물가는 <b>08:59 화면에 보이던 값</b>(원화가·등락률)이에요. 비교값은 <b>개장 직후(09:00~09:01) 선물 체결가</b>예요. <b>무료로 쓸 수 있는 KRX 공식 시초가 데이터가 없어</b> 공식 시초가와 직접 비교하지 못하고, 개장 직후 선물이 얼마나 움직였는지로 대신해요(개장 동시호가 결과와는 다를 수 있어요).</li>
+          <li>주말 선물가는 메인 거래소 대신 하이퍼리퀴드 체결가로 기록해요(서버가 바이낸스에 접속할 수 없어요).</li>
           <li>2026년 12월 7일에 잠시 쓴 “주간거래 시작 직후(10:05)” 기록이 있으면 <b>“10:05 시험”</b>으로 따로 표시하고 평균에서 빼요.</li>
         </ul>
         <p>오차 = 주말 선물가 ÷ 비교값 − 1, 방향 일치 = 기준가 대비 방향이 같았는지. <a href={`/${lang}/methodology#accuracy`}>가격 안내</a></p>
       </Fragment>
     ) : (
-      <p>On each first trading day after a break we record the main-venue futures price 5 minutes before the regular open and the Hyperliquid oracle 5 minutes after. Day-session trial records (Dec 7, 2026) are marked and excluded.</p>
+      <p>On each first trading day after a break we record the futures last trade (1-minute candle) just before the regular open — US 5 minutes before, Korea at 08:59 — and compare it with the Hyperliquid oracle 5 minutes after the US open, or the futures last trade right after the Korean open (no free KRX official opening price is available). Day-session trial records (Dec 7, 2026) are marked and excluded.</p>
     )}
+    <h2>{ko ? '최근 4주 평균 오차' : 'Average error, last 4 weeks'}</h2>
+    <ul id="acc-4w" class="acc-4w"><li>{ko ? '집계 중' : 'Collecting'}</li></ul>
     <div id="acc-root" class="acc-root">
       <p class="note">{ko ? `기록 수집 중(첫 집계: ${firstLabel})` : `Collecting records (first tally: ${firstLabel})`}</p>
     </div>

@@ -62,14 +62,18 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUnti
   const sym = s.venues.find((v) => v.ex === 'bn')?.sym ?? s.t;
   const src = `crowd:bn:last:${sym}`;
   // 대체 기준가 행만 덮어쓴다(공식·다른 확정값은 그대로)
-  const ins = await env.DB.prepare("INSERT INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?) "
-    + "ON CONFLICT (t, date) DO UPDATE SET px = excluded.px, src = excluded.src, kind = 'provisional', fetched_ts = excluded.fetched_ts WHERE closes.kind = 'fallback'")
-    .bind(s.t, s.mkt, lc.date, lc.close, px, src, now).run();
+  // fx: 확정 시점 환율을 기준가와 함께 고정(한국 상장 종목 FX 중립). 대체 기준가 행에 이미 있으면 그 값을 유지
+  const fxr = (await env.KV.get<{ rate?: number }>('fx', 'json'))?.rate ?? null;
+  const ins = await env.DB.prepare("INSERT INTO closes (t, mkt, date, ts, px, src, kind, fetched_ts, fx) VALUES (?, ?, ?, ?, ?, ?, 'provisional', ?, ?) "
+    + "ON CONFLICT (t, date) DO UPDATE SET px = excluded.px, src = excluded.src, kind = 'provisional', fetched_ts = excluded.fetched_ts, fx = COALESCE(closes.fx, excluded.fx) WHERE closes.kind = 'fallback'")
+    .bind(s.t, s.mkt, lc.date, lc.close, px, src, now, fxr).run();
   if (ins.meta.changes) {
     // /api/base 응답(KV)에 바로 합친다. cron의 다음 재구성(D1 기준)과 같은 값이다
     waitUntil((async () => {
       const cur = (await env.KV.get<{ fx: unknown; base: Record<string, unknown>; updated: number | null }>('base', 'json')) ?? { fx: await env.KV.get('fx', 'json'), base: {}, updated: null };
-      cur.base[s.t] = { px, ts: lc.close, kind: 'provisional', src };
+      const prevFx = (cur.base[s.t] as { ts?: number; fx?: number } | undefined);
+      const bfx = prevFx?.ts === lc.close && prevFx.fx ? prevFx.fx : fxr;
+      cur.base[s.t] = { px, ts: lc.close, kind: 'provisional', src, ...(bfx ? { fx: bfx } : {}) };
       cur.updated = now;
       await env.KV.put('base', JSON.stringify(cur));
     })());

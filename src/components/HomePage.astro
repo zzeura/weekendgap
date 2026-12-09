@@ -4,7 +4,7 @@
 import Base from '../layouts/Base.astro';
 import AdSlot from './AdSlot.astro';
 import { liveStocks, byTicker, snapshot, hvRow, headOf, INDEX_TILES, DEFAULT_WATCH, listing, isLev } from '../lib/data';
-import { pts, mask, moveOf } from '../lib/format';
+import { pts, mask, moveOf, rateFor } from '../lib/format';
 import { hasIcon } from '../lib/icons';
 import { rowData, rowHtml } from '../lib/home-row';
 import { copy } from '../lib/copy';
@@ -25,7 +25,7 @@ const popRows = DEFAULT_WATCH.filter((t) => wld[t]).map((t) => rowHtml(t, wld[t]
 // 지수 타일 아래 요약: 빌드 스냅샷으로 센다(추가 요청 없음). 지수 선물·레버리지·인버스 ETF는 뺀다.
 // 상승·하락은 화면과 같은 등락 함수(표시값 기준, src/lib/format.ts move)로, 0.00%(보합)는 어느 쪽에도 세지 않는다
 const fut = liveStocks.filter((s) => s.kind !== 'index' && !isLev(s));
-const dirs = fut.map((s) => (s.rep !== null && s.base !== null ? moveOf(s.kind, listing(s), s.rep, s.base, rate).dir : 'flat'));
+const dirs = fut.map((s) => (s.rep !== null && s.base !== null ? moveOf(s.kind, listing(s), s.rep, s.base, rateFor(listing(s), rate, s.baseFx)).dir : 'flat'));
 const up = dirs.filter((d) => d === 'up').length, down = dirs.filter((d) => d === 'down').length;
 const H = Object.fromEntries(liveStocks.filter((s) => s.headVenue).map((s) => [s.t, [s.headVenue!.ex, s.headVenue!.sym] as [string, string]]));
 const early = { plan: tiles.filter((s) => s!.headVenue).map((s) => [s!.headVenue!.ex, s!.headVenue!.sym, 0] as [string, string, number]), home: { H, D: DEFAULT_WATCH } };
