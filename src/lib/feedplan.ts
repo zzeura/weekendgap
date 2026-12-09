@@ -15,6 +15,8 @@ export const BN_WS = (path: 'market' | 'public') => `wss://fstream.binance.com/$
 export const BN_TP = 'https://fapi.binance.com/fapi/v1/ticker/price';
 /** 종목 상세 첫 값 + 24h 거래대금(심볼 1개, weight 1). ?symbol=XXX. 페이지 진입당 1회: store.ts seed24, EarlyWs.astro */
 export const BN_T24 = 'https://fapi.binance.com/fapi/v1/ticker/24hr';
+/** 종목 상세 진입 때 최근 체결 1건(weight 5). ?symbol=XXX&limit=1. ticker/price의 time은 실측 평균 2.8초·최대 7초 늦어서(2026-12-09) 이것으로 */
+export const BN_TRADES = 'https://fapi.binance.com/fapi/v1/trades';
 export const bnMark = (sym: string) => `${sym.toLowerCase()}@markPrice@1s`;
 export const bnTicker = (sym: string) => `${sym.toLowerCase()}@ticker`;
 export const bnTrade = (sym: string) => `${sym.toLowerCase()}@aggTrade`;

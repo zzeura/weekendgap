@@ -328,12 +328,12 @@ export function putRest(sym: string, px: number, xt: number, vol: number) {
   if (stale || isDetail(sym)) putVol(sym, vol);
 }
 /**
- * 종목 상세 진입 시 최근 체결 1건(REST ticker/price?symbol, time = 마지막 체결 시각): 첫 줄 "· HH:MM:SS 체결"과 가격을 바로.
+ * 종목 상세 진입 시 최근 체결 1건(REST trades?symbol=&limit=1: 가격·체결 시각·체결 ID): 첫 줄 "· HH:MM:SS 체결"과 가격을 바로.
  * 표시 가격은 이 체결가와 이미 있는 첫 값 중 더 최신 체결(거래소 시각) 하나만. 이후는 aggTrade로 갱신
  */
-export function putLastTrade(sym: string, px: number, time: number) {
+export function putLastTrade(sym: string, px: number, time: number, id = 0) {
   if (!(px > 0) || !(time > 0)) return;
-  tradePut(sym, px, time, 0, 'rest');
+  tradePut(sym, px, time, id, 'rest'); // id = 체결 ID(aggTrade l과 같은 기준)
 }
 /** 목록 행: ticker/price(60초 캐시 규칙, 여러 행이 동시에 와도 요청 하나)로 값 채우기·맞추기 */
 function fillFromSeed(sym: string) {
