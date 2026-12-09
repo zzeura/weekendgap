@@ -1,7 +1,6 @@
 // [필수 테스트] 장 상태·다음 개장 계산(src/lib/market-session.ts). 시각은 KST로 적고 UTC로 바꿔 넣는다.
 import { describe, expect, it } from 'vitest';
-import { marketStatus, countdownText, segLabels, tradeCard } from '../src/lib/market-session';
-import { stockStatusText } from '../src/lib/status-text';
+import { marketStatus, countdownText, segLabels, tradeCard , isWeekendClosure } from '../src/lib/market-session';
 
 /** 'YYYY-MM-DD HH:MM' (KST) → UTC ms */
 const kst = (s: string) => Date.parse(s.replace(' ', 'T') + ':00+09:00');
@@ -52,15 +51,10 @@ describe('미국 · 겨울(EST) 주말 경계', () => {
     expect(segLabels('US', s.day).map((x) => x.text)).toEqual(['주간 10:00', '프리 18:00', '정규 23:30', '애프터 06:00']);
     expect(countdownText('US', kst('2026-12-06 23:59'))).toBe('월요일 주간거래 개장까지 10시간 1분');
   });
-  it('종목 상태 줄: 열림 "{세션}", 닫힘 "{상태} · {다음 개장} 개장"', () => {
-    expect(stockStatusText('US', kst('2026-12-05 12:00'))).toBe('주말 · 월 10:00 개장');
-    expect(stockStatusText('US', kst('2026-12-07 23:40'))).toBe('정규장');
-    expect(stockStatusText('US', kst('2026-12-07 19:00'))).toBe('프리마켓');
-    expect(stockStatusText('US', kst('2026-12-08 07:00'))).toBe('애프터마켓');
-    expect(stockStatusText('US', kst('2026-12-08 12:00'))).toBe('주간거래');
-    expect(stockStatusText('KR', kst('2026-12-08 22:00'))).toBe('장 마감 · 내일 08:00 개장');
-    expect(stockStatusText('KR', kst('2026-12-09 08:55'))).toBe('장 마감 · 5분 뒤 개장'); // 구간 사이 틈
-    expect(stockStatusText('KR', kst('2026-12-25 12:00'))).toBe('휴장 · 12/28 08:00 개장');
+  it('주말 닫힘 판단(차트 기본 탭): 토·금 밤 주말, 평일 밤 아님', () => {
+    expect(isWeekendClosure('US', kst('2026-12-05 12:00'))).toBe(true);
+    expect(isWeekendClosure('KR', kst('2026-12-08 22:00'))).toBe(false);
+    expect(isWeekendClosure('KR', kst('2026-12-05 12:00'))).toBe(true);
   });
 });
 

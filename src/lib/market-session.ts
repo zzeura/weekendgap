@@ -258,3 +258,10 @@ export function isWeekendGap(now: number): boolean {
   const l = localParts(TZ.US, now);
   return l.wd === 0 || l.wd === 6 || (l.wd === 5 && l.h >= 20) || s.holiday;
 }
+
+/** 닫힌 구간에 토·일이 끼어 있는지(주말 닫힘). 종목 페이지 차트 기본 탭(주말이면 1주) 등 */
+export function isWeekendClosure(mkt: Market, now: number): boolean {
+  if (marketStatus(mkt, now).open) return false;
+  const l = localParts(TZ[mkt], now), wd = l.wd;
+  return wd === 0 || wd === 6 || (wd === 5 && l.h >= 20) || (wd === 1 && mkt === 'KR' && l.h < 8);
+}

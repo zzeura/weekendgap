@@ -23,7 +23,7 @@ const ko = {
   open: '정규장 중', closed: '휴장',
   untilOpen: '개장까지', untilClose: '폐장까지',
   vsClose: (wd: string) => `${wd} 종가 대비`,
-  baseNoteKR: '한국 정규장이 끝난 15:30의 선물 가격으로 추정한 종가예요. 공식 종가와 조금 다를 수 있어요.',
+  baseNoteKR: '한국 정규장이 끝난 15:30의 선물 가격으로 추정한 종가예요. 공식 종가와 조금 다를 수 있어요. 원화 가격은 한국거래소 호가 단위로 반올림하고, 등락률은 그 원화 가격 기준이에요. 그래서 달러 가격이 움직여도 원화·등락률은 한 단위씩 바뀌어요.',
   weekendRef: '주말 참고가',
   updated: (a: string) => `${a} 갱신`,
   staleAgo: (a: string) => `${a} 가격`,
@@ -76,7 +76,7 @@ const en: Dict = {
   open: 'Open', closed: 'Closed',
   untilOpen: 'opens in', untilClose: 'closes in',
   vsClose: (wd: string) => `vs ${wd} close`,
-  baseNoteKR: 'Estimated close from the futures price at 15:30 KST, when the Korean regular session ends. It may differ slightly from the official close.',
+  baseNoteKR: 'Estimated close from the futures price at 15:30 KST, when the Korean regular session ends. It may differ slightly from the official close. KRW prices are rounded to the KRX tick size and the change % is based on that KRW price, so they move one tick at a time even when the USD price moves.',
   weekendRef: 'weekend reference',
   updated: (a: string) => `updated ${a}`,
   staleAgo: (a: string) => `price from ${a}`,
@@ -150,11 +150,6 @@ export const SEARCH_COPY = {
   ko: { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음', hint: '초성으로도 찾을 수 있어요 · ㅇㅇㅋ → 아이온큐' },
   en: { un: 'No futures', none: 'No match', recent: 'Recent', low: 'Thin trading', hint: 'Type a name or ticker · e.g. IONQ' },
 };
-/** 종목 페이지 상태 줄: 왼쪽(lib/status-text.ts) 열림 "{세션}", 닫힘 "{장 마감·주말·휴장} · {다음 개장} 개장". 오른쪽 "{거래소} {fut} · HH:MM:SS 체결"(client/stl.ts) */
-export const STATUS_COPY = {
-  ko: { fut: '선물', closed: '장 마감', weekend: '주말', holiday: '휴장', opens: (when: string) => `${when} 개장` },
-  en: { fut: 'futures', closed: 'Closed', weekend: 'Weekend', holiday: 'Holiday', opens: (when: string) => `opens ${when}` },
-};
 /** 국내 선물 대신 해외 무기한 선물을 보여 주는 이유(FAQ·가격 안내) */
 export const WHY_OFFSHORE = {
   ko: '국내 KRX 주식선물은 정규장에만 거래되어, 밤·주말 가격은 해외 거래소 무기한 선물(USD 기준)로 보여드려요.',
@@ -163,13 +158,13 @@ export const WHY_OFFSHORE = {
 /** 종목 페이지(브라우저 갱신 문구) */
 export const STOCK_COPY = {
   ko: {
-    reconnect: '다시 연결하는 중', regular: '지금은 정규장 거래 중 · 이 가격은 해외 선물 기준이에요',
+    reconnect: '다시 연결하는 중', fut: '선물',
     range: (lo: string, hi: string) => `최근 24시간 저 ${lo} — 고 ${hi}`,
     acc: (mae: string, all: boolean) => `지난 주말 선물 가격은 월요일 정규장 시작 직후와 평균 ${mae}% 달랐어요${all ? '(전체 평균)' : ''}`,
     main: '메인', vsMain: '메인 대비', now: '지금', next: '다음', traded: '체결',
   },
   en: {
-    reconnect: 'Reconnecting', regular: 'Regular session is open · this price is from offshore futures',
+    reconnect: 'Reconnecting', fut: 'futures',
     range: (lo: string, hi: string) => `24h low ${lo} — high ${hi}`,
     acc: (mae: string, all: boolean) => `Weekend futures were ${mae}% off Monday’s regular open on average${all ? ' (all tickers)' : ''}`,
     main: 'Main', vsMain: 'vs main', now: 'Now', next: 'Next', traded: 'trade',

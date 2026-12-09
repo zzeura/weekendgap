@@ -18,6 +18,7 @@
 - 기준가는 "지금 기준 직전 정규장 마감"의 값만(미국 16:00 ET, 한국 15:30 추정 종가 · "종가 · 추정").
 - 가격 스토어(`src/client/store.ts`): 엔드포인트당 소켓 1개, 첫 값 즉시·이후 rAF당 1회, 숨김 탭에선 처리 정지. 주기 작업은 `src/client/clock.ts`(숨김 시 정지).
 - 사이트 내 이동(Astro ClientRouter, `src/components/LazyRouter.astro`가 첫 가격 뒤 지연 로딩 — 첫 페이지 초기화를 라우터의 첫 `astro:page-load`에 기대지 말 것): 페이지 초기화는 `onPage`(`src/client/page.ts`), 정리 함수 반환.
+- **Astro 업그레이드 시 `src/client/router.ts`를 Astro 원본 ClientRouter(`node_modules/astro/components/ClientRouter.astro`의 스크립트)와 동기화**한다(지연 로딩용으로 옮겨 둔 사본).
 - **JS 예산 26KB**(gzip, 페이지별, `scripts/check-budget.mjs`가 빌드에서 검사). 첫 가격과 무관한 코드는 동적 import. 데이터는 인라인 JS가 아니라 `application/json` 태그로.
 
 ## 테스트

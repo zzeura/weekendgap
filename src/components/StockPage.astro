@@ -10,7 +10,7 @@ import { pricePair, rateFor, pts, mask, compactUsd, type Lang } from '../lib/for
 import { localParts, marketTz } from '../lib/market';
 import { marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
 import { venueShort, dupEx } from '../lib/venues';
-import { copy, STOCK_COPY, STATUS_COPY } from '../lib/copy';
+import { copy, STOCK_COPY } from '../lib/copy';
 import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
 import { sourceLabel } from '../lib/eod';
@@ -96,18 +96,18 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
           <div class="card retired" role="status" style="margin-top:16px">{ko ? '현재 거래되는 해외 선물이 없어요' : 'No offshore futures are trading now'}</div>
         ) : (
           <Fragment>
-            <p class="stl" id="stl"><span id="stx">&nbsp;</span><span class="dot lv" id="sdl"></span><span class="ven" id="svn">{head ? venueShort(head, lang, dupEx(s.quotes, head.ex)) : ''}</span><span class="svf" id="svf">{STATUS_COPY[lang].fut}</span><span class="btm num" id="btm" hidden>· <span id="btt"></span><span id="btw"> {STOCK_COPY[lang].traded}</span></span></p>
+            {/* 첫 줄: 왼쪽 실시간 출처(client/stl.ts) · 오른쪽 $/원 토글. 주식시장 상태는 아래 "거래 시간" 카드에서 */}
+            <div class="stl" id="stl">
+              <p class="stl-l" id="stll"><span class="dot lv" id="sdl"></span><span class="ven" id="svn">{head ? venueShort(head, lang, dupEx(s.quotes, head.ex)) : ''}</span><span class="svf" id="svf">{STOCK_COPY[lang].fut}</span><span class="btm num" id="btm" hidden>· <span id="btt"></span><span id="btw"> {STOCK_COPY[lang].traded}</span></span><span class="srec">{STOCK_COPY[lang].reconnect}</span></p>
+              {!isIdx && (
+                <div class="seg" role="group" aria-label={ko ? '표시 통화' : 'Currency'}>
+                  <button type="button" data-curm={curm} data-curset="usd" aria-pressed={isKR ? 'false' : 'true'}>$</button><button type="button" data-curm={curm} data-curset="krw" aria-pressed={isKR ? 'true' : 'false'}>{ko ? '원' : '₩'}</button>
+                </div>
+              )}
+            </div>
             <div class="pp">
-              <div class="pp-r">
-                <button type="button" class="px num sk" id="px" aria-label={ko ? '현재 가격(달러·원화 전환)' : 'Price (switch USD/KRW)'}><span class="c-usd">{pxU}</span><span class="c-krw">{pxK}</span>{!isIdx && <small class="px2" id="px2"><span class="c-usd">{pxK}</span><span class="c-krw">{pxU}</span></small>}</button>
-                {!isIdx && (
-                  <div class="seg" role="group" aria-label={ko ? '표시 통화' : 'Currency'}>
-                    <button type="button" data-curm={curm} data-curset="usd" aria-pressed={isKR ? 'false' : 'true'}>$</button><button type="button" data-curm={curm} data-curset="krw" aria-pressed={isKR ? 'true' : 'false'}>{ko ? '원' : '₩'}</button>
-                  </div>
-                )}
-              </div>
+              <button type="button" class="px num sk" id="px" aria-label={ko ? '현재 가격(달러·원화 전환)' : 'Price (switch USD/KRW)'}><span class="c-usd">{pxU}</span><span class="c-krw">{pxK}</span>{!isIdx && <small class="px2" id="px2"><span class="c-usd">{pxK}</span><span class="c-krw">{pxU}</span></small>}</button>
               <span class="pchg sk" id="chg">▲0.00% <span class="c-usd">+$0.00</span><span class="c-krw">+₩0,000</span></span>
-              <p class="rgn" id="rgn" hidden>{ko ? '지금은 정규장 거래 중 · 이 가격은 해외 선물 기준이에요' : 'Regular session is open · this price is from offshore futures'}</p>
             </div>
             <div class="bl" id="basis">
               <span id="basis-t">{baseDate ? basisWord(baseDate, now, lang) : (ko ? '기준가' : 'Base')}</span>
@@ -127,6 +127,18 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
             </div>
           </Fragment>
         )}
+      </section>
+
+      {/* 거래 시간: 상단에서 주식시장 상태를 뺐으므로 24시간 범위 바 바로 아래로(지금 세션·다음 개장) */}
+      <section class="card" aria-labelledby="h-nx">
+        <h2 class="ct" id="h-nx">{ko ? '거래 시간' : 'Trading hours'}</h2>
+        <div class="nx" id="nx" data-mkt={lst}>
+          <div class="nx-bar" id="nxb" style={`grid-template-columns:repeat(${segs.length},minmax(0,1fr))`}>
+            {segs.map((x) => <span><i>&nbsp;</i><b>{x.text}</b></span>)}
+          </div>
+          <p class="nx-c" id="nxc">&nbsp;</p>
+          {lst === 'US' ? <p class="nx-n" id="nxn">{usDayNote(st.day, lang)}</p> : <p class="nx-n" id="nxk">{tradeCard(lst, now).close}</p>}
+        </div>
       </section>
 
       {!s.retired && (
@@ -165,16 +177,6 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
         </section>
       )}
 
-      <section class="card" aria-labelledby="h-nx">
-        <h2 class="ct" id="h-nx">{ko ? '거래 시간' : 'Trading hours'}</h2>
-        <div class="nx" id="nx" data-mkt={lst}>
-          <div class="nx-bar" id="nxb" style={`grid-template-columns:repeat(${segs.length},minmax(0,1fr))`}>
-            {segs.map((x) => <span><i>&nbsp;</i><b>{x.text}</b></span>)}
-          </div>
-          <p class="nx-c" id="nxc">&nbsp;</p>
-          {lst === 'US' ? <p class="nx-n" id="nxn">{usDayNote(st.day, lang)}</p> : <p class="nx-n" id="nxk">{tradeCard(lst, now).close}</p>}
-        </div>
-      </section>
 
       <a class="card accl" id="accl" href={`/${lang}/accuracy#${s.t}`} hidden><span id="acct"></span> · <b>{ko ? '기록 →' : 'Record →'}</b></a>
     </aside>

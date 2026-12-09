@@ -9,8 +9,7 @@ import type { FxInfo } from '../lib/fx';
 import { STOCK_COPY } from '../lib/copy';
 import { pushRecent } from '../lib/watchlist';
 import { get as pget, set as pset } from './prefs';
-import { marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
-import { stockStatusText } from '../lib/status-text';
+import { marketStatus, segLabels, usDayNote, basisWord, tradeCard, isWeekendClosure } from '../lib/market-session';
 import { lastClose, type Market } from '../lib/market';
 import { venueShort, dupEx } from '../lib/venues';
 import { API_BASE } from '../config';
@@ -18,7 +17,7 @@ import type { BaseMethod } from '../lib/base';
 import type { Tab } from './candles';
 import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, isOld, type Val } from './store';
 import { headDead } from '../lib/feedplan';
-import { tradeClock, stlFit, stlMarket } from './stl';
+import { tradeClock, stlFit } from './stl';
 import { seed24 } from './seed24';
 import { fetchBase } from './base';
 import { setDigits } from './flash';
@@ -142,40 +141,27 @@ onPage('stock', (root) => {
     status();
   }
 
-  // ── 상태 줄: 점(펄스) + 장 상태 문구 + 메인 거래소 이름. 끊기면 회색 + "재연결 중"
-  // 장 상태 문구는 분 단위로만 바뀌므로 분 경계에서 한 번 계산해 둔다(틱마다 계산하지 않음)
-  let stText = stockStatusText(q.lst, Date.now(), lang), mOpen = marketStatus(q.lst, Date.now(), lang).open;
+  // ── 첫 줄 실시간 출처: 메인 거래소 이름 + 마지막 체결(client/stl.ts). 끊기면 점 회색 + "다시 연결하는 중"(.off)
   function status() {
     const ok = connected(vOf(headSym).ex) && !!get(headSym);
-    const stl = el('stl'), stx = el('stx');
+    const stl = el('stl');
     const off = !ok && shown;
-    stlMarket(mOpen && !off); // 장 열림이면 초록 글자("다시 연결하는 중"은 기본 색)
-    if (stl && stl.classList.contains('off') !== off) stl.classList.toggle('off', off);
-    const text = off ? C.reconnect : stText;
-    if (stx && stx.textContent !== text) { stx.textContent = text; fitStl(); }
+    if (stl && stl.classList.contains('off') !== off) { stl.classList.toggle('off', off); fitStl(); }
     const svn = el('svn');
     const vn = venueShort(vOf(headSym), lang, dupEx(q.venues, vOf(headSym).ex));
-    if (svn && svn.textContent !== vn) svn.textContent = vn;
+    if (svn && svn.textContent !== vn) { svn.textContent = vn; fitStl(); }
     if (!ok && shown) {
       // 마지막 값은 흐리게, 10초 넘게 끊기면 스켈레톤
-      if (!lostAt) { lostAt = Date.now(); b.add(clock.after(10_500, status)); } // 10초 넘게 끊기면 스켈레톤
+      if (!lostAt) { lostAt = Date.now(); b.add(clock.after(10_500, status)); }
       const px = el('px');
       if (px && !px.classList.contains('dim')) px.classList.add('dim');
       if (Date.now() - lostAt > 10_000) { px?.classList.add('sk'); el('chg')?.classList.add('sk'); }
     }
   }
-  // 본장(미국 정규장·한국 정규장)이 열려 있으면 가격 아래 안내 한 줄
-  function regularNote() {
-    const r = el('rgn');
-    if (!r) return;
-    const on = marketStatus(q.lst, Date.now(), lang).session === 'regular';
-    if (r.hidden === on) r.hidden = !on;
-  }
-  regularNote();
-  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); mOpen = marketStatus(q.lst, Date.now(), lang).open; status(); regularNote(); trade.age(); fitStl(); }));
+  b.add(clock.minute(() => { status(); trade.age(); }));
+  b.on(window, 'resize', () => stlFit());
 
-  // ── 상태 줄 오른쪽 "{거래소} 선물 · 15:14:41 체결"(client/stl.ts)
-  const trade = tradeClock();
+  const trade = tradeClock(lang);
   const fitStl = stlFit;
   b.add(onState(() => { status(); failover(); }));
   b.add(clock.after(12_500, failover)); // 메인 거래소에서 12초 동안 값이 하나도 없으면 다음 순위로
@@ -268,7 +254,7 @@ onPage('stock', (root) => {
     },
   }));
   b.add(() => spark?.dispose());
-  const weekend = stockStatusText(q.lst, Date.now(), 'ko').startsWith('주말');
+  const weekend = isWeekendClosure(q.lst, Date.now());
   let tab: Tab = weekend ? '1w' : '1d';
   const tabs = root.querySelectorAll<HTMLButtonElement>('button[data-iv]');
   const syncTabs = () => tabs.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.iv === tab)));

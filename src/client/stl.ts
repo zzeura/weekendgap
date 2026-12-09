@@ -1,28 +1,28 @@
-// 종목 상세·선물 없는 종목 페이지 상태 줄: 왼쪽 = 주식시장 상태(lib/status-text.ts), 오른쪽 = 가격 출처 "{거래소} 선물 · HH:MM:SS 체결".
-//  - 체결 시각 = 실제 체결(aggTrade, store tt)만. 받기 전·HL은 "{거래소} 선물"까지만
-//  - 왼쪽 = 글자 색만(열림 초록 .op, 닫힘 보조 색). 점은 오른쪽 실시간 점(#sdl) 하나: 새 체결마다 0.4초 반짝(CSS .fl, reduced-motion 생략),
-//    체결 전·10분 경과면 회색(시각도 보조 색 .old)
-//  - 한 줄에 안 들어가면(375px 등) 1) "체결" 2) 그래도 넘치면 "선물" 순으로 숨긴다. 왼쪽(다음 개장 시각 포함)은 숨기지 않는다
+// 종목 상세·선물 없는 종목 페이지 상단 첫 줄(규칙은 src/lib/feed-line.ts)
+//  왼쪽 = 실시간 출처 "● {거래소} 선물 · HH:MM:SS 체결", 오른쪽 = $/원 토글(항상 보임).
+//  주식시장 상태(정규장·장 마감 등)는 여기 두지 않는다 → "거래 시간" 카드·홈 상태 줄에서.
+//  점(#sdl): 새 체결마다 0.4초 반짝(CSS .fl, reduced-motion이면 생략), 체결 전·10분 경과면 회색
+import { feedLine, fitHide } from '../lib/feed-line';
+
 const $ = (id: string) => document.getElementById(id);
 
+/** 한 줄에 안 들어가면 "체결" → "선물" 순서로 숨긴다 */
 export function stlFit() {
-  const x = $('stx'), l = $('stl'), v = $('svn'), w = $('btw'), f = $('svf');
-  if (!x || !l) return;
-  const over = () => x.scrollWidth > x.clientWidth || l.scrollWidth > l.clientWidth || (!!v && v.scrollWidth > v.clientWidth);
-  if (w) w.hidden = false;
-  if (f) f.hidden = false;
-  if (w && !$('btm')?.hidden && over()) w.hidden = true;
-  if (f && over()) f.hidden = true;
+  const l = $('stll'), w = $('btw'), f = $('svf');
+  if (!l) return;
+  const show = (h: { traded: boolean; fut: boolean }) => { if (w) w.hidden = h.traded; if (f) f.hidden = h.fut; };
+  const hasTime = !$('btm')?.hidden;
+  show(fitHide(hasTime, (h) => { show(h); return l.scrollWidth > l.clientWidth + 0.5; }));
 }
 
-/** 왼쪽 주식시장 상태 글자 색: 세션 열림이면 초록(--live), 닫힘(장 마감·주말·휴장)이면 보조 색(점 없음) */
-export function stlMarket(open: boolean) { $('stx')?.classList.toggle('op', open); }
-
 /** 마지막 체결 시각 표시. set(tt)은 값이 바뀔 때마다, age()는 분마다 */
-export function tradeClock() {
+export function tradeClock(lang: 'ko' | 'en' = 'ko') {
   let lastAt = 0;
-  // 10분 경과(또는 체결 전): 시각은 보조 색, 실시간 점은 회색
-  const age = () => { const old = !!lastAt && Date.now() - lastAt >= 600_000; $('btm')?.classList.toggle('old', old); $('sdl')?.classList.toggle('on', !!lastAt && !old); };
+  const age = () => {
+    const l = feedLine('', lastAt, Date.now(), lang);
+    $('btm')?.classList.toggle('old', l.old);
+    $('sdl')?.classList.toggle('on', l.live);
+  };
   return {
     get at() { return lastAt; },
     age,
@@ -32,7 +32,7 @@ export function tradeClock() {
       if (!at) { lastAt = 0; t.hidden = true; age(); stlFit(); return; }
       const was = lastAt;
       lastAt = at;
-      tt.textContent = new Date(at + 9 * 3_600_000).toISOString().slice(11, 19);
+      tt.textContent = feedLine('', at, Date.now(), lang).time!;
       t.hidden = false;
       if (was && at > was) { const d = $('sdl'); if (d) { d.classList.remove('fl'); void d.offsetWidth; d.classList.add('fl'); } }
       age();

@@ -7,9 +7,7 @@
 import { onPage, bag } from './page';
 import { readHv, startRows } from './rows';
 import { watch, get, connected, onState, type Ex } from './store';
-import { stockStatusText } from '../lib/status-text';
-import { tradeClock, stlFit, stlMarket } from './stl';
-import { marketStatus } from '../lib/market-session';
+import { tradeClock, stlFit } from './stl';
 import * as clock from './clock';
 import { usd } from '../lib/format';
 import { venueShort } from '../lib/venues';
@@ -36,19 +34,16 @@ onPage('nf', () => {
     const paint = () => {
       const x = get(v.sym);
       const px = document.getElementById('px');
-      const stx = document.getElementById('stx');
       const ok = !!x && connected(v.ex);
-      document.getElementById('stl')?.classList.toggle('off', !ok);
-      const st = ok ? stockStatusText(nf.m, Date.now(), lang) : (ko ? '연결 중' : 'Connecting');
-      if (stx && stx.textContent !== st) { stx.textContent = st; stlFit(); }
-      stlMarket(ok && marketStatus(nf.m, Date.now(), lang).open);
+      const stl = document.getElementById('stl');
+      if (stl && stl.classList.contains('off') !== !ok) { stl.classList.toggle('off', !ok); stlFit(); }
       if (!x || !px) return;
       trade.set(x.tt);
       px.textContent = usd(x.px); // 신규 상장 임시 화면: 달러만(환율·기준가는 다음 갱신 때)
       px.classList.remove('sk');
     };
-    const trade = tradeClock();
-    b.add(clock.minute(() => { trade.age(); paint(); })); // 장 상태·10분 경과 색
+    const trade = tradeClock(lang);
+    b.add(clock.minute(() => { trade.age(); paint(); })); // 10분 경과 색
     b.add(watch(v, 'detail', paint));
     b.add(onState(paint));
   }
