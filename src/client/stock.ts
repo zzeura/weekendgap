@@ -18,7 +18,7 @@ import type { BaseMethod } from '../lib/base';
 import type { Tab } from './candles';
 import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, isOld, type Val } from './store';
 import { headDead } from '../lib/feedplan';
-import { tradeClock, stlFit } from './stl';
+import { tradeClock, stlFit, stlMarket } from './stl';
 import { seed24 } from './seed24';
 import { fetchBase } from './base';
 import { setDigits } from './flash';
@@ -144,8 +144,9 @@ onPage('stock', (root) => {
 
   // ── 상태 줄: 점(펄스) + 장 상태 문구 + 메인 거래소 이름. 끊기면 회색 + "재연결 중"
   // 장 상태 문구는 분 단위로만 바뀌므로 분 경계에서 한 번 계산해 둔다(틱마다 계산하지 않음)
-  let stText = stockStatusText(q.lst, Date.now(), lang);
+  let stText = stockStatusText(q.lst, Date.now(), lang), mOpen = marketStatus(q.lst, Date.now(), lang).open;
   function status() {
+    stlMarket(mOpen);
     const ok = connected(vOf(headSym).ex) && !!get(headSym);
     const stl = el('stl'), stx = el('stx');
     const off = !ok && shown;
@@ -171,7 +172,7 @@ onPage('stock', (root) => {
     if (r.hidden === on) r.hidden = !on;
   }
   regularNote();
-  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); regularNote(); trade.age(); fitStl(); }));
+  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); mOpen = marketStatus(q.lst, Date.now(), lang).open; status(); regularNote(); trade.age(); fitStl(); }));
 
   // ── 상태 줄 오른쪽 "{거래소} 선물 · 15:14:41 체결"(client/stl.ts)
   const trade = tradeClock();

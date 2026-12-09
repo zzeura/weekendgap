@@ -8,7 +8,8 @@ import { onPage, bag } from './page';
 import { readHv, startRows } from './rows';
 import { watch, get, connected, onState, type Ex } from './store';
 import { stockStatusText } from '../lib/status-text';
-import { tradeClock, stlFit } from './stl';
+import { tradeClock, stlFit, stlMarket } from './stl';
+import { marketStatus } from '../lib/market-session';
 import * as clock from './clock';
 import { usd } from '../lib/format';
 import { venueShort } from '../lib/venues';
@@ -40,6 +41,7 @@ onPage('nf', () => {
       document.getElementById('stl')?.classList.toggle('off', !ok);
       const st = ok ? stockStatusText(nf.m, Date.now(), lang) : (ko ? '연결 중' : 'Connecting');
       if (stx && stx.textContent !== st) { stx.textContent = st; stlFit(); }
+      stlMarket(marketStatus(nf.m, Date.now(), lang).open);
       if (!x || !px) return;
       trade.set(x.tt);
       px.textContent = usd(x.px); // 신규 상장 임시 화면: 달러만(환율·기준가는 다음 갱신 때)
