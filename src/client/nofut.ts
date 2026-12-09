@@ -41,7 +41,7 @@ onPage('nf', () => {
       document.getElementById('stl')?.classList.toggle('off', !ok);
       const st = ok ? stockStatusText(nf.m, Date.now(), lang) : (ko ? '연결 중' : 'Connecting');
       if (stx && stx.textContent !== st) { stx.textContent = st; stlFit(); }
-      stlMarket(marketStatus(nf.m, Date.now(), lang).open);
+      stlMarket(ok && marketStatus(nf.m, Date.now(), lang).open);
       if (!x || !px) return;
       trade.set(x.tt);
       px.textContent = usd(x.px); // 신규 상장 임시 화면: 달러만(환율·기준가는 다음 갱신 때)

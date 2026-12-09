@@ -146,10 +146,10 @@ onPage('stock', (root) => {
   // 장 상태 문구는 분 단위로만 바뀌므로 분 경계에서 한 번 계산해 둔다(틱마다 계산하지 않음)
   let stText = stockStatusText(q.lst, Date.now(), lang), mOpen = marketStatus(q.lst, Date.now(), lang).open;
   function status() {
-    stlMarket(mOpen);
     const ok = connected(vOf(headSym).ex) && !!get(headSym);
     const stl = el('stl'), stx = el('stx');
     const off = !ok && shown;
+    stlMarket(mOpen && !off); // 장 열림이면 초록 글자("다시 연결하는 중"은 기본 색)
     if (stl && stl.classList.contains('off') !== off) stl.classList.toggle('off', off);
     const text = off ? C.reconnect : stText;
     if (stx && stx.textContent !== text) { stx.textContent = text; fitStl(); }

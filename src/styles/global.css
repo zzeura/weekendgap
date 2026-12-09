@@ -11,7 +11,7 @@
 html[data-theme=light]{
   --bg:#FFFFFF;--card:#FFFFFF;--line:#E8EAED;--tx:#16181C;--mu:#4B5058;--lb:#6B7280;
   --brand:#F5A524;--brand-h:#FFC35C;--link:#A15F00;--link-h:#7A4700;
-  --up:#D63A2F;--down:#2F6BDB;--live:#1E8A5A;--dash:#D5D8DD;--logo-lo:#9AA0A8;--logo-hi:#F5A524;
+  --up:#D63A2F;--down:#2F6BDB;--live:#1C8556;--dash:#D5D8DD;--logo-lo:#9AA0A8;--logo-hi:#F5A524;
   --badge-bg:#FFF3DC;--badge-tx:#7A4700;--sk:#F1F2F4;--sk2:#E8EAED;--ink:#16181C;
   color-scheme:light;
 }
@@ -174,8 +174,8 @@ html[data-theme=light] .ic:not(.icf){box-shadow:0 0 0 1px var(--line)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--live);flex:none}
 .dot.pl{animation:pl 2s ease-in-out infinite}
 @keyframes pl{50%{opacity:.4}}
-/* 상태 줄 점: 왼쪽 #sdm = 주식시장 열림(초록, 닫히면 숨김), 오른쪽 .lv = 실시간(체결 10분 안 초록, 체결 전·10분 경과·끊김 회색, 새 체결 0.4초 반짝) */
-.stl .dot[hidden]{display:none}.stl .lv{background:var(--lb);margin-right:-4px}.stl .lv.on{background:var(--live)}.stl.off .lv{background:var(--lb)}
+/* 상태 줄: 왼쪽 글자 = 주식시장(열림 초록 .op, 닫힘 보조 색), 점은 오른쪽 .lv 하나 = 실시간(체결 10분 안 초록, 체결 전·10분 경과·끊김 회색, 새 체결 0.4초 반짝) */
+.stl #stx.op{color:var(--live)}.stl .lv{background:var(--lb);margin-right:-4px}.stl .lv.on{background:var(--live)}.stl.off .lv{background:var(--lb)}
 .pp{margin-top:4px}
 .pp-r{display:flex;align-items:center;gap:12px}
 .pp-r .seg{margin-left:auto}
