@@ -52,14 +52,15 @@ describe('미국 · 겨울(EST) 주말 경계', () => {
     expect(segLabels('US', s.day).map((x) => x.text)).toEqual(['주간 10:00', '프리 18:00', '정규 23:30', '애프터 06:00']);
     expect(countdownText('US', kst('2026-12-06 23:59'))).toBe('월요일 주간거래 개장까지 10시간 1분');
   });
-  it('종목 상태 줄: "{장 상태} · 해외 선물가"', () => {
-    expect(stockStatusText('US', kst('2026-12-05 12:00'))).toBe('주말 · 해외 선물가');
+  it('종목 상태 줄: 열림 "{세션} · 해외 선물가", 닫힘 "{상태} · {다음 개장} 개장"', () => {
+    expect(stockStatusText('US', kst('2026-12-05 12:00'))).toBe('주말 · 월 10:00 개장');
     expect(stockStatusText('US', kst('2026-12-07 23:40'))).toBe('정규장 · 해외 선물가');
     expect(stockStatusText('US', kst('2026-12-07 19:00'))).toBe('프리마켓 · 해외 선물가');
     expect(stockStatusText('US', kst('2026-12-08 07:00'))).toBe('애프터마켓 · 해외 선물가');
     expect(stockStatusText('US', kst('2026-12-08 12:00'))).toBe('주간거래 · 해외 선물가');
-    expect(stockStatusText('KR', kst('2026-12-08 22:00'))).toBe('장 마감 · 해외 선물가');
-    expect(stockStatusText('KR', kst('2026-12-31 12:00'))).toBe('휴장 · 해외 선물가');
+    expect(stockStatusText('KR', kst('2026-12-08 22:00'))).toBe('장 마감 · 내일 08:00 개장');
+    expect(stockStatusText('KR', kst('2026-12-09 08:55'))).toBe('장 마감 · 5분 뒤 개장'); // 구간 사이 틈
+    expect(stockStatusText('KR', kst('2026-12-25 12:00'))).toBe('휴장 · 12/28 08:00 개장');
   });
 });
 

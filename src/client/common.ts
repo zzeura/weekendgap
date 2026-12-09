@@ -17,7 +17,10 @@ const w = window as any;
 
 // 사이트 내 이동 뒤: 새 문서의 루트 속성(data-theme 등)이 기본값으로 바뀌므로 저장된 설정을 다시 적용
 document.addEventListener('astro:after-swap', () => w.__wgP?.());
-document.addEventListener('astro:page-load', () => { syncStars(); syncCur(); initSearch(); });
+// 첫 페이지는 바로(라우터는 지연 로딩이라 첫 astro:page-load를 기다리지 않는다), 이후는 사이트 내 이동마다
+const onLoad = () => { syncStars(); syncCur(); initSearch(); };
+document.addEventListener('astro:page-load', onLoad);
+onLoad();
 
 document.addEventListener('click', (e) => {
   const t = e.target as Element;

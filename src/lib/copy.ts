@@ -150,10 +150,10 @@ export const SEARCH_COPY = {
   ko: { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음', hint: '초성으로도 찾을 수 있어요 · ㅇㅇㅋ → 아이온큐' },
   en: { un: 'No futures', none: 'No match', recent: 'Recent', low: 'Thin trading', hint: 'Type a name or ticker · e.g. IONQ' },
 };
-/** 종목 페이지 상태 줄 "{장 상태} · 해외 선물가"(market-session.ts stockStatusText). 장 상태 = 구간 이름(정규장·주간거래 등) 또는 아래 닫힘 문구 */
+/** 종목 페이지 상태 줄(lib/status-text.ts): 열림 "{세션} · 해외 선물가", 닫힘 "{장 마감·주말·휴장} · {다음 개장} 개장" */
 export const STATUS_COPY = {
-  ko: { fut: '해외 선물가', closed: '장 마감', weekend: '주말', holiday: '휴장' },
-  en: { fut: 'offshore futures', closed: 'Closed', weekend: 'Weekend', holiday: 'Holiday' },
+  ko: { fut: '해외 선물가', closed: '장 마감', weekend: '주말', holiday: '휴장', opens: (when: string) => `${when} 개장` },
+  en: { fut: 'offshore futures', closed: 'Closed', weekend: 'Weekend', holiday: 'Holiday', opens: (when: string) => `opens ${when}` },
 };
 /** 국내 선물 대신 해외 무기한 선물을 보여 주는 이유(FAQ·가격 안내) */
 export const WHY_OFFSHORE = {
