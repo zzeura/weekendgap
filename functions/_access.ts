@@ -1,4 +1,4 @@
-// Cloudflare Access 검증(관리 화면 /admin/*, /api/admin/* 잠금, fail closed).
+// Cloudflare Access 검증(관리 화면 /admin/*(/admin/api/* 포함) 잠금, fail closed).
 // 요청 헤더 Cf-Access-Jwt-Assertion의 JWT를 우리 Access 팀 도메인의 공개키(https://<팀>/cdn-cgi/access/certs)로 RS256 검증하고
 // aud(애플리케이션 AUD 태그)·iss·만료를 확인한다. 하나라도 어긋나거나 환경변수가 비어 있으면 false → 호출하는 쪽이 404.
 // 팀 도메인·AUD는 Pages 비밀값(CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD)에만 둔다(저장소·로그에 넣지 않는다). 검증 실패 사유도 로그에 남기지 않는다.

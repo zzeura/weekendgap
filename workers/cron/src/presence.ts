@@ -3,7 +3,7 @@
 // - 소켓마다 지금 경로만 붙여 둔다(serializeAttachment). IP·식별자는 받지도 저장하지도 않는다.
 // - 오늘(KST) 최고 동시 접속·유입 경로 집계는 DO 저장소(SQLite)에. 유입은 탭의 첫 연결 때 브라우저가 보낸 referrer 호스트로만 분류하고 호스트는 버린다.
 // - 5분마다 cron(scheduled)이 /tick을 불러 D1 presence_5m에 1행(하루 288행). 14일 지난 행은 cron이 지운다.
-// - /stats: 관리 화면(/api/admin/live, Cloudflare Access로 잠금)이 서비스 바인딩으로만 부른다. 이 Worker는 공개 주소가 없다(workers_dev = false).
+// - /stats: 관리 화면(/admin/api/live, Cloudflare Access로 잠금)이 서비스 바인딩으로만 부른다. 이 Worker는 공개 주소가 없다(workers_dev = false).
 import { DurableObject } from 'cloudflare:workers';
 
 interface Env { DB: D1Database }

@@ -7,7 +7,8 @@
 //     - 신규 상장: 하이퍼리퀴드(cron이 KV 'hl:new'에 기록) 또는 바이낸스(크라우드 확인 listings_confirmed)면 실시간 모드
 //  4) 홈(/ko, /en) "인기" 탭: cron이 계산한 KV 'popular' 순위로 <ul id="pop"> 내용을 바꾼다(진짜 링크 → 검색엔진도 따라감).
 //     행 HTML은 빌드 산출물 /pop-rows.json(src/lib/home-row.ts). KV가 없거나 기본 목록과 같으면 정적 HTML 그대로
-//  5) 관리 화면 잠금(fail closed): /admin/*, /api/admin/*는 Cloudflare Access JWT가 검증될 때만(functions/_access.ts). 아니면 404
+//  5) 관리 화면 잠금(fail closed): /admin/*(화면·/admin/api/*), 옛 /api/admin/*는 Cloudflare Access JWT가 검증될 때만(functions/_access.ts). 아니면 404
+//     (Access 앱 보호 경로는 /admin/*뿐 → 관리 API도 /admin/api/ 아래. API 인증 실패는 본문 없는 404)
 // 가격은 넣지 않는다(가격은 브라우저가 거래소 WebSocket으로만 받는다).
 import { BUILD_ID } from './_build';
 import allowIndex from '../data/nofut-index.json';
@@ -36,7 +37,10 @@ const handle: PagesFunction<Env> = async (ctx) => {
     return new Response(null, { status: 301, headers: { location: `https://${CANONICAL}${url.pathname}${url.search}`, 'cache-control': 'public, max-age=86400' } });
   }
   if (/^\/(admin|api\/admin)(\/|$)/.test(url.pathname)) {
-    if (!(await accessOk(ctx.request, ctx.env))) return notFound(ctx, url, 'ko');
+    if (!(await accessOk(ctx.request, ctx.env))) {
+      if (/^\/(admin\/api|api\/admin)(\/|$)/.test(url.pathname)) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
+      return notFound(ctx, url, 'ko');
+    }
     const r = await ctx.next();
     const out = new Response(r.body, r);
     out.headers.set('x-robots-tag', 'noindex, nofollow');

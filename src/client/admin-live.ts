@@ -1,13 +1,14 @@
-// 관리 화면(/admin/live): /api/admin/live를 5초마다(탭이 보일 때만) 받아 그린다. 종목 경로는 종목명으로(/search-index.json).
-// 상태: 첫 응답 전 스켈레톤 → 숫자(0이면 "0명") / 실패면 숫자 자리에 "불러오지 못했어요 (원인)".
+// 관리 화면(/admin/live): /admin/api/live(Access 보호 경로 안)를 5초마다(탭이 보일 때만) 받아 그린다. 종목 경로는 종목명으로(/search-index.json).
+// 상태: 첫 응답 전 스켈레톤 → 숫자(0이면 "0명") / 인증 실패(본문 없는 404) "로그인 확인 실패…" / 인증 뒤 실패 "불러오지 못했어요 (오류 코드)".
+// 기록이 없는 카드는 "아직 기록 없음".
 // 최근 5분 추이: 이 화면이 받은 '지금 접속' 값(5초 간격, 최대 60개)을 메모리에만 둔다(저장 안 함).
 interface Live {
   ready: boolean; now?: number; top?: [string, number][]; peak?: { n: number; ts: number };
-  refs?: Record<string, number>; hist: [number, number][]; reason?: string; status?: number;
+  refs?: Record<string, number>; hist: [number, number][]; error?: string; status?: number;
 }
 const root = document.getElementById('adm')!;
 const D = root.dataset;
-const C = JSON.parse(document.getElementById('ac')!.textContent!) as { ref: Record<string, string>; page: Record<string, string>; why: Record<string, string> };
+const C = JSON.parse(document.getElementById('ac')!.textContent!) as { ref: Record<string, string>; page: Record<string, string> };
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const hm = (ts: number) => { const d = new Date(ts + 9 * 3_600_000); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
@@ -20,7 +21,6 @@ function pageName(p: string) {
   if (m) return `${names.get(m[2].toUpperCase()) ?? m[2]}${m[1] === 'en' ? ' (영문)' : ''}`;
   return p;
 }
-const why = (k: string, status?: number) => (k === 'http' && status ? `${C.why.http} ${status}` : C.why[k] ?? k);
 
 const recent: [number, number][] = [];
 function drawRecent() {
@@ -32,15 +32,15 @@ function drawRecent() {
   $('l5').textContent = recent.length ? `${D.recent} · 최고 ${Math.max(...recent.map((r) => r[1]))}${D.unit}` : D.recent!;
 }
 
-function fail(reason: string) {
+function fail(text: string) {
   const nw = $('nw');
   nw.classList.remove('sk'); nw.classList.add('adm-e');
   $('dot').classList.add('off');
-  $('n').textContent = `${D.err} (${reason})`;
+  $('n').textContent = text;
 }
 
 function draw(x: Live) {
-  if (!x.ready) fail(why(x.reason ?? 'do', x.status));
+  if (!x.ready) fail(`${D.err} (${x.error ?? 'do_error'})`);
   else {
     const nw = $('nw'); nw.classList.remove('sk', 'adm-e');
     $('dot').classList.remove('off');
@@ -48,7 +48,7 @@ function draw(x: Live) {
     recent.push([Date.now(), x.now ?? 0]);
   }
   drawRecent();
-  $('pk').textContent = x.ready ? `${x.peak?.n ?? 0}${D.unit}` : '—';
+  $('pk').textContent = x.ready && x.peak?.n ? `${x.peak.n}${D.unit}` : D.none!;
   $('pkt').textContent = x.ready && x.peak?.n ? hm(x.peak.ts) : '';
   const top = x.top ?? [];
   $('top').innerHTML = top.length ? top.map(([p, n]) => `<li><b>${esc(pageName(p))}</b><span class="num">${n}${D.unit}</span></li>`).join('') : `<li><span>${D.none}</span></li>`;
@@ -71,6 +71,7 @@ function draw(x: Live) {
   }
   $('g').innerHTML = d ? `<path d="${d}" fill="none" stroke="var(--live)" stroke-width="2" vector-effect="non-scaling-stroke"/>` : '';
   $('gmax').textContent = x.hist.length ? `최고 ${max}${D.unit}` : '';
+  $('gnone').hidden = !!d;
 }
 
 let t = 0;
@@ -78,14 +79,13 @@ async function tick() {
   clearTimeout(t);
   if (document.hidden) return;
   let r: Response | null = null;
-  try { r = await fetch('/api/admin/live', { cache: 'no-store', credentials: 'same-origin' }); } catch { fail(C.why.net); }
+  try { r = await fetch('/admin/api/live', { cache: 'no-store', credentials: 'same-origin' }); } catch { fail(`${D.err} (network)`); }
   if (r) {
-    if (!r.ok) fail(why('http', r.status));
-    else {
-      let x: Live | null = null;
-      try { x = (await r.json()) as Live; } catch { fail(C.why.json); }
-      if (x) draw(x);
-    }
+    let x: Live | null = null;
+    if ((r.headers.get('content-type') ?? '').includes('application/json')) { try { x = (await r.json()) as Live; } catch { /* 아래 */ } }
+    if (x) draw(x); // 정상, 또는 인증 뒤 실패(502 + error 코드)
+    else if (r.status === 404) fail(D.auth!); // 본문 없는 404 = Access 인증 실패(미들웨어)
+    else fail(`${D.err} (http_${r.status})`);
   }
   t = window.setTimeout(tick, 5000);
 }
