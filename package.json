@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && node scripts/check-budget.mjs",
-    "build:pages": "node scripts/pages-build.mjs",
+    "build:pages": "npm test && node scripts/pages-build.mjs",
     "preview": "astro preview",
     "universe": "node scripts/build-universe.ts",
     "symbols": "node scripts/build-all-symbols.ts",
@@ -13,10 +13,11 @@
     "brand": "node scripts/build-brand.ts",
     "refresh": "node scripts/build-universe.ts; node scripts/build-all-symbols.ts && node scripts/build-snapshot.ts",
     "test": "vitest run",
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p workers/cron && tsc --noEmit -p functions",
     "cron:deploy": "wrangler deploy -c workers/cron/wrangler.toml",
     "db:migrate": "wrangler d1 migrations apply weekendgap --remote -c workers/cron/wrangler.toml",
-    "cron:ci": "wrangler d1 migrations apply weekendgap --remote -c workers/cron/wrangler.toml && wrangler deploy -c workers/cron/wrangler.toml"
+    "cron:ci": "npm test && wrangler d1 migrations apply weekendgap --remote -c workers/cron/wrangler.toml && wrangler deploy -c workers/cron/wrangler.toml"
   },
   "license": "UNLICENSED",
   "dependencies": {

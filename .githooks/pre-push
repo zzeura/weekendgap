@@ -1,0 +1,6 @@
+#!/bin/sh
+# push 전 안전장치: 타입체크 + 단위 테스트. 실패하면 push 중단(우회는 git push --no-verify만)
+cd "$(git rev-parse --show-toplevel)" || exit 1
+echo "pre-push: typecheck + test"
+npm run -s typecheck || { echo "✗ typecheck 실패 → push 중단"; exit 1; }
+npm test --silent || { echo "✗ 테스트 실패 → push 중단"; exit 1; }

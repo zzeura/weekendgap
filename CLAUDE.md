@@ -26,6 +26,7 @@
 - 불필요한 테스트·스크린샷은 하지 않는다. 화면 검사는 Playwright 수치(넘침·겹침 등)만.
 
 ## 배포
+- **push 전 테스트 통과 필수**: `.githooks/pre-push`가 typecheck + test를 돌려 실패하면 push를 막는다(`--no-verify`로만 우회, 쓰지 말 것). Pages 빌드(`build:pages`)·cron 배포(`cron:ci`)도 `npm test`가 먼저 통과해야 진행된다.
 - **main에 바로 push**(Cloudflare Pages가 main을 배포). 커밋 메시지 끝에 Co-Authored-By 줄.
 - **배포 확인은 `scripts/wait-deploy.sh [경로...]`**: 응답 헤더 `x-wg-build`(빌드 커밋 SHA)가 HEAD와 같아질 때까지 **최대 10분**. 넘으면 기다리지 말고 상태만 보고(빌드 실패는 GitHub 커밋 check-run "Cloudflare Pages"로 확인).
 - **D1 마이그레이션·cron Worker는 main push 시 Workers Builds가 자동 배포**(`npm run cron:ci` = 마이그레이션 `--remote` → Worker 배포). 맥은 필요 없다. 결과는 Cloudflare 대시보드 Workers Builds 로그로 확인.
