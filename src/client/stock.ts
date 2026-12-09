@@ -16,6 +16,8 @@ import { API_BASE } from '../config';
 import type { BaseMethod } from '../lib/base';
 import type { Tab } from './candles';
 import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, type Val } from './store';
+import { headDead } from '../lib/feedplan';
+import { seed24 } from './seed24';
 import { fetchBase } from './base';
 import { setDigits } from './flash';
 import { onPage, bag, entryMode, pageStart } from './page';
@@ -83,7 +85,8 @@ onPage('stock', (root) => {
   let headSym = q.head ?? byVol[0].sym;
   const vOf = (sym: string) => q.venues.find((v) => v.sym === sym)!;
   const releases = new Map<string, () => void>();
-  const sub = (v: V) => { if (!releases.has(v.sym)) releases.set(v.sym, watch(v, 'detail', onTick)); };
+  // Binance 종목: 첫 값 + 24h 거래대금은 그 심볼 ticker/24hr 1회(seed24.ts)
+  const sub = (v: V) => { if (releases.has(v.sym)) return; releases.set(v.sym, watch(v, 'detail', onTick)); if (v.ex === 'bn' && (!get(v.sym) || get(v.sym)!.vol == null)) seed24(v.sym); };
   b.add(() => { for (const r of releases.values()) r(); });
 
   let shown = false, lastRep: number | null = null, lostAt = 0;
@@ -144,7 +147,7 @@ onPage('stock', (root) => {
     const off = !ok && shown;
     if (stl && stl.classList.contains('off') !== off) stl.classList.toggle('off', off);
     const text = off ? C.reconnect : stText;
-    if (stx && stx.textContent !== text) stx.textContent = text;
+    if (stx && stx.textContent !== text) { stx.textContent = text; fitStl(); }
     const svn = el('svn');
     const vn = venueShort(vOf(headSym), lang, dupEx(q.venues, vOf(headSym).ex));
     if (svn && svn.textContent !== vn) svn.textContent = vn;
@@ -164,18 +167,28 @@ onPage('stock', (root) => {
     if (r.hidden === on) r.hidden = !on;
   }
   regularNote();
-  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); regularNote(); }));
+  b.add(clock.minute(() => { stText = stockStatusText(q.lst, Date.now(), lang); status(); regularNote(); aging(); fitStl(); }));
 
-  // ── 기준 문장 끝 마지막 체결 시각 "· 10:41:23"(KST, 거래소 체결 시각 = store tt). 새 체결이 오면 갱신하고, 없으면 그 시각 그대로 둔다(거래소 앱과 같음)
+  // ── 상태 줄 오른쪽 "바이낸스 · 15:14:41 체결"(KST, 거래소 체결 시각 = store tt). 새 체결이 오면 갱신 + 점 깜빡임, 없으면 그 시각 그대로(거래소 앱과 같음).
+  //    10분 넘게 체결이 없으면 보조 색. 한 줄에 안 들어가면(375px 등) "체결" 글자만 숨긴다
   let lastAt = 0;
   function tradeTime(at: number) {
-    const t = el('btm');
-    if (!t || !at || at === lastAt) return;
+    const t = el('btm'), tt = el('btt');
+    if (!t || !tt || !at || at === lastAt) return;
+    const was = lastAt;
     lastAt = at;
-    const d = new Date(at + 9 * 3_600_000);
-    const s2 = `· ${[d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()].map((x) => String(x).padStart(2, '0')).join(':')}`;
-    if (t.textContent !== s2) t.textContent = s2;
-    if (t.hidden) t.hidden = false;
+    tt.textContent = new Date(at + 9 * 3_600_000).toISOString().slice(11, 19);
+    t.hidden = false;
+    if (was && at > was) { const d = root.querySelector<HTMLElement>('#stl .dot'); if (d) { d.classList.remove('fl'); void d.offsetWidth; d.classList.add('fl'); } }
+    aging();
+    fitStl();
+  }
+  const aging = () => el('btm')?.classList.toggle('old', !!lastAt && Date.now() - lastAt >= 600_000);
+  function fitStl() {
+    const w = el('btw'), x = el('stx'), l = el('stl');
+    if (!w || !x || !l || el('btm')?.hidden) return;
+    w.hidden = false;
+    w.hidden = x.scrollWidth > x.clientWidth || l.scrollWidth > l.clientWidth;
   }
   b.add(onState(() => { status(); failover(); }));
   b.add(clock.after(12_500, failover)); // 메인 거래소에서 12초 동안 값이 하나도 없으면 다음 순위로
@@ -184,7 +197,7 @@ onPage('stock', (root) => {
   const pageAt = Date.now();
   function failover() {
     const h = vOf(headSym);
-    const dead = (h.ex === 'bn' && isBinanceDown()) || (!get(headSym) && !last(headSym)?.at && Date.now() - pageAt > 12_000);
+    const dead = headDead(h.ex, { binanceDown: isBinanceDown(), hasVal: !!get(headSym) || !!last(headSym)?.at, connected: connected(h.ex), waitedMs: Date.now() - pageAt });
     if (!dead) return;
     const alt = byVol.find((x) => x.sym !== headSym && get(x.sym) && !(x.ex === 'bn' && isBinanceDown()));
     if (!alt) { for (const x of byVol) sub(x); return; }

@@ -3,7 +3,8 @@
 // - 헤드라인 거래소만. Binance는 결합 스트림 URL 쿼리에 구독을 넣어(SUBSCRIBE 왕복 없음) /market을 연다
 //   (상세: aggTrade·ticker·markPrice, 행: miniTicker. 스트림 이름은 src/lib/feedplan.ts와 같아야 한다)
 // - 체결 스트림은 체결이 있을 때만 오므로 Binance 첫 값은 REST ticker/price(전 종목 1회)를 같이 보낸다(window.__wgTP → store.ts seedBn).
-//   탭에서 60초 안에 받은 응답(sessionStorage wg:tp)이 있거나 차단 중(localStorage wg:ban:bn, src/lib/exrest.ts)이면 보내지 않는다
+//   종목 상세는 대신 그 심볼 하나의 ticker/24hr(체결가 + 24h 거래대금, window.__wgT24 → seed24).
+//   탭에서 60초 안에 받은 응답(sessionStorage wg:tp, wg:t24:심볼)이 있거나 차단 중(localStorage wg:ban:bn, src/lib/exrest.ts)이면 보내지 않는다
 // - 사이트 내 이동(ClientRouter)으로 다시 실행돼도 스토어(window.__wgS)가 있으면 아무것도 하지 않는다.
 // - 공용 가격 스토어(src/client/store.ts)가 엔드포인트별로 넘겨받는다.
 // plan: [거래소, 심볼, 상세(1)/행(0)]. home: 홈은 관심종목을 localStorage에서 읽어 앞 8개를 더한다(H: 티커 → [거래소, 심볼])
@@ -13,11 +14,11 @@ const { plan, home } = Astro.props;
 {/* 홈의 종목 → 헤드라인 거래소 표는 코드가 아니라 데이터라 JSON 태그로 따로 둔다(스크립트보다 먼저) */}
 {home && <script type="application/json" id="wgH" set:html={JSON.stringify(home)} />}
 <script is:inline define:vars={{ P: plan }}>
-(function(){if(window.__wgS)return;var X=null;try{var j=document.getElementById('wgH');if(j)X=JSON.parse(j.textContent)}catch(e){}var M=window.__wgWS={},t0=performance.now();try{if(!navigator.onLine)return;var hl=[],bm=[],p=P.slice();
+(function(){if(window.__wgS)return;var X=null;try{var j=document.getElementById('wgH');if(j)X=JSON.parse(j.textContent)}catch(e){}var M=window.__wgWS={},t0=performance.now();try{if(!navigator.onLine)return;var hl=[],bm=[],bd=0,br=0,p=P.slice();
 if(X){var w=[],S=localStorage,k=S.getItem('wg:tab');try{w=k==='p'?null:k==='r'?JSON.parse(S.getItem('wg:seen')||'null'):JSON.parse(S.getItem('wg:watch')||'null');if(!k&&(!w||!w.length))w=JSON.parse(S.getItem('wg:recent')||'null')}catch(e){}if(!w||!w.length)w=X.D;w.slice(0,8).forEach(function(t){var h=X.H[t];if(h)p.push([h[0],h[1],0])})}
-function a(k){if(bm.indexOf(k)<0)bm.push(k)}p.forEach(function(x){var s=x[1],l=s.toLowerCase();if(x[0]==='hl'){if(hl.indexOf('ctx|'+s)<0)hl.push('ctx|'+s)}else if(x[2]){a(l+'@aggTrade');a(l+'@ticker');a(l+'@markPrice@1s')}else a(l+'@miniTicker')});
+function a(k){if(bm.indexOf(k)<0)bm.push(k)}p.forEach(function(x){var s=x[1],l=s.toLowerCase();if(x[0]==='hl'){if(hl.indexOf('ctx|'+s)<0)hl.push('ctx|'+s)}else if(x[2]){bd=bd||s;a(l+'@aggTrade');a(l+'@ticker');a(l+'@markPrice@1s')}else{br=1;a(l+'@miniTicker')}});
 function o(k,u,subs,msgs){var w=new WebSocket(u),b=[];w.onmessage=function(e){b.push(e.data)};if(msgs)w.onopen=function(){msgs.forEach(function(m){w.send(JSON.stringify(m))})};M[k]={ws:w,buf:b,subs:subs,t0:t0}}
 if(hl.length)o('hl','wss://api.hyperliquid.xyz/ws',hl,hl.map(function(k){var a=k.split('|');return{method:'subscribe',subscription:{type:'activeAssetCtx',coin:a[1]}}}));
 if(bm.length){o('bn:market','wss://fstream.binance.com/market/stream?streams='+bm.join('/'),bm);
-try{var c=JSON.parse(sessionStorage.getItem('wg:tp')||'null');if(!(c&&Date.now()-c.at<6e4)&&!(+localStorage.getItem('wg:ban:bn')>Date.now()))window.__wgTP=fetch('https://fapi.binance.com/fapi/v1/ticker/price').catch(function(){return null})}catch(e){}}}catch(e){}})();
+try{var F='https://fapi.binance.com/fapi/v1/ticker/',N=Date.now(),f=function(k){var c=JSON.parse(sessionStorage.getItem(k)||'null');return !(c&&N-c.at<6e4)},q=function(u){return fetch(F+u).catch(function(){return null})};if(!(+localStorage.getItem('wg:ban:bn')>N)){if(bd&&f('wg:t24:'+bd))window.__wgT24={sym:bd,p:q('24hr?symbol='+bd)};if(br&&f('wg:tp'))window.__wgTP=q('price')}}catch(e){}}}catch(e){}})();
 </script>

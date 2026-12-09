@@ -1,6 +1,7 @@
 // 공용 가격 스토어: 브라우저 → 거래소 WebSocket 직결(중계 서버 없음). 가격은 WebSocket으로 받고, 예외 하나:
 //  - Binance 첫 값: 체결 스트림(miniTicker·aggTrade)은 체결이 있을 때만 오므로(거래가 뜸한 종목은 첫 값이 영영 안 옴),
 //    페이지 로드 때 REST /fapi/v1/ticker/price(전 종목 1회, weight 2, 탭당 60초에 1번)로 최근 체결가를 채운다(seedBn).
+//    종목 상세는 그 심볼 하나의 /fapi/v1/ticker/24hr(weight 1)로 체결가 + 24h 거래대금(seed24).
 //    그 뒤는 WebSocket 체결가만. 체결이 없으면 값 유지(거래소 앱과 같음)
 //  - 소켓은 엔드포인트당 탭에 최대 1개: Hyperliquid, Binance /market(aggTrade·ticker·miniTicker·markPrice): src/lib/feedplan.ts
 //  - 사이트 내 이동(Astro ClientRouter)에도 소켓과 메모리 값을 유지. 페이지는 watch()로 구독만 추가/해제, 해제는 10초 뒤.
@@ -243,35 +244,29 @@ function bnMessage(m: any) {
 //    418/429 차단 상태(src/lib/exrest.ts)를 지킨다. 실패해도 조용히(WebSocket 체결가를 기다린다)
 const SEED_MS = 60_000;
 export type Seed = Map<string, [px: number, time: number]>;
-let seedP: Promise<Seed | null> | null = null, seedAt = 0, seedWant = true;
-// 사이트 내 이동(ClientRouter)마다 첫 진입처럼 한 번 더(60초 안이면 캐시). 스크롤로 구독이 바뀔 때는 부르지 않는다
-document.addEventListener('astro:after-swap', () => { seedWant = true; });
+let seedP: Promise<Seed | null> | null = null, seedAt = 0;
 const ss = (): Storage | null => { try { return sessionStorage; } catch { return null; } };
 type TP = { symbol: string; price: string; time: number }[];
-async function seedFetch(): Promise<TP | null> {
+/** 탭당 60초 캐시(sessionStorage) + <head>에서 먼저 보낸 요청(pre) 넘겨받기 + 차단 상태 준수. 요청은 한 번만(실패해도 다시 보내지 않는다) */
+export async function restOnce<T>(key: string, pre: Promise<Response | null> | undefined, url: string): Promise<T | null> {
   try {
-    const c = JSON.parse(ss()?.getItem('wg:tp') ?? 'null') as { at: number; d: TP } | null;
+    const c = JSON.parse(ss()?.getItem(key) ?? 'null') as { at: number; d: T } | null;
     if (c && Date.now() - c.at < SEED_MS) return c.d;
   } catch { /* 무시 */ }
-  const pre = (window as any).__wgTP as Promise<Response | null> | undefined; // <head>에서 먼저 보낸 요청(EarlyWs.astro)
-  (window as any).__wgTP = undefined;
-  // 요청은 한 번만(먼저 보낸 게 있으면 그 결과, 실패해도 다시 보내지 않는다)
   const r = pre
     ? await pre.then((x) => (x ? noteBan('bn', x) : null)).catch(() => null)
-    : blockedUntil('bn') > Date.now() ? null : await exFetch('bn', BN_TP, { signal: AbortSignal.timeout(3000) }).catch(() => null);
-  if (!r?.ok) return null;
-  const d = (await r.json().catch(() => null)) as TP | null;
-  if (!Array.isArray(d)) return null;
-  try { ss()?.setItem('wg:tp', JSON.stringify({ at: Date.now(), d })); } catch { /* 저장 공간 */ }
+    : blockedUntil('bn') > Date.now() ? null : await exFetch('bn', url, { signal: AbortSignal.timeout(3000) }).catch(() => null);
+  const d = r?.ok ? ((await r.json().catch(() => null)) as T | null) : null;
+  if (d) try { ss()?.setItem(key, JSON.stringify({ at: Date.now(), d })); } catch { /* 저장 공간 */ }
   return d;
 }
+const takePre = (k: string) => { const w = window as any, p = w[k]; w[k] = undefined; return p; }; // EarlyWs.astro가 먼저 보낸 요청
 /** REST 최근 체결가로 저장소 채우기(같은 탭 60초 안 재호출 없음). 결과 = 전 종목 심볼 → [가격, 체결 시각](움직인 종목 순위에도 쓴다) */
 export function seedBn(): Promise<Seed | null> {
-  seedWant = false;
   if (seedP && Date.now() - seedAt < SEED_MS) return seedP;
   seedAt = Date.now();
-  seedP = seedFetch().then((d) => {
-    if (!d) return null;
+  seedP = restOnce<TP>('wg:tp', takePre('__wgTP'), BN_TP).then((d) => {
+    if (!Array.isArray(d)) return null;
     const out: Seed = new Map();
     for (const x of d) {
       const p = +x.price, t = +x.time || 0;
@@ -285,6 +280,12 @@ export function seedBn(): Promise<Seed | null> {
   return seedP;
 }
 
+/** REST 첫 값 넣기(종목 상세 seed24.ts): 아직 값이 없을 때만 가격, 아직 없을 때만 24h 거래대금 */
+export function putRest(sym: string, px: number, xt: number, vol: number) {
+  if (!get(sym)) put(sym, 'bn:market', px, null, null, 'rest', xt);
+  if (vals.get(sym)?.vol == null) putVol(sym, vol);
+}
+
 function fillFromSeed(sym: string) {
   seedBn().then((m) => { const x = m?.get(sym); if (x && !get(sym)) put(sym, 'bn:market', x[0], null, null, 'rest', x[1]); });
 }
@@ -295,7 +296,6 @@ const BN_GAP_MS = 250;
 let bnT = 0, bnSent = 0;
 function bnSync() {
   if (bnDown) return;
-  if (seedWant) seedBn(); // 첫 값: 페이지 진입 때 1번(60초 안이면 캐시)
   const s = socks['bn:market'] ??= managed({
     key: 'bn:market', ex: 'bn', url: () => { const w = bnStreams(); bnAt = new Set(w); return bnUrl('market', w); },
     enabled: () => bnStreams().length > 0, ping: { method: 'LIST_SUBSCRIPTIONS', id: 1 },
@@ -341,7 +341,7 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
   if (cb) { let s = listeners.get(v.sym); if (!s) { listeners.set(v.sym, (s = new Set())); if (!vals.get(v.sym)?.at) told.delete(v.sym); } s.add(cb); }
   // 값이 없는 Binance 심볼(나중에 화면에 들어온 행·탭 전환·이동 후 새 행): REST 결과로 채운다.
   // 60초 안이면 받아 둔 결과(같은 탭), 지났으면 다시 1회(여러 행이 동시에 와도 요청은 하나). 체결이 뜸한 종목은 miniTicker를 기다리면 영영 비기 때문
-  if (v.ex === 'bn' && !get(v.sym)) fillFromSeed(v.sym);
+  if (v.ex === 'bn' && level === 'row' && !get(v.sym)) fillFromSeed(v.sym); // 상세는 seed24.ts(ticker/24hr)
   syncAll(keys);
   let done = false;
   return () => {

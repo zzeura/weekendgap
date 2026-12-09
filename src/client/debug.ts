@@ -1,6 +1,6 @@
 // 진단 패널(?debug=1일 때만 동적 import, 평소 번들에 포함되지 않음).
 // 화면 오른쪽 아래 작은 패널: 사용 환율·출처, 기준가 출처(확정/서버/추정), 마지막 체결 시각, 대표가 스트림, Binance 마크가(대표가 아님), 연결 스트림·구독 수. 1초마다 갱신.
-import { debugState, debugMark, get } from './store';
+import { debugState, debugMark, get, debugSrc } from './store';
 import { fxSourceName, type FxInfo } from '../lib/fx';
 import { every } from './clock';
 
@@ -47,4 +47,16 @@ export function startDebug(info: () => DebugInfo): () => void {
   draw();
   const stop = every(1000, draw);
   return () => { stop(); box.remove(); };
+}
+
+/** 목록 행(?debug=1): 가격 출처(REST·mini·trade·HL)·받은 시각(KST)·심볼을 작게. 값이 없으면 "없음" */
+export function dbgRow(els: NodeListOf<HTMLElement>, v: { ex: 'hl' | 'bn'; sym: string }) {
+  const s = debugSrc(v.sym);
+  const src = !s ? '없음' : v.ex === 'hl' ? 'HL' : s.kind === 'rest' ? 'REST' : s.kind === 'ticker' ? 'mini' : s.kind;
+  const txt = `${src} ${s ? new Date(s.at + 9 * 3_600_000).toISOString().slice(11, 19) : ''}${s && !s.ok ? ' 무효' : ''} · ${v.sym}`;
+  els.forEach((row) => {
+    let x = row.querySelector<HTMLElement>('.wg-dbg');
+    if (!x) { x = document.createElement('small'); x.className = 'wg-dbg'; x.style.cssText = 'display:block;font-size:9px;opacity:.7;white-space:nowrap'; (row.querySelector('.wr-p') ?? row).appendChild(x); }
+    if (x.textContent !== txt) x.textContent = txt;
+  });
 }

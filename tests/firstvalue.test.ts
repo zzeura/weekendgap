@@ -7,7 +7,8 @@ vi.mock('../src/client/candles', () => ({
 }));
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
-const fetchMock = vi.fn(async () => new Response(JSON.stringify([
+const fetchMock = vi.fn(async (u: unknown) => String(u).includes('/ticker/24hr') ? new Response(JSON.stringify(
+  { symbol: 'DETAILUSDT', lastPrice: '31.07', quoteVolume: '5000000', closeTime: 1_700_000_000_500 }), { status: 200 }) : new Response(JSON.stringify([
   { symbol: 'QUIETUSDT', price: '12.50', time: 1_700_000_000_000 },
   { symbol: 'OTHERUSDT', price: '3.00', time: 1_700_000_000_000 },
 ]), { status: 200 }));
@@ -45,6 +46,19 @@ describe('Binance 첫 값(체결 없는 종목)', () => {
     st.watch({ ex: 'bn', sym: 'OTHERUSDT' }, 'row');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toBe('https://fapi.binance.com/fapi/v1/ticker/price');
+  });
+});
+
+describe('종목 상세 첫 값 + 거래대금(체결 없는 종목)', () => {
+  it('ticker/24hr 1회로 가격과 24h 거래대금을 함께 채운다', async () => {
+    const st = await import('../src/client/store');
+    st.watch({ ex: 'bn', sym: 'DETAILUSDT' }, 'detail', () => {});
+    await (await import('../src/client/seed24')).seed24('DETAILUSDT');
+    const v = st.get('DETAILUSDT');
+    expect(v?.px).toBe(31.07);
+    expect(v?.vol).toBe(5_000_000);
+    const calls = fetchMock.mock.calls.map((c) => String((c as unknown[])[0]));
+    expect(calls.filter((u) => u.includes('/ticker/24hr'))).toEqual(['https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=DETAILUSDT']);
   });
 });
 

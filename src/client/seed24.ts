@@ -1,0 +1,14 @@
+// 종목 상세 첫 값 + 24h 거래대금: 전 종목 ticker/price 대신 그 심볼 하나의 REST /fapi/v1/ticker/24hr(weight 1)로 최근 체결가와 quoteVolume을 함께.
+// @ticker(거래대금)는 체결이 있을 때만 오므로, 체결이 뜸한 종목은 이게 없으면 "거래소별 가격"의 거래대금이 "—"로 남는다.
+// 페이지 진입당 1회, 같은 심볼은 탭당 60초에 1번(sessionStorage wg:t24:심볼), 418/429 차단 상태 준수. <head>에서 먼저 보낸 요청(window.__wgT24, EarlyWs.astro)을 넘겨받는다
+import { BN_T24 } from '../lib/feedplan';
+import { restOnce, putRest } from './store';
+
+type T24 = { symbol: string; lastPrice: string; quoteVolume: string; closeTime: number };
+export function seed24(sym: string): Promise<void> {
+  const w = window as any, pre = w.__wgT24 as { sym: string; p: Promise<Response | null> } | undefined;
+  if (pre?.sym === sym) w.__wgT24 = undefined;
+  return restOnce<T24>(`wg:t24:${sym}`, pre?.sym === sym ? pre.p : undefined, `${BN_T24}?symbol=${sym}`).then((d) => {
+    if (d?.symbol === sym) putRest(sym, +d.lastPrice, +d.closeTime || 0, +d.quoteVolume);
+  });
+}

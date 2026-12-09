@@ -156,13 +156,13 @@ export const STOCK_COPY = {
     reconnect: '다시 연결하는 중', regular: '지금은 정규장 거래 중 · 이 가격은 해외 선물 기준이에요',
     range: (lo: string, hi: string) => `최근 24시간 저 ${lo} — 고 ${hi}`,
     acc: (mae: string, all: boolean) => `지난 주말 선물 가격은 월요일 정규장 시작 직후와 평균 ${mae}% 달랐어요${all ? '(전체 평균)' : ''}`,
-    main: '메인', vsMain: '메인 대비', now: '지금', next: '다음',
+    main: '메인', vsMain: '메인 대비', now: '지금', next: '다음', traded: '체결',
   },
   en: {
     reconnect: 'Reconnecting', regular: 'Regular session is open · this price is from offshore futures',
     range: (lo: string, hi: string) => `24h low ${lo} — high ${hi}`,
     acc: (mae: string, all: boolean) => `Weekend futures were ${mae}% off Monday’s regular open on average${all ? ' (all tickers)' : ''}`,
-    main: 'Main', vsMain: 'vs main', now: 'Now', next: 'Next',
+    main: 'Main', vsMain: 'vs main', now: 'Now', next: 'Next', traded: 'trade',
   },
 };
 

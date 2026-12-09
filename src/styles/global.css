@@ -189,8 +189,11 @@ html[data-theme=light] .ic:not(.icf){box-shadow:0 0 0 1px var(--line)}
 .bpop[hidden]{display:none}
 .px2{font-size:15px;font-weight:600;letter-spacing:0;color:var(--mu)}
 .rgn{margin-top:4px;font-size:12px;color:var(--mu)}
-.rgn[hidden],.btm[hidden]{display:none}
-.btm{font-size:12px;color:var(--lb)}
+.rgn[hidden],.btm[hidden],#btw[hidden]{display:none}
+/* 상태 줄 오른쪽 "거래소 · 15:14:41 체결": 10분 넘게 체결이 없으면 보조 색. 새 체결마다 점이 0.4초 밝게 */
+.stl .btm{flex:none;margin-left:-4px;white-space:nowrap;color:var(--tx)}.stl .btm.old{color:var(--lb)}
+.stl .dot.fl{animation:fl .4s ease-out,pl 2s ease-in-out infinite}
+@keyframes fl{0%{transform:scale(1.6);filter:brightness(1.7)}}
 .rg{margin-top:12px;font-size:12px;color:var(--lb)}
 .rg[hidden]{display:none}
 .rg-b{position:relative;height:4px;margin-top:6px;border-radius:2px;background:var(--line)}
@@ -280,7 +283,7 @@ html[data-theme=light] .tabs button[aria-pressed=true]{color:var(--badge-tx)}
   .sp-c{height:280px}
   .ad{height:90px}
 }
-@media (prefers-reduced-motion:reduce){.dot.pl,.sk,.skr [data-f]{animation:none}}
+@media (prefers-reduced-motion:reduce){.dot.pl,.dot.fl,.sk,.skr [data-f]{animation:none}}
 html[data-theme=light] .star[aria-pressed=true]{color:#C98500}
 /* 관심종목 편집 모드: 손잡이·삭제 버튼, 별·가격·스파크라인 숨김 */
 .wl-ed{font-size:14px;font-weight:600;min-height:32px;padding:0 4px}

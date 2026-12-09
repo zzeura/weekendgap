@@ -13,9 +13,23 @@ export const BN_WS = (path: 'market' | 'public') => `wss://fstream.binance.com/$
 //  - Hyperliquid: activeAssetCtx.markPx(웹 화면 헤더의 "Mark")
 /** 첫 값용 REST(전 종목 최근 체결가, weight 2). 페이지 로드당 1회·탭당 60초에 1번: store.ts seedBn, EarlyWs.astro */
 export const BN_TP = 'https://fapi.binance.com/fapi/v1/ticker/price';
+/** 종목 상세 첫 값 + 24h 거래대금(심볼 1개, weight 1). ?symbol=XXX. 페이지 진입당 1회: store.ts seed24, EarlyWs.astro */
+export const BN_T24 = 'https://fapi.binance.com/fapi/v1/ticker/24hr';
 export const bnMark = (sym: string) => `${sym.toLowerCase()}@markPrice@1s`;
 export const bnTicker = (sym: string) => `${sym.toLowerCase()}@ticker`;
 export const bnTrade = (sym: string) => `${sym.toLowerCase()}@aggTrade`;
 export const bnMini = (sym: string) => `${sym.toLowerCase()}@miniTicker`;
 export const bnUrl = (path: 'market' | 'public', streams: string[]) => `${BN_WS(path)}?streams=${streams.join('/')}`;
 
+
+/**
+ * 대표(헤드라인) 거래소를 다음 순위로 넘길지. 대표 거래소는 빌드 때 24h 거래대금 1위로 정해 두고(실시간 거래대금으로 바꾸지 않는다),
+ * 거래대금을 못 받았거나(체결이 뜸한 종목) 값이 아직 없다는 이유만으로는 바꾸지 않는다.
+ *  - Binance: 접속 불가(첫 연결 실패)거나, 12초 넘게 값이 없고 소켓도 닫혀 있을 때만
+ *  - Hyperliquid: 구독하면 바로 현재 값을 주므로 12초 넘게 값이 없으면(점검 등)
+ */
+export function headDead(ex: 'hl' | 'bn', s: { binanceDown: boolean; hasVal: boolean; connected: boolean; waitedMs: number }): boolean {
+  if (ex === 'bn' && s.binanceDown) return true;
+  if (s.hasVal || s.waitedMs <= 12_000) return false;
+  return ex === 'hl' || !s.connected;
+}

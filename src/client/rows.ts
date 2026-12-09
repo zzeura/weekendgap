@@ -5,7 +5,7 @@
 // - 연결이 끊기면 마지막 값을 흐리게(.aged). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
 import { pricePair, moveOf, rateFor, type Dir } from '../lib/format';
 import { setDigits } from './flash';
-import { watch, get, last, onState, isBinanceDown, debugSrc, type Ex } from './store';
+import { watch, get, last, onState, isBinanceDown, type Ex } from './store';
 import { fetchBase, cachedBase } from './base';
 import { liveChg } from './state';
 import { bag } from './page';
@@ -57,19 +57,9 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   const firstShown = new Promise<void>((r) => { firstRes = r; });
   const lastPx = new Map<string, number>();
 
-  // ?debug=1: 행마다 가격 출처(REST·mini·trade·HL)와 받은 시각(KST)을 작게. 값이 없으면 "없음"
-  const DBG = new URLSearchParams(location.search).get('debug') === '1';
-  function dbg(els: NodeListOf<HTMLElement>, v: { ex: Ex; sym: string }) {
-    const s = debugSrc(v.sym);
-    const src = !s ? '없음' : v.ex === 'hl' ? 'HL' : s.kind === 'rest' ? 'REST' : s.kind === 'ticker' ? 'mini' : s.kind;
-    const d = s ? new Date(s.at + 9 * 3_600_000).toISOString().slice(11, 19) : '';
-    const txt = `${src} ${d}${s && !s.ok ? ' 무효' : ''} · ${v.sym}`;
-    els.forEach((row) => {
-      let x = row.querySelector<HTMLElement>('.wg-dbg');
-      if (!x) { x = document.createElement('small'); x.className = 'wg-dbg'; x.style.cssText = 'display:block;font-size:9px;opacity:.7;white-space:nowrap'; (row.querySelector('.wr-p') ?? row).appendChild(x); }
-      if (x.textContent !== txt) x.textContent = txt;
-    });
-  }
+  // ?debug=1: 행마다 가격 출처·받은 시각(debug.ts, 이때만 동적 import)
+  let dbg: ((els: NodeListOf<HTMLElement>, v: { ex: Ex; sym: string }) => void) | null = null;
+  if (new URLSearchParams(location.search).get('debug') === '1') import('./debug').then((m) => { dbg = m.dbgRow; for (const t of near.keys()) paint(t); });
 
   function paint(t: string) {
     const r = hv.q[t];
@@ -77,7 +67,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     const v = venueOf(r);
     const val = get(v.sym);
     const els = document.querySelectorAll<HTMLElement>(`[data-t="${CSS.escape(t)}"]:not(button)`);
-    if (DBG) dbg(els, v);
+    dbg?.(els, v);
     if (!val) {
       // 끊김: 마지막 값이 있으면 흐리게
       if (last(v.sym)?.at) els.forEach((e) => e.classList.add('aged'));
