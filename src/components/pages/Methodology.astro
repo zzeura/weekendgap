@@ -7,6 +7,7 @@ import exp from '../../../data/base-experiment.json';
 const E = exp as any;
 const f3 = (x: number) => `${x.toFixed(3)}%`;
 import type { Lang } from '../../lib/format';
+import { WHY_OFFSHORE } from '../../lib/copy';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const ko = lang === 'ko';
@@ -23,6 +24,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <p>WeekendGap의 가격은 <b>해외 무기한선물 기반 참고가</b>예요. 공식 거래소 시세가 아니며, 아래 방식으로 계산하고 출처·시각·기준가를 항상 함께 표시해요.</p>
 
       <h2 id="sources">출처</h2>
+      <p>{WHY_OFFSHORE.ko}</p>
       <ul>
         <li><b>Hyperliquid HIP-3</b>: 주식 무기한선물을 운영하는 dex 중 지금 쓰는 곳: {dexList}. 상장폐지(isDelisted) 코인은 가격이 멈춰 있으므로 쓰지 않아요.</li>
         <li><b>Binance USDⓈ-M</b>: exchangeInfo에서 <code>contractType = TRADIFI_PERPETUAL</code>이고 <code>underlyingType</code>이 <code>EQUITY</code>(미국 상장) 또는 <code>KR_EQUITY</code>(한국 상장)인 USDT 계약만 써요. 원자재·FX·비상장(PREMARKET)·홍콩/대만/중국 주식은 제외해요.</li>
@@ -32,7 +34,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <h2 id="realtime">실시간 갱신</h2>
       <p>가격은 서버를 거치지 않고 <b>방문자 브라우저가 거래소에 직접</b> 받아요(레이트리밋이 IP 단위이고, Binance는 미국 IP를 차단하기 때문). 페이지마다 Hyperliquid WebSocket 1개와 Binance WebSocket 1개(<code>/market</code>: 종목 페이지는 체결(aggTrade)·티커·펀딩, 목록은 전 종목 미니 티커 하나)를 써요. Binance에 연결할 수 없으면 Binance 값은 조용히 빼고 Hyperliquid만으로 계산해요.</p>
       <ul>
-        <li>가격은 WebSocket으로만 받아요(REST·서버 저장값·브라우저 저장값을 가격으로 쓰지 않음). 첫 실시간 값이 오기 전에는 빈 자리(스켈레톤)로 둬요.</li>
+        <li>가격은 WebSocket으로 받아요(서버 저장값·브라우저 저장값을 가격으로 쓰지 않음). Binance 체결 스트림은 체결이 있을 때만 오므로, 페이지에 들어올 때 거래소 REST로 최근 체결가를 한 번 받아 바로 보여 줘요(목록은 전 종목 1회, 종목 페이지는 그 종목 1회·거래대금 포함, 같은 탭 60초 안에는 다시 받지 않음). 첫 값이 오기 전에는 빈 자리(스켈레톤)로 둬요.</li>
         <li>종목 페이지는 메인 거래소만 먼저 연결하고, 다른 거래소는 첫 가격 표시 뒤에 연결해요. 사이트 안에서 이동하면 연결과 받은 값을 그대로 이어 써요.</li>
         <li>목록은 화면에 보이는 행만 구독해요.</li>
         <li>연결이 끊기면 점이 회색으로 바뀌고 "재연결 중"을 표시해요. 마지막 값은 흐리게 두다가 10초 넘게 끊기면 빈 자리로 바꿔요.</li>
@@ -119,6 +121,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <h1>How prices work</h1>
       <p>Prices are <b>reference prices derived from offshore perpetual futures</b>, not official quotes.</p>
       <h2 id="sources">Sources</h2>
+      <p>{WHY_OFFSHORE.en}</p>
       <p>Hyperliquid HIP-3 dexes ({dexList}) and Binance USDⓈ-M contracts with <code>contractType = TRADIFI_PERPETUAL</code> and <code>underlyingType</code> EQUITY or KR_EQUITY. {nUS} US and {nKR} Korean tickers.</p>
       <h2 id="formula">Formula</h2>
       <p>Price = each exchange's latest trade, the same number its app shows in the header (Binance: last trade; Hyperliquid: the header Mark price), from the top-24h-volume exchange. Change = price / base − 1, where base is the estimated last regular-session close (DST and holidays applied); it can differ from the exchange app's 24h change. Indices are shown in points.</p>

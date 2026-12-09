@@ -7,7 +7,7 @@
 import { onPage, bag } from './page';
 import { readHv, startRows } from './rows';
 import { watch, get, connected, onState, type Ex } from './store';
-import { stockStatusText } from '../lib/market-session';
+import { stockStatusText } from '../lib/status-text';
 import { usd } from '../lib/format';
 import { venueShort } from '../lib/venues';
 import { exFetch, blockedUntil } from '../lib/exrest';

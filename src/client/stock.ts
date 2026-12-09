@@ -9,7 +9,8 @@ import type { FxInfo } from '../lib/fx';
 import { STOCK_COPY } from '../lib/copy';
 import { pushRecent } from '../lib/watchlist';
 import { get as pget, set as pset } from './prefs';
-import { stockStatusText, marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
+import { marketStatus, segLabels, usDayNote, basisWord, tradeCard } from '../lib/market-session';
+import { stockStatusText } from '../lib/status-text';
 import { lastClose, type Market } from '../lib/market';
 import { venueShort, dupEx } from '../lib/venues';
 import { API_BASE } from '../config';
@@ -191,7 +192,8 @@ onPage('stock', (root) => {
     const w = el('btw'), x = el('stx'), l = el('stl');
     if (!w || !x || !l || el('btm')?.hidden) return;
     w.hidden = false;
-    w.hidden = x.scrollWidth > x.clientWidth || l.scrollWidth > l.clientWidth;
+    const v = el('svn');
+    w.hidden = x.scrollWidth > x.clientWidth || l.scrollWidth > l.clientWidth || (!!v && v.scrollWidth > v.clientWidth);
   }
   b.add(onState(() => { status(); failover(); }));
   b.add(clock.after(12_500, failover)); // 메인 거래소에서 12초 동안 값이 하나도 없으면 다음 순위로

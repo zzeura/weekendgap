@@ -42,7 +42,7 @@ interface Def { tz: string; open: string; close: string; closed: Record<string, 
 const DEFS = holidays as unknown as Record<Market, Def>;
 const DAY = 86_400_000;
 const MIN = 60_000;
-const TZ: Record<Market, string> = { US: 'America/New_York', KR: 'Asia/Seoul' };
+export const TZ: Record<Market, string> = { US: 'America/New_York', KR: 'Asia/Seoul' };
 
 const hm = (s: string) => s.split(':').map(Number) as [number, number];
 const shift = (y: number, m: number, d: number, n: number) => {
@@ -176,22 +176,6 @@ export function marketStatus(mkt: Market, now: number, lang: 'ko' | 'en' = 'ko')
   };
 }
 
-/** 종목 페이지 상태 줄: 열림 "정규장 선물가", 닫힘 "주말 선물가 · 월 10:00 개장", 틈 "곧 정규장(09:00)" */
-export function stockStatusText(mkt: Market, now: number, lang: 'ko' | 'en' = 'ko'): string {
-  const s = marketStatus(mkt, now, lang);
-  if (s.current) return lang === 'ko' ? `${sessionName(s.current.name)} 선물가` : `${sessionName(s.current.name, 'en')} futures`;
-  if (s.session === 'break') return s.label.split(' · ')[1];
-  const w = s.holiday ? (lang === 'ko' ? '휴장' : 'Holiday') : closureWord(mkt, now, lang);
-  const when = whenText(now, s.next.start, lang);
-  return lang === 'ko' ? `${w} 선물가 · ${when} 개장` : `${w} futures · opens ${when}`;
-}
-/** 닫힌 구간에 토·일이 끼어 있으면 '주말', 아니면 '야간'(평일 밤에는 미국이 끊김 없으므로 주로 한국) */
-function closureWord(mkt: Market, now: number, lang: 'ko' | 'en') {
-  const wd = localParts(TZ[mkt], now).wd;
-  const l = localParts(TZ[mkt], now);
-  const weekend = wd === 0 || wd === 6 || (wd === 5 && (mkt === 'US' ? l.h >= 20 : l.h >= 20)) || (wd === 1 && mkt === 'KR' && l.h < 8);
-  return lang === 'ko' ? (weekend ? '주말' : '야간') : (weekend ? 'Weekend' : 'Overnight');
-}
 
 /** 다음 거래 카드 카운트다운: "월요일 주간거래 개장까지 3시간 12분" (열려 있으면 다음 구간 기준) */
 export function countdownText(mkt: Market, now: number, lang: 'ko' | 'en' = 'ko'): string {
