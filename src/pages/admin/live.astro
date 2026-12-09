@@ -1,6 +1,7 @@
 ---
 // 관리 화면: 실시간 접속(한국어, 다크, 모바일 우선). /admin/*은 Cloudflare Access 검증 뒤에만 열린다(functions/_middleware.ts, fail closed).
-// 사이트 공통 레이아웃·스크립트(가격 소켓·접속 세기)는 쓰지 않는다. 데이터는 /api/admin/live(5초마다).
+// 사이트 공통 레이아웃·스크립트(가격 소켓·접속 세기)는 쓰지 않는다 → 이 화면은 접속 수에 잡히지 않는다(하단 안내). 데이터는 /api/admin/live(5초마다).
+// 클래스는 adm- 접두사(global.css의 .ad = 광고 칸 높이 100px·점선·overflow hidden과 겹치지 않게). innerHTML로 넣는 줄도 꾸미도록 is:global.
 // noindex, sitemap 제외(src/pages/sitemap.xml.ts는 목록에 없는 경로를 넣지 않는다), 별도 매니페스트(/admin/manifest.webmanifest).
 import '../../styles/global.css';
 import { ADMIN_COPY as A } from '../../lib/copy';
@@ -18,38 +19,47 @@ import { ADMIN_COPY as A } from '../../lib/copy';
 <link rel="manifest" href="/admin/manifest.webmanifest" crossorigin="use-credentials" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content={A.appName} />
-<style>
-  .ad{max-width:560px;margin:0 auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
-  .ad h1{font-size:15px;color:var(--mu);font-weight:600;margin-bottom:12px}
-  .ad .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
-  .ad h2{font-size:13px;color:var(--mu);font-weight:600;margin-bottom:8px}
-  .big{display:flex;align-items:center;gap:12px;font-size:56px;font-weight:800;letter-spacing:-.02em;line-height:1}
-  .big small{font-size:20px;font-weight:600;color:var(--mu)}
-  .dot{width:12px;height:12px;border-radius:50%;background:var(--live);flex:none}
-  .dot.off{background:var(--lb)}
-  .pk{font-size:22px;font-weight:700}.pk small{font-size:13px;color:var(--mu);font-weight:500;margin-left:6px}
-  .ls{list-style:none;margin:0;padding:0}
-  .ls li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
-  .ls li:first-child{border-top:0}
-  .ls b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .ls span{color:var(--mu);flex:none}
-  .bar{height:6px;border-radius:3px;background:var(--sk);margin-top:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--brand)}
-  .rf li{display:block}.rf .row2{display:flex;justify-content:space-between}
-  svg{display:block;width:100%;height:96px}
-  .ax{display:flex;justify-content:space-between;color:var(--lb);font-size:12px;margin-top:4px}
-  .msg{color:var(--mu)}
+<style is:global>
+  .adm{max-width:560px;margin:0 auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));height:auto;overflow:visible;border:0}
+  .adm h1{font-size:15px;color:var(--mu);font-weight:600;margin:0 0 12px}
+  .adm-c{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px;min-width:0}
+  .adm h2{font-size:13px;color:var(--mu);font-weight:600;margin:0 0 8px}
+  .adm-big{display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:48px;font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:0;min-height:54px}
+  .adm-big.sk{width:140px}
+  .adm-big.adm-e{font-size:16px;font-weight:600;line-height:1.4;color:var(--mu);min-height:0}
+  .adm-dot{width:12px;height:12px;border-radius:50%;background:var(--live);flex:none}
+  .adm-dot.off{background:var(--lb)}
+  .adm-msg{color:var(--mu);font-size:13px;margin:8px 0 0}
+  .adm-5m{margin-top:12px}
+  .adm-5m svg{display:block;width:100%;height:40px}
+  .adm-pk{font-size:22px;font-weight:700;margin:0}.adm-pk small{font-size:13px;color:var(--mu);font-weight:500;margin-left:6px}
+  .adm-ls{list-style:none;margin:0;padding:0}
+  .adm-ls li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);min-width:0}
+  .adm-ls li:first-child{border-top:0}
+  .adm-ls b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .adm-ls span{color:var(--mu);flex:none}
+  .adm-bar{height:6px;border-radius:3px;background:var(--sk);margin-top:4px;overflow:hidden}.adm-bar i{display:block;height:100%;background:var(--brand)}
+  .adm-rf li{display:block}.adm-row{display:flex;justify-content:space-between;gap:12px}
+  .adm-g{display:block;width:100%;height:96px}
+  .adm-ax{display:flex;justify-content:space-between;color:var(--lb);font-size:12px;margin-top:4px}
+  .adm-note{color:var(--lb);font-size:12px;line-height:1.5;margin:4px 2px 0}
 </style>
 </head>
 <body>
-<main class="ad" id="ad" data-unit={A.unit} data-none={A.none} data-wait={A.wait} data-err={A.err}>
+<main class="adm" id="adm" data-unit={A.unit} data-none={A.none} data-err={A.err} data-recent={A.recent}>
   <h1>{A.appName}</h1>
-  <section class="card"><h2>{A.now}</h2><p class="big num"><i class="dot off" id="dot"></i><span id="n">—</span><small>{A.unit}</small></p><p class="msg" id="msg" hidden></p></section>
-  <section class="card"><h2>{A.peak}</h2><p class="pk num"><span id="pk">—</span><small id="pkt"></small></p></section>
-  <section class="card"><h2>{A.pages}</h2><ul class="ls" id="top"></ul></section>
-  <section class="card"><h2>{A.refs}</h2><ul class="ls rf" id="refs"></ul></section>
-  <section class="card"><h2>{A.hist}</h2><svg id="g" viewBox="0 0 288 96" preserveAspectRatio="none" aria-hidden="true"></svg><div class="ax"><span>24시간 전</span><span id="gmax"></span><span>지금</span></div></section>
+  <section class="adm-c"><h2>{A.now}</h2>
+    <p class="adm-big num sk" id="nw" aria-live="polite"><i class="adm-dot off" id="dot"></i><span id="n">00</span></p>
+    <p class="adm-msg" id="msg" hidden></p>
+    <div class="adm-5m"><svg id="g5" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true"></svg><div class="adm-ax"><span id="l5">{A.recent}</span><span>지금</span></div></div>
+  </section>
+  <section class="adm-c"><h2>{A.peak}</h2><p class="adm-pk num"><span id="pk">—</span><small id="pkt"></small></p></section>
+  <section class="adm-c"><h2>{A.pages}</h2><ul class="adm-ls" id="top"></ul></section>
+  <section class="adm-c"><h2>{A.refs}</h2><ul class="adm-ls adm-rf" id="refs"></ul></section>
+  <section class="adm-c"><h2>{A.hist}</h2><svg class="adm-g" id="g" viewBox="0 0 288 96" preserveAspectRatio="none" aria-hidden="true"></svg><div class="adm-ax"><span>24시간 전</span><span id="gmax"></span><span>지금</span></div></section>
+  <p class="adm-note">{A.selfNote}</p>
 </main>
-<script type="application/json" id="ac" set:html={JSON.stringify({ ref: A.ref, page: A.page })} />
+<script type="application/json" id="ac" set:html={JSON.stringify({ ref: A.ref, page: A.page, why: A.why })} />
 <script>
   import '../../client/admin-live';
 </script>

@@ -1,11 +1,13 @@
 // 관리 화면(/admin/live): /api/admin/live를 5초마다(탭이 보일 때만) 받아 그린다. 종목 경로는 종목명으로(/search-index.json).
+// 상태: 첫 응답 전 스켈레톤 → 숫자(0이면 "0명") / 실패면 숫자 자리에 "불러오지 못했어요 (원인)".
+// 최근 5분 추이: 이 화면이 받은 '지금 접속' 값(5초 간격, 최대 60개)을 메모리에만 둔다(저장 안 함).
 interface Live {
   ready: boolean; now?: number; top?: [string, number][]; peak?: { n: number; ts: number };
-  refs?: Record<string, number>; hist: [number, number][];
+  refs?: Record<string, number>; hist: [number, number][]; reason?: string; status?: number;
 }
-const root = document.getElementById('ad')!;
+const root = document.getElementById('adm')!;
 const D = root.dataset;
-const C = JSON.parse(document.getElementById('ac')!.textContent!) as { ref: Record<string, string>; page: Record<string, string> };
+const C = JSON.parse(document.getElementById('ac')!.textContent!) as { ref: Record<string, string>; page: Record<string, string>; why: Record<string, string> };
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const hm = (ts: number) => { const d = new Date(ts + 9 * 3_600_000); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
@@ -18,12 +20,34 @@ function pageName(p: string) {
   if (m) return `${names.get(m[2].toUpperCase()) ?? m[2]}${m[1] === 'en' ? ' (영문)' : ''}`;
   return p;
 }
+const why = (k: string, status?: number) => (k === 'http' && status ? `${C.why.http} ${status}` : C.why[k] ?? k);
+
+const recent: [number, number][] = [];
+function drawRecent() {
+  const t0 = Date.now() - 300_000;
+  while (recent.length && recent[0][0] < t0) recent.shift();
+  const max = Math.max(1, ...recent.map((r) => r[1]));
+  const d = recent.map(([ts, n], i) => `${i ? 'L' : 'M'}${((ts - t0) / 5000).toFixed(1)} ${(38 - (n / max) * 34).toFixed(1)}`).join('');
+  $('g5').innerHTML = recent.length > 1 ? `<path d="${d}" fill="none" stroke="var(--live)" stroke-width="2" vector-effect="non-scaling-stroke"/>` : '';
+  $('l5').textContent = recent.length ? `${D.recent} · 최고 ${Math.max(...recent.map((r) => r[1]))}${D.unit}` : D.recent!;
+}
+
+function fail(reason: string) {
+  const nw = $('nw');
+  nw.classList.remove('sk'); nw.classList.add('adm-e');
+  $('dot').classList.add('off');
+  $('n').textContent = `${D.err} (${reason})`;
+}
 
 function draw(x: Live) {
-  const msg = $('msg');
-  if (!x.ready) { msg.textContent = D.wait!; msg.hidden = false; $('dot').classList.add('off'); }
-  else { msg.hidden = true; $('dot').classList.remove('off'); }
-  $('n').textContent = x.ready ? String(x.now ?? 0) : '—';
+  if (!x.ready) fail(why(x.reason ?? 'do', x.status));
+  else {
+    const nw = $('nw'); nw.classList.remove('sk', 'adm-e');
+    $('dot').classList.remove('off');
+    $('n').textContent = `${x.now ?? 0}${D.unit}`;
+    recent.push([Date.now(), x.now ?? 0]);
+  }
+  drawRecent();
   $('pk').textContent = x.ready ? `${x.peak?.n ?? 0}${D.unit}` : '—';
   $('pkt').textContent = x.ready && x.peak?.n ? hm(x.peak.ts) : '';
   const top = x.top ?? [];
@@ -32,7 +56,7 @@ function draw(x: Live) {
   const tot = refs.reduce((s, [, n]) => s + n, 0);
   $('refs').innerHTML = tot ? refs.map(([k, n]) => {
     const pc = Math.round((n / tot) * 100);
-    return `<li><div class="row2"><b>${esc(C.ref[k] ?? k)}</b><span class="num">${pc}% · ${n}</span></div><div class="bar"><i style="width:${pc}%"></i></div></li>`;
+    return `<li><div class="adm-row"><b>${esc(C.ref[k] ?? k)}</b><span class="num">${pc}% · ${n}</span></div><div class="adm-bar"><i style="width:${pc}%"></i></div></li>`;
   }).join('') : `<li><span>${D.none}</span></li>`;
   // 최근 24시간(5분 단위 288칸). 빈 칸은 0이 아니라 끊김으로 둔다
   const now = Date.now(), t0 = now - 86_400_000;
@@ -53,12 +77,15 @@ let t = 0;
 async function tick() {
   clearTimeout(t);
   if (document.hidden) return;
-  try {
-    const r = await fetch('/api/admin/live', { cache: 'no-store', credentials: 'same-origin' });
-    if (!r.ok) throw new Error(String(r.status));
-    draw((await r.json()) as Live);
-  } catch {
-    const msg = $('msg'); msg.textContent = D.err!; msg.hidden = false; $('dot').classList.add('off');
+  let r: Response | null = null;
+  try { r = await fetch('/api/admin/live', { cache: 'no-store', credentials: 'same-origin' }); } catch { fail(C.why.net); }
+  if (r) {
+    if (!r.ok) fail(why('http', r.status));
+    else {
+      let x: Live | null = null;
+      try { x = (await r.json()) as Live; } catch { fail(C.why.json); }
+      if (x) draw(x);
+    }
   }
   t = window.setTimeout(tick, 5000);
 }
