@@ -2,6 +2,7 @@
 // 종목 링크 미리 구독(pointerdown·hover), 용어 ⓘ, PWA(서비스워커·홈 화면 추가 안내).
 import { get, set, syncStars, toggleWatch } from './prefs';
 import { watch, type Ex } from './store';
+import { applyInternalParam } from '../lib/internal';
 // 첫 가격과 무관한 기능은 필요할 때 불러온다(동적 import): 검색(포커스·첫 입력·'/' 키), 용어 ⓘ, PWA 안내
 const initSearch = () => {
   const q = document.getElementById('q') as HTMLInputElement | null;
@@ -11,6 +12,14 @@ const initSearch = () => {
   q.addEventListener('focus', load, { once: true });
   q.addEventListener('pointerdown', () => { import('./search-ui'); }, { once: true });
 };
+
+// 내부 접속 표시(?wg_internal=1/0): 쿠키·localStorage 저장 후 주소에서 쿼리 제거(src/lib/internal.ts)
+if (location.search.includes('wg_internal=')) {
+  let ls: Storage | null = null;
+  try { ls = localStorage; } catch { /* 저장소 불가 */ }
+  const next = applyInternalParam(location.href, { setCookie: (c) => { document.cookie = c; }, ls });
+  if (next !== null) history.replaceState(history.state, '', next);
+}
 
 const root = document.documentElement;
 const w = window as any;

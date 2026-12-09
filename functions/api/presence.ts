@@ -15,7 +15,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     if (v) h.set(k, v);
   }
   try {
-    return await env.CRON.fetch('https://cron/presence', { headers: h });
+    // 내부 접속(나·테스트 브라우저) 표시만 넘긴다(?i=1)
+    const i = new URL(request.url).searchParams.get('i') === '1' ? '?i=1' : '';
+    return await env.CRON.fetch(`https://cron/presence${i}`, { headers: h });
   } catch {
     return new Response('Not found', { status: 404 });
   }

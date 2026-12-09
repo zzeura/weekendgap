@@ -1,5 +1,6 @@
 ---
 // 관리 화면: 실시간 접속(한국어, 다크, 모바일 우선). /admin/*은 Cloudflare Access 검증 뒤에만 열린다(functions/_middleware.ts, fail closed).
+// 숫자는 모두 실제 접속자 기준(내부 표시 ?wg_internal=1 브라우저 제외, 제외 수는 큰 숫자 아래 작게).
 // 사이트 공통 레이아웃·스크립트(가격 소켓·접속 세기)는 쓰지 않는다 → 이 화면은 접속 수에 잡히지 않는다(하단 안내). 데이터는 /admin/api/live(5초마다, Access 보호 경로 안).
 // 클래스는 adm- 접두사(global.css의 .ad = 광고 칸 높이 100px·점선·overflow hidden과 겹치지 않게). innerHTML로 넣는 줄도 꾸미도록 is:global.
 // noindex, sitemap 제외(src/pages/sitemap.xml.ts는 목록에 없는 경로를 넣지 않는다), 별도 매니페스트(/admin/manifest.webmanifest).
@@ -46,10 +47,11 @@ import { ADMIN_COPY as A } from '../../lib/copy';
 </style>
 </head>
 <body>
-<main class="adm" id="adm" data-unit={A.unit} data-none={A.none} data-err={A.err} data-auth={A.authFail} data-recent={A.recent}>
+<main class="adm" id="adm" data-unit={A.unit} data-none={A.none} data-err={A.err} data-auth={A.authFail} data-recent={A.recent} data-excl={A.excl}>
   <h1>{A.appName}</h1>
   <section class="adm-c"><h2>{A.now}</h2>
     <p class="adm-big num sk" id="nw" aria-live="polite"><i class="adm-dot off" id="dot"></i><span id="n">00</span></p>
+    <p class="adm-msg" id="ex" hidden></p>
     <p class="adm-msg" id="msg" hidden></p>
     <div class="adm-5m"><svg id="g5" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true"></svg><div class="adm-ax"><span id="l5">{A.recent}</span><span>지금</span></div></div>
   </section>

@@ -1,9 +1,10 @@
 // 관리 화면(/admin/live): /admin/api/live(Access 보호 경로 안)를 5초마다(탭이 보일 때만) 받아 그린다. 종목 경로는 종목명으로(/search-index.json).
+// 모든 숫자는 실제 접속자(내부 제외) 기준. 내부 접속이 있으면 큰 숫자 아래에 "(나·테스트 n명 제외)".
 // 상태: 첫 응답 전 스켈레톤 → 숫자(0이면 "0명") / 인증 실패(본문 없는 404) "로그인 확인 실패…" / 인증 뒤 실패 "불러오지 못했어요 (오류 코드)".
 // 기록이 없는 카드는 "아직 기록 없음".
 // 최근 5분 추이: 이 화면이 받은 '지금 접속' 값(5초 간격, 최대 60개)을 메모리에만 둔다(저장 안 함).
 interface Live {
-  ready: boolean; now?: number; top?: [string, number][]; peak?: { n: number; ts: number };
+  ready: boolean; now?: number; internal?: number; top?: [string, number][]; peak?: { n: number; ts: number };
   refs?: Record<string, number>; hist: [number, number][]; error?: string; status?: number;
 }
 const root = document.getElementById('adm')!;
@@ -35,6 +36,7 @@ function drawRecent() {
 function fail(text: string) {
   const nw = $('nw');
   nw.classList.remove('sk'); nw.classList.add('adm-e');
+  $('ex').hidden = true;
   $('dot').classList.add('off');
   $('n').textContent = text;
 }
@@ -45,6 +47,10 @@ function draw(x: Live) {
     const nw = $('nw'); nw.classList.remove('sk', 'adm-e');
     $('dot').classList.remove('off');
     $('n').textContent = `${x.now ?? 0}${D.unit}`;
+    // 큰 숫자 = 실제 접속자(내부 제외). 내부가 있을 때만 제외 수를 작게
+    const ex = $('ex'), k = x.internal ?? 0;
+    ex.hidden = !(k > 0);
+    ex.textContent = k > 0 ? D.excl!.replace('{n}', String(k)) : '';
     recent.push([Date.now(), x.now ?? 0]);
   }
   drawRecent();

@@ -177,7 +177,8 @@ export const ADMIN_COPY = {
   now: '지금 접속 중', peak: '오늘 최고 동시 접속', pages: '지금 보고 있는 페이지', refs: '오늘 유입 경로', hist: '최근 24시간 동시 접속(5분 단위)',
   unit: '명', none: '아직 기록 없음', err: '불러오지 못했어요', authFail: '로그인 확인 실패(새로고침 또는 다시 로그인)',
   recent: '최근 5분 추이(이 화면을 연 뒤부터)',
-  selfNote: '이 관리 화면은 접속 수에 들어가지 않아요. 내 접속은 홈·종목 같은 일반 페이지를 열었을 때만 잡혀요(관리자도 빼지 않아요).',
+  excl: '(나·테스트 {n}명 제외)',
+  selfNote: '이 관리 화면은 접속 수에 들어가지 않아요. 내 브라우저·테스트 브라우저는 weekendgap.com/?wg_internal=1로 한 번 열어 두면 모든 숫자에서 빠져요(?wg_internal=0이면 해제).',
   ref: { blind: '블라인드', google: '구글', naver: '네이버', kakao: '카카오', direct: '직접', other: '기타' } as Record<string, string>,
   page: { '/ko': '홈', '/en': '홈(영문)', '/ko/stocks': '전체 종목', '/ko/methodology': '가격 안내', '/ko/accuracy': '정확도 기록' } as Record<string, string>,
 };

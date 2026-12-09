@@ -9,6 +9,7 @@
 - **바이낸스 웹소켓 한도는 공식 문서(USDⓈ-M Websocket Market Streams) 기준으로 분기마다 확인**. 2026-12 기준: 연결 1개 24시간 유효(만료 시 끊김), 서버 ping 3분마다·10분 안에 pong 없으면 끊김, 연결당 들어오는 메시지 초당 10개(ping·pong·구독 메시지 포함, 넘으면 끊김·반복 시 IP 차단), 연결당 스트림 최대 1024개, 경로는 /market·/public·/private. IP당 연결 수 한도는 선물 문서에서 확인 못 함(현물은 IP당 5분 300회 연결 시도). 스토어는 구독 변경을 250ms로 묶고 앱 ping은 5초마다 1건
 - **바이낸스 REST 최소화**(IP 밴 위험): 개발 중 반복 호출·새로고침 테스트 금지. 418/429 차단 상태(`src/lib/exrest.ts`)를 지킨다. 로컬 빌드 확인은 `WG_SKIP_REFRESH=1 npm run build:pages`(거래소 REST 안 부름).
 - 공식 시세(KRX·NXT·미국 거래소) 표시 금지. Nasdaq/Yahoo/Naver/증권사 비공식 API 금지. 데이터 출처는 이용 약관(상업적 이용) 먼저 확인.
+- **운영 사이트를 자동으로 여는 모든 도구는 wg_internal 표시 필수**(쿠키 `wg_internal=1` + localStorage `wg:internal`=`1`, Playwright는 `scripts/lib/internal.ts`의 `markInternal(context)`를 페이지 열기 전에, curl은 `-b wg_internal=1`). 사람 브라우저는 `weekendgap.com/?wg_internal=1` 한 번(해제 `=0`). /admin/live 숫자는 실제 접속자(내부 제외) 기준.
 - 텔레메트리는 개인정보 없이, IP는 해시만·14일 뒤 삭제. 쓰기 많은 기록은 KV가 아니라 D1(KV 무료 쓰기 1,000회/일). cron KV 쓰기는 값이 바뀔 때만.
 - 범위: 주식·ETF·지수 선물(원자재·환율 선물 제외).
 

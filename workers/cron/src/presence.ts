@@ -1,13 +1,14 @@
 // 실시간 접속 세기 Durable Object(SQLite 기반, 무료 플랜 호환). 인스턴스 하나('global')가 사이트 전체 연결을 받는다.
 // - WebSocket Hibernation API: 연결을 붙잡고 있어도 메시지가 없을 때는 잠들어 과금 시간이 거의 없다. 연결 수 = 지금 접속 중.
-// - 소켓마다 지금 경로만 붙여 둔다(serializeAttachment). IP·식별자는 받지도 저장하지도 않는다.
+// - 소켓마다 지금 경로와 내부 여부(i: 나·테스트 브라우저, ?i=1로 연결)만 붙여 둔다(serializeAttachment). IP·식별자는 받지도 저장하지도 않는다.
+// - 지금 접속·오늘 최고·페이지·유입은 실제 접속자(내부 제외) 기준. 내부 수는 따로(internal).
 // - 오늘(KST) 최고 동시 접속·유입 경로 집계는 DO 저장소(SQLite)에. 유입은 탭의 첫 연결 때 브라우저가 보낸 referrer 호스트로만 분류하고 호스트는 버린다.
 // - 5분마다 cron(scheduled)이 /tick을 불러 D1 presence_5m에 1행(하루 288행). 14일 지난 행은 cron이 지운다.
 // - /stats: 관리 화면(/admin/api/live, Cloudflare Access로 잠금)이 서비스 바인딩으로만 부른다. 이 Worker는 공개 주소가 없다(workers_dev = false).
 import { DurableObject } from 'cloudflare:workers';
+import { countAtts, type Att } from './presence-count';
 
 interface Env { DB: D1Database }
-type Att = { p: string | null };
 
 export const REF_KEYS = ['blind', 'google', 'naver', 'kakao', 'direct', 'other'] as const;
 type Ref = (typeof REF_KEYS)[number];
@@ -46,22 +47,17 @@ export class Presence extends DurableObject<Env> {
     const refs = this.getSt<{ day: string; c: Partial<Record<Ref, number>> }>('refs', { day, c: {} });
     return { day, peak: peak.day === day ? peak : { day, n: 0, ts: now }, refs: refs.day === day ? refs : { day, c: {} } };
   }
+  private counts() { return countAtts(this.ctx.getWebSockets().map((s) => s.deserializeAttachment() as Att | null)); }
   private bumpPeak(now: number) {
-    const n = this.ctx.getWebSockets().length;
+    const n = this.counts().real;
     const t = this.today(now);
     if (n > t.peak.n) this.setSt('peak', { day: t.day, n, ts: now }); // 새 최고일 때만 쓴다
   }
 
   private snapshot(now: number) {
-    const socks = this.ctx.getWebSockets();
-    const paths = new Map<string, number>();
-    for (const s of socks) {
-      const a = s.deserializeAttachment() as Att | null;
-      if (a?.p) paths.set(a.p, (paths.get(a.p) ?? 0) + 1);
-    }
-    const top = [...paths].sort((a, z) => z[1] - a[1]).slice(0, 10);
+    const c = this.counts();
     const t = this.today(now);
-    return { now: socks.length, top, peak: { n: t.peak.n, ts: t.peak.ts }, refs: t.refs.c, day: t.day };
+    return { now: c.real, internal: c.internal, top: c.top, peak: { n: t.peak.n, ts: t.peak.ts }, refs: t.refs.c, day: t.day };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -71,16 +67,17 @@ export class Presence extends DurableObject<Env> {
       if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('expected websocket', { status: 426 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ p: null } satisfies Att);
-      this.bumpPeak(now);
+      const internal = url.searchParams.get('i') === '1';
+      pair[1].serializeAttachment((internal ? { p: null, i: 1 } : { p: null }) satisfies Att);
+      if (!internal) this.bumpPeak(now);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (url.pathname === '/stats') return Response.json(this.snapshot(now));
     if (url.pathname === '/tick') {
       const s = this.snapshot(now);
-      await this.env.DB.prepare('INSERT OR REPLACE INTO presence_5m (ts, n, top, refs, peak, peak_ts) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(Math.floor(now / 300_000) * 300_000, s.now, JSON.stringify(s.top), JSON.stringify(s.refs), s.peak.n, s.peak.ts).run();
-      return Response.json({ ok: true, n: s.now });
+      await this.env.DB.prepare('INSERT OR REPLACE INTO presence_5m (ts, n, top, refs, peak, peak_ts, internal) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(Math.floor(now / 300_000) * 300_000, s.now, JSON.stringify(s.top), JSON.stringify(s.refs), s.peak.n, s.peak.ts, s.internal).run();
+      return Response.json({ ok: true, n: s.now, internal: s.internal });
     }
     return new Response('Not found', { status: 404 });
   }
@@ -89,10 +86,11 @@ export class Presence extends DurableObject<Env> {
     if (typeof msg !== 'string' || msg.length > 300) return;
     let m: { p?: unknown; r?: unknown };
     try { m = JSON.parse(msg); } catch { return; }
+    const internal = !!(ws.deserializeAttachment() as Att | null)?.i;
     const p = cleanPath(m.p);
-    if (p) ws.serializeAttachment({ p } satisfies Att);
-    // 유입: 탭의 첫 연결에서만 r이 온다(브라우저 sessionStorage로 1회). 호스트는 분류만 하고 버린다
-    if (typeof m.r === 'string') {
+    if (p) ws.serializeAttachment((internal ? { p, i: 1 } : { p }) satisfies Att);
+    // 유입: 탭의 첫 연결에서만 r이 온다(브라우저 sessionStorage로 1회). 호스트는 분류만 하고 버린다. 내부 접속은 세지 않는다
+    if (typeof m.r === 'string' && !internal) {
       const now = Date.now();
       const t = this.today(now);
       const k = refOf(m.r.slice(0, 80));
