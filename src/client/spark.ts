@@ -2,6 +2,7 @@
 // 기준가 점선 + 라벨, y축 최소·최대 라벨, 시간대 구간 배경(애프터 / 주말·야간), 터치·호버 툴팁.
 // 선 색은 등락 숫자와 같은 move().dir(tone)만 쓴다(차트 값끼리 비교하지 않음). 0.00%면 중립.
 import { toneVar, type Dir } from '../lib/format';
+import { throttle } from '../lib/throttle';
 export interface SparkData { t0: number; step: number; px: number[] }
 export type Band = 'pre' | 'regular' | 'after' | 'night';
 
@@ -169,11 +170,12 @@ export function sparkline(o: SparkOpts) {
   const mo = new MutationObserver(() => draw());
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-us', 'data-kr'] });
 
+  const pushDraw = throttle(() => { if (tip.hidden) draw(); }, 250);
   return {
     set(d: SparkData) { data = { ...d, px: d.px.slice() }; draw(); },
     redraw: () => draw(),
     data: () => data,
-    dispose: () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(raf); },
+    dispose: () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(raf); pushDraw.cancel(); },
     /** 등락 방향(등락 숫자와 같은 move().dir). 바뀔 때만 다음 프레임에 한 번 그린다(같은 틱의 push가 먼저 그리면 생략) */
     tone(d: Dir) {
       if (d === dir) return;
@@ -190,7 +192,7 @@ export function sparkline(o: SparkOpts) {
       while (data.px.length - 1 < idx - 1 && data.px.length < 1000) data.px.push(last);
       if (idx > data.px.length - 1) data.px.push(p);
       else data.px[data.px.length - 1] = p;
-      if (tip.hidden) draw();
+      pushDraw(); // 차트는 체결마다가 아니라 최대 250ms에 한 번(숫자·등락은 rAF 즉시, stock.ts)
     },
   };
 }

@@ -23,8 +23,9 @@ export type Ex = 'hl' | 'bn';
 export interface VenueRef { ex: Ex; sym: string; dex?: string; fi?: number }
 export type Level = 'row' | 'detail';
 /** f: 펀딩비(거래소 원래 주기의 비율: HL 1시간, Binance 정산 주기), vol: 24h 거래대금(USD) */
-/** kind: 이 값을 준 곳(mark = HL markPx, trade = Binance aggTrade, ticker = Binance ticker/miniTicker의 c, rest = 첫 값 REST 최근 체결가). xt: 거래소 시각, tt: 마지막 체결 시각 */
-export interface Val { px: number; ox: number | null; f: number | null; vol: number | null; kind: 'mark' | 'trade' | 'ticker' | 'rest'; at: number; xt: number; tt: number; gen: number; key: SockKey }
+/** kind: 이 값을 준 곳(mark = HL markPx, trade = Binance aggTrade, ticker = Binance ticker/miniTicker의 c, rest = 첫 값 REST 최근 체결가). xt: 거래소 시각, tt: 마지막 체결 시각
+ *  live: 받은 뒤로 그 스트림을 계속 받고 있음. 구독 해제·숨김·소켓 끊김이면 false(그 사이 체결을 놓쳤을 수 있음) → 다시 볼 때 REST로 맞춘다 */
+export interface Val { px: number; ox: number | null; f: number | null; vol: number | null; kind: 'mark' | 'trade' | 'ticker' | 'rest'; at: number; xt: number; tt: number; gen: number; key: SockKey; live?: boolean }
 type SockKey = 'hl' | 'bn:market';
 
 const HEARTBEAT_MS = 15_000, PING_MS = 10_000, REFRESH_MS = 23 * 3600_000, HIDDEN_CLOSE_MS = 5 * 60_000, RELEASE_MS = 10_000, IDLE_CLOSE_MS = 30_000;
@@ -84,6 +85,8 @@ function put(sym: string, key: SockKey, px: number | null, ox: number | null, f:
     if (v.px !== px || v.kind !== kind || v.key !== key || !v.at) ch = true;
     // 마지막 체결 시각: 실제 체결(aggTrade T)만. REST(ticker/24hr closeTime = 통계 갱신 시각)·티커 이벤트 시각·HL(체결 시각 없음)은 쓰지 않는다
     if (kind === 'trade') v.tt = xt;
+    if (!v.live) ch = true;
+    v.live = true;
     v.px = px; v.kind = kind!; v.key = key; v.gen = gens[key]; v.at = Date.now(); v.xt = xt;
   }
   if (ox !== null && v.ox !== ox) { v.ox = ox; ch = true; }
@@ -152,7 +155,7 @@ function managed(o: SockOpts): Sock {
     s.onclose = () => {
       if (!openedAt) stats[o.ex].fail++;
       clear();
-      if (ws === s) { ws = null; gens[o.key]++; notifyState(); }
+      if (ws === s) { ws = null; gens[o.key]++; for (const v of vals.values()) if (v.key === o.key) v.live = false; notifyState(); }
       if (paused || !o.enabled()) return; // 구독이 없어 닫은 소켓은 다시 열지 않는다
       const quick = !openedAt || Date.now() - openedAt < 10_000;
       quickFails = quick ? quickFails + 1 : 0;
@@ -191,10 +194,10 @@ const releaseT = new Map<string, number>();
 const wanted = (prefix: string) => { const out: string[] = []; for (const k of refs.keys()) if (k.startsWith(prefix)) out.push(k.slice(prefix.length)); return out; };
 /** 구독이 없는 소켓은 30초 뒤 닫는다 */
 const idleT: Partial<Record<SockKey, number>> = {};
-function idleCheck(key: SockKey, prefix: string) {
+function idleCheck(key: SockKey, list: () => string[]) {
   clearTimeout(idleT[key]);
-  if (wanted(prefix).length) return;
-  idleT[key] = window.setTimeout(() => { if (!wanted(prefix).length) socks[key]?.close(); }, IDLE_CLOSE_MS);
+  if (list().length) return;
+  idleT[key] = window.setTimeout(() => { if (!list().length) socks[key]?.close(); }, IDLE_CLOSE_MS);
 }
 
 // Hyperliquid: activeAssetCtx만(마크·오라클·펀딩·24h 거래대금)
@@ -216,7 +219,7 @@ function hlSync() {
       if (c.dayNtlVlm !== undefined) putVol(m.data.coin, +c.dayNtlVlm);
     },
   });
-  idleCheck('hl', 'hl|');
+  idleCheck('hl', () => wanted('hl|'));
   if (!s.open()) { s.ensure(); return; }
   diffHl(s.send);
 }
@@ -273,24 +276,49 @@ export function seedBn(): Promise<Seed | null> {
       if (!(p > 0)) continue;
       out.set(x.symbol, [p, t]);
       // 화면에서 쓰는 심볼만 저장소에(나머지는 순위 계산용 결과로만)
-      if (listeners.has(x.symbol) || vals.has(x.symbol)) put(x.symbol, 'bn:market', p, null, null, 'rest', t);
+      if (listeners.has(x.symbol) || vals.has(x.symbol)) restPut(x.symbol, p, t);
     }
     return out;
   }).catch(() => null);
   return seedP;
 }
 
-/** REST 첫 값 넣기(종목 상세 seed24.ts): 아직 값이 없을 때만 가격, 아직 없을 때만 24h 거래대금 */
+/** REST 값 넣기: 더 최신이면 가격 교체, 지금 값이 더 최신(그 사이 체결 없음)이면 값은 두고 "최신 확인"(live)만 */
+function restPut(sym: string, px: number, xt: number) {
+  const v = vals.get(sym);
+  if (v?.at && valid(v) && xt < v.xt) { if (!v.live) { v.live = true; emit(sym); } return; }
+  put(sym, 'bn:market', px, null, null, 'rest', xt);
+}
+/** REST 값 넣기(종목 상세 seed24.ts, ticker/24hr): 가격 + 24h 거래대금(없었거나 놓친 사이였으면) */
 export function putRest(sym: string, px: number, xt: number, vol: number) {
-  if (!get(sym)) put(sym, 'bn:market', px, null, null, 'rest', xt);
-  if (vals.get(sym)?.vol == null) putVol(sym, vol);
+  const v = vals.get(sym), stale = v?.vol == null || !v.live;
+  restPut(sym, px, xt);
+  if (stale) putVol(sym, vol);
 }
-
+/** 목록 행: ticker/price(60초 캐시 규칙, 여러 행이 동시에 와도 요청 하나)로 값 채우기·맞추기 */
 function fillFromSeed(sym: string) {
-  seedBn().then((m) => { const x = m?.get(sym); if (x && !get(sym)) put(sym, 'bn:market', x[0], null, null, 'rest', x[1]); });
+  seedBn().then((m) => { const x = m?.get(sym); if (x) restPut(sym, x[0], x[1]); });
 }
+/** 종목 상세 REST(ticker/24hr) 맞추기: stock.ts가 seed24를 넣는다(홈 번들에 넣지 않으려고) */
+let detailRefresh: ((sym: string) => void) | null = null;
+export const onDetailRefresh = (f: (sym: string) => void) => { detailRefresh = f; };
+/** 값이 없거나 놓친 사이가 있는(live=false) Binance 심볼 맞추기: 상세는 ticker/24hr, 목록은 ticker/price */
+function refresh(sym: string, detail: boolean) {
+  const v = vals.get(sym);
+  if (detail) { if (!get(sym) || !v?.live || v.vol == null) detailRefresh?.(sym); }
+  else if (!get(sym) || !v?.live) fillFromSeed(sym);
+}
+const isDetail = (sym: string) => refs.has(`bn:market|${bnTrade(sym)}`);
 
-const bnStreams = () => wanted('bn:market|');
+// 숨김 탭: Binance 구독을 모두 해제(수신 자체 중단, 소켓은 유휴 30초 규칙으로 닫힘). 보이면 즉시 재구독 + 놓친 사이를 REST로 맞춘다
+const bnStreams = () => (document.hidden ? [] : wanted('bn:market|'));
+document.addEventListener('visibilitychange', () => {
+  const hidden = document.hidden;
+  if (hidden) for (const v of vals.values()) if (v.key === 'bn:market') v.live = false;
+  if (!socks['bn:market']) return;
+  bnSync();
+  if (!hidden) for (const sym of listeners.keys()) if (vals.get(sym)?.key === 'bn:market') refresh(sym, isDetail(sym));
+});
 // 구독 변경 묶음: 마지막 전송 뒤 250ms가 지났으면 바로(첫 화면 즉시), 아니면 남은 시간 뒤 한 번에(SUBSCRIBE·UNSUBSCRIBE 2건 → 초당 8건 이하, 한도 10)
 const BN_GAP_MS = 250;
 let bnT = 0, bnSent = 0;
@@ -303,7 +331,7 @@ function bnSync() {
     onMessage: bnMessage,
     onNeverOk() { if (!bnDown) { bnDown = true; notifyState(); } },
   });
-  idleCheck('bn:market', 'bn:market|');
+  idleCheck('bn:market', bnStreams);
   if (!s.open()) { s.ensure(); return; }
   clearTimeout(bnT);
   bnT = window.setTimeout(() => diffBn(s.send), Math.max(0, BN_GAP_MS - (Date.now() - bnSent)));
@@ -312,7 +340,12 @@ function diffBn(send: (m: object) => void) {
   const w = new Set(bnStreams());
   const add = [...w].filter((x) => !bnAt.has(x)), del = [...bnAt].filter((x) => !w.has(x));
   if (add.length) send({ method: 'SUBSCRIBE', params: add, id: bnId++ });
-  if (del.length) send({ method: 'UNSUBSCRIBE', params: del, id: bnId++ });
+  if (del.length) {
+    send({ method: 'UNSUBSCRIBE', params: del, id: bnId++ });
+    // 그 심볼 스트림이 하나도 안 남으면 이후 체결을 못 받는다 → 다시 볼 때 맞춤 대상
+    const left = new Set([...w].map((x) => x.split('@')[0]));
+    for (const x of del) { const s0 = x.split('@')[0]; if (!left.has(s0)) { const v = vals.get(s0.toUpperCase()); if (v) v.live = false; } }
+  }
   if (add.length || del.length) bnSent = Date.now();
   bnAt = w;
 }
@@ -341,7 +374,8 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
   if (cb) { let s = listeners.get(v.sym); if (!s) { listeners.set(v.sym, (s = new Set())); if (!vals.get(v.sym)?.at) told.delete(v.sym); } s.add(cb); }
   // 값이 없는 Binance 심볼(나중에 화면에 들어온 행·탭 전환·이동 후 새 행): REST 결과로 채운다.
   // 60초 안이면 받아 둔 결과(같은 탭), 지났으면 다시 1회(여러 행이 동시에 와도 요청은 하나). 체결이 뜸한 종목은 miniTicker를 기다리면 영영 비기 때문
-  if (v.ex === 'bn' && level === 'row' && !get(v.sym)) fillFromSeed(v.sym); // 상세는 seed24.ts(ticker/24hr)
+  // 다시 보이는 행처럼 구독 해제 뒤의 값(live=false)이면 그 사이 체결을 놓쳤을 수 있으니 같은 규칙으로 맞춘다(응답 전까지 기존 값 표시)
+  if (v.ex === 'bn') refresh(v.sym, level === 'detail');
   syncAll(keys);
   let done = false;
   return () => {
@@ -364,6 +398,8 @@ export function get(sym: string): Val | null {
   const v = vals.get(sym);
   return v && v.at && valid(v) ? v : null;
 }
+/** 놓친 사이가 있을 수 있고(live=false) 받은 지 60초가 넘은 값: 맞출 때까지 가격 글자만 흐리게 */
+export const isOld = (v: Val) => !v.live && Date.now() - v.at > 60_000;
 /** 유효한 값: 지금 열린 같은 소켓에서 받은 값. REST 첫 값은 소켓이 열리기 전에도(같은 세대 동안) 유효 */
 function valid(v: Val) { return v.gen === gens[v.key] && (v.kind === 'rest' || sockOpen(v.key)); }
 /** 마지막으로 받은 값(연결이 끊겼어도). 끊김 표시(흐리게)용 */

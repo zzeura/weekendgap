@@ -15,7 +15,7 @@ import { venueShort, dupEx } from '../lib/venues';
 import { API_BASE } from '../config';
 import type { BaseMethod } from '../lib/base';
 import type { Tab } from './candles';
-import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, type Val } from './store';
+import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, isOld, type Val } from './store';
 import { headDead } from '../lib/feedplan';
 import { seed24 } from './seed24';
 import { fetchBase } from './base';
@@ -86,7 +86,8 @@ onPage('stock', (root) => {
   const vOf = (sym: string) => q.venues.find((v) => v.sym === sym)!;
   const releases = new Map<string, () => void>();
   // Binance 종목: 첫 값 + 24h 거래대금은 그 심볼 ticker/24hr 1회(seed24.ts)
-  const sub = (v: V) => { if (releases.has(v.sym)) return; releases.set(v.sym, watch(v, 'detail', onTick)); if (v.ex === 'bn' && (!get(v.sym) || get(v.sym)!.vol == null)) seed24(v.sym); };
+  onDetailRefresh(seed24); // 값이 없거나·거래대금이 없거나·놓친 사이가 있으면(숨김 복귀 등) 스토어가 부른다
+  const sub = (v: V) => { if (!releases.has(v.sym)) releases.set(v.sym, watch(v, 'detail', onTick)); };
   b.add(() => { for (const r of releases.values()) r(); });
 
   let shown = false, lastRep: number | null = null, lostAt = 0;
@@ -118,6 +119,7 @@ onPage('stock', (root) => {
     lastRep = v.px;
     lostAt = 0;
     if (pxEl && (pxEl.classList.contains('sk') || pxEl.classList.contains('dim'))) pxEl.classList.remove('sk', 'dim');
+    pxEl?.classList.toggle('old', isOld(v)); // 숨김 복귀 등 놓친 사이가 있고 60초 넘은 값: REST로 맞출 때까지 흐리게
     pairSet(pxEl, fmtU(v.px), fmtK(v.px), flash, up);
     // 다른 통화 병기(작게): 원화 모드면 달러, 달러 모드면 원화
     const p2 = el('px2');

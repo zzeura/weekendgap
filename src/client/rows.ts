@@ -5,7 +5,7 @@
 // - 연결이 끊기면 마지막 값을 흐리게(.aged). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
 import { pricePair, moveOf, rateFor, type Dir } from '../lib/format';
 import { setDigits } from './flash';
-import { watch, get, last, onState, isBinanceDown, type Ex } from './store';
+import { watch, get, last, onState, isBinanceDown, isOld, type Ex } from './store';
 import { fetchBase, cachedBase } from './base';
 import { liveChg } from './state';
 import { bag } from './page';
@@ -84,6 +84,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     const prev = lastPx.get(t);
     const flash = prev !== undefined && prev !== val.px;
     lastPx.set(t, val.px);
+    const old = isOld(val);
     els.forEach((row) => {
       if (row.classList.contains('aged')) row.classList.remove('aged');
       const px = row.querySelector('.px');
@@ -92,6 +93,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
         const up = val.px > (prev ?? val.px);
         if (cu) { setDigits(cu, u, flash, up); setDigits(ck, k, flash, up); } else setDigits(px, u, flash, up);
         if (px.classList.contains('sk')) px.classList.remove('sk');
+        if (px.classList.contains('old') !== old) px.classList.toggle('old', old);
       }
       const ch = row.querySelector('.chg');
       if (ch) {
