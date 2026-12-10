@@ -39,5 +39,13 @@
 - **main에 바로 push**(Cloudflare Pages가 main을 배포). 커밋 메시지 끝에 Co-Authored-By 줄.
 - **배포 확인은 `scripts/wait-deploy.sh [경로...]`**: 응답 헤더 `x-wg-build`(빌드 커밋 SHA)가 HEAD와 같아질 때까지 **최대 10분**. 넘으면 기다리지 말고 상태만 보고(빌드 실패는 GitHub 커밋 check-run "Cloudflare Pages"로 확인).
 - **D1 마이그레이션·cron Worker는 main push 시 Workers Builds가 자동 배포**(`npm run cron:ci` = 마이그레이션 `--remote` → Worker 배포). 맥은 필요 없다. 결과는 Cloudflare 대시보드 Workers Builds 로그로 확인.
-- **클라우드 세션에서는 바이낸스·weekendgap.com 접속 불가**: 거기서는 코드·빌드·테스트까지(D1·cron 배포는 push하면 Workers Builds가 한다). 운영 화면 확인만 맥·폰에서.
+- **작업 환경**(자세히 `docs/cloud-env.md`, 클라우드 준비는 `bash scripts/cloud-setup.sh` 한 줄):
+
+| 환경 | 할 수 있는 것 | 못 하는 것 |
+|---|---|---|
+| 맥 | 전부(데이터 갱신 `npm run refresh`, 측정, 운영 확인 — 운영은 wg_internal 표시) | |
+| 클라우드 세션 | 코드·`npm test`·typecheck·`WG_SKIP_REFRESH=1` 빌드·`check:calls`(가짜 거래소)·main push(Pages·Workers Builds 자동 배포) | 바이낸스·weekendgap.com 접속: 측정 스크립트와 wait-deploy는 시작 때 접속을 확인해 "이 환경에서는 {주소}에 접속할 수 없어 건너뜀"으로 끝난다(통과 아님, wait-deploy는 종료 코드 3) |
+| GitHub Actions | 종목·로고 갱신(refresh-symbols, 바이낸스는 451이라 직전 목록 유지), IndexNow, Node 문법 검사 | 바이낸스 접속 |
+| 폰 | 운영 화면·관리 화면 확인 | |
+
 - 비밀값(API 키·Deploy Hook 등)은 `.env`·Worker secret·GitHub Secrets에만. 저장소·로그·문서에 넣지 않는다.

@@ -21,6 +21,9 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { lastClose, localParts, marketTz, sessionOn, specialLabel, type Market, type Session } from '../src/lib/market.ts';
 import { krxRound } from '../src/lib/format.ts';
+import { requireReach, HOSTS } from './lib/reach.mjs';
+
+await requireReach([HOSTS.bn, HOSTS.hl], '기준가 출처 점검');
 
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const DAYS = Number(arg('days') ?? 10);

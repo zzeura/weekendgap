@@ -12,12 +12,15 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { markInternal } from './lib/internal.ts';
+import { requireReach, HOSTS } from './lib/reach.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 const SEC = +arg('sec', '60'), BN = arg('bn', 'NVDA'), HL = arg('hl', 'SPX'), SITE = arg('site', ''), OUT = arg('json', '');
 const ROOT = 'dist', PORT = 4402;
+// 실제 거래소 웹소켓(+ --site면 그 사이트)에 닿지 않는 환경(클라우드 세션 등)이면 측정하지 않고 건너뜀
+await requireReach([HOSTS.bnWs, HOSTS.hl, ...(SITE ? [SITE] : [])], '지연 측정');
 
 // ── 시계 보정(초 → ms). sntp 출력 예: "+0.012345 +/- 0.020000 time.apple.com 17.253.x.x"
 let offMs = 0, offNote = '보정 없음(sntp 실패)';

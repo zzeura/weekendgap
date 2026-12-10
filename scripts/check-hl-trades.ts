@@ -9,6 +9,9 @@
 // 연결: 웹소켓 1개(trades·bbo·activeAssetCtx 종목당 3구독). 화면·DB에는 아무것도 쓰지 않는다.
 import fs from 'node:fs';
 import path from 'node:path';
+import { requireReach, HOSTS } from './lib/reach.mjs';
+
+await requireReach([HOSTS.hl], 'Hyperliquid 체결 검증');
 
 const MIN = +(process.argv.find((a) => a.startsWith('--min='))?.slice(6) ?? 10);
 const CACHE = '.cache/hl-trades';

@@ -4,6 +4,7 @@
 // 거래소 호출 없음. 운영 확인은 CLAUDE.md 규칙대로 wg_internal=1 표시.
 import fs from 'node:fs';
 import path from 'node:path';
+import { unreachable, HOSTS } from './lib/reach.mjs';
 
 const DIST = 'dist', SITE = 'https://weekendgap.com';
 const LIVE = process.argv.includes('--live');
@@ -166,7 +167,10 @@ rows.push(['네이버 소유 확인 메타(홈 <head>에 1번)', ok(nv.length ==
 // ── 404
 const nf = rd('404.html');
 rows.push(['404.html: 있음·noindex', ok(/noindex/.test(nf)), 'Cloudflare Pages가 없는 주소에 404.html을 404 상태로 준다']);
-if (LIVE) {
+// 운영에 닿지 않는 환경(클라우드 세션 등)이면 운영 확인 줄은 "건너뜀"으로만 적는다(✓로 적지 않음)
+const liveOk = LIVE && !(await unreachable([HOSTS.site])).length;
+if (LIVE && !liveOk) rows.push(['운영 확인(404·대표 주소 이동)', '건너뜀', `이 환경에서는 ${HOSTS.site}에 접속할 수 없어 건너뜀`]);
+if (liveOk) {
   const opt = { redirect: 'manual', headers: { cookie: 'wg_internal=1', 'user-agent': 'weekendgap-seo-check' } };
   for (const [u, want, note] of [['/ko/no-such-page-xyz', 404, '없는 일반 주소'], ['/ko/stock/ZZZZQX', 404, '목록에 없는 종목 주소(미들웨어 → 404 페이지)'], ['/ko/stock/AAPL', 200, '정상 종목']]) {
     const r = await fetch(`${SITE}${u}`, opt).catch(() => null);
@@ -184,7 +188,7 @@ rows.push(['없어진 종목 주소', '참고', '거래 중단 종목은 정적 
 
 const md = `# 색인 점검 (${new Date().toISOString().slice(0, 10)})
 
-\`node scripts/check-seo.mjs${LIVE ? ' --live' : ''}\` 결과(로컬 빌드 dist 기준${LIVE ? ', 404는 운영 확인' : ''}). 공개 페이지 ${pub.length}쪽(한국어 ${pub.filter((p) => p.url.startsWith(`${SITE}/ko`)).length}·영문 ${enAll}), sitemap ${locs.length}개.
+\`node scripts/check-seo.mjs${LIVE ? ' --live' : ''}\` 결과(로컬 빌드 dist 기준${liveOk ? ', 404는 운영 확인' : ''}). 공개 페이지 ${pub.length}쪽(한국어 ${pub.filter((p) => p.url.startsWith(`${SITE}/ko`)).length}·영문 ${enAll}), sitemap ${locs.length}개.
 
 | 항목 | 결과 | 비고 |
 |---|---|---|

@@ -5,6 +5,9 @@
 // "이전"= 지금 커밋된 universe.json의 거래소 계약 + 이전 점검 문서에 적힌 제외 계약(코드 글자 그대로 찾음).
 import fs from 'node:fs';
 import path from 'node:path';
+import { requireReach, HOSTS } from './lib/reach.mjs';
+
+await requireReach([HOSTS.bn, HOSTS.hl], '목록 비교');
 
 const day = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 const CACHE = `.cache/coverage/${day}`;
