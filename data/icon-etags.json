@@ -1,4 +1,35 @@
 {
  "_note": "build-icons가 Logo.dev API로 받은 로고의 etag(같으면 다시 받지 않음). status = 로고 없음(not_found 브랜드 없음, no_logo 로고 없음, faint 흰 배경에서 안 보임 → 대체 아이콘)",
- "icons": {}
+ "icons": {
+  "ANDD": {
+   "src": "domain=leverageshares.com",
+   "etag": "7b8a47da1e64d448cf42c6763e6121628e5f24203be1702a86aaaf70e5105c36",
+   "at": "2026-12-10"
+  },
+  "ANUU": {
+   "src": "domain=leverageshares.com",
+   "etag": "7b8a47da1e64d448cf42c6763e6121628e5f24203be1702a86aaaf70e5105c36",
+   "at": "2026-12-10"
+  },
+  "DAMD": {
+   "src": "domain=defianceetfs.com",
+   "etag": "bb1551954e5742b9236d5e33e290e61f204832d533e737219e5cfba3b6d53971",
+   "at": "2026-12-10"
+  },
+  "HUT": {
+   "src": "ticker=HUT",
+   "etag": "0f716b992995664695d5edd195f271d7dd69481184624ce84aea6a9dc027cf4e",
+   "at": "2026-12-10"
+  },
+  "NVD": {
+   "src": "domain=graniteshares.com",
+   "etag": "e9afe64cc675d6f680852b47dc84ebeb4806e866ea0a8849a51b048b926679ab",
+   "at": "2026-12-10"
+  },
+  "STXX": {
+   "src": "ticker=STXX",
+   "status": "not_found",
+   "at": "2026-12-10"
+  }
+ }
 }
