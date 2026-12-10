@@ -2,6 +2,48 @@
 
 진행 기록 파일. 단계가 끝날 때마다 아래에 보고를 붙인다. 전체 요약은 마지막에 맨 위로 올린다.
 
+## 전체 요약 (아침에 이것만 보면 됨)
+
+| 단계 | 결과 | 커밋 |
+|---|---|---|
+| 0 카드 "최근 N분 · N건" 빈 틀 | 끝남(원인·수정·보고) | ef94803, 5e5c48a |
+| 1 검색 보강(삼전닉스 페이지, "24시간 시세" 문구, 지수 제목·설명, 프리장·애프터장 질문, IndexNow, 다음 인증 자리, 이동 경로·SEO 점검) | 끝남 | eb646b1, 3afd03e |
+| 2 종목 페이지 내용(거래 시간 표, 이 가격의 출처, ETF 한 줄, 같이 보는 종목 확인, 유사도 테스트, 영문 동일) | 끝남(유사도는 "나빠지지 않게"만 — 아래) | 643c117 |
+| 3 안내 글 5편 초안(noindex·sitemap 제외·링크 없음, 근거 목록) | 끝남 | 1c130c6 |
+| 4 운영 점검·내부 제외·방문 집계·관리 화면·개인정보처리방침 | 끝남 | da87462, 90369ee, f48d020 |
+| 5 클라우드 준비(cloud-setup.sh, cloud-env.md, 접속 확인 후 건너뜀, CLAUDE.md 표) | 끝남 | ba64c36 |
+
+되돌린 단계 없음. 건너뛴 항목: 금지 파일을 고쳐야 하는 항목은 없었음. 하지 않은 것(기록만): 같이 보는 종목 매핑 확대(사실 확인 필요), 바이낸스 새 계약 자동 감지(CI·Worker 모두 바이낸스 차단 — 제안만), 메인 거래소 교체 규칙 변경(제안만).
+
+**호출 수 전후**(`npm run check:calls`, 마지막 측정 = 5단계 뒤)
+
+| 시나리오 | 전(ef94803) REST | 후 REST | 전 WS 연결·구독·해제 | 후 |
+|---|---|---|---|---|
+| a 홈 60초 | ticker/price×1 klines×4 (w 6) | 같음 | 2 · 6 · 3 | 2 · 6 · 3 |
+| b IONQ 상세 60초 | ticker/24hr·aggTrades·ticker/price·klines·bookTicker 각 1 (w 27) | 같음 | 3 · 2 · 0 | 3 · 2 · 0 |
+| b BB 상세 60초 | hl:candleSnapshot×1 | 같음 | 1 · 4 · 1 | 1 · 4 · 1 |
+| b NVDA 상세 60초 | 위 IONQ와 같음 (w 27) | 같음 | 3 · 3 · 0 | 3 · 3 · 0 |
+| i /ko/us 60초 | ticker/price×1 (w 2) | 같음 | 2 · 3 · 0 | 2 · 3 · 0 |
+| i /ko/kr 60초 | ticker/price×1 (w 2) | 같음 | 2 · 2 · 0 | 2 · 2 · 0 |
+| i /ko/samsung-skhynix 60초(새 페이지) | — | ticker/price×1 (w 2) | — | 2 · 2 · 0 |
+
+**페이지별 JS**(gzip, 5단계 뒤): 종목 상세 25.0KB(최대, 전과 같음) · 홈 24.0 · /ko/us·삼전닉스 17.1 · 개인정보처리방침·안내 글 10.5 · /admin/live 3.2(관리 화면만 +1.7KB). 공개 페이지 첫 JS는 늘지 않음(방문 집계 코드는 지연 로드되는 presence 번들 안).
+
+**금지 파일**: 1~5단계에서 `src/client/store.ts`·`tape.ts`·`seed24.ts`·`gap-watch.ts`·`rows.ts`, `src/lib/tape.ts`·`feedplan.ts`, `EarlyWs.astro` 변경 없음(`git diff ef94803..HEAD`가 비어 있음). 0단계(카드 버그)는 `src/lib/tape.ts`를 고침 — 0단계는 금지 범위 밖.
+
+**운영 사이트 접속**: 단계마다 wait-deploy 1번(+0단계 IONQ·SMSN 확인, 1단계 이동 확인 1번), 모두 wg_internal 표시. 비밀값·개인 식별값 저장 없음.
+
+**나만 할 수 있는 일**
+1. 폰으로 삼성전자(/ko/stock/SMSN) 한 번 열어 "실시간 거래" 카드에 줄과 "최근 N분 · N건"이 같이 뜨는지 확인(0단계, 운영에서 끝까지 확인 못 함).
+2. Cloudflare 대시보드 → Rules → Redirect Rules: `www.weekendgap.com` → `https://weekendgap.com${경로}` 301(쿼리 유지). 지금 http://www 는 두 번 이동.
+3. 빙 웹마스터 도구 사이트 확인 → `src/config.ts` `BING_SITE_VERIFICATION`에 값(지금 빙 IndexNow 403). 네이버는 200.
+4. 다음 웹마스터도구 PIN 형식 확인 후 `DAUM_WEBMASTER_TOKEN`에 값(형식을 공식 문서로 확인 못 함).
+5. 안내 글 5편 읽고 공개 여부 결정(/ko/guide/…, 지금 noindex·링크 없음). 근거·미확인 목록은 docs/guide-sources.md와 아래 3단계.
+6. "같이 보는 종목" 매핑(data/related.json, 42종목만) 확대 여부 결정 — 191종목은 링크 없음.
+7. 기기마다 /admin/live 한 번 열기(스위치 "이 기기 집계 제외" 켜진 채) 또는 `weekendgap.com/?wg_internal=1` — 내 접속이 방문 집계에서 빠지게.
+8. 바이낸스 새 계약: 맥에서 주기적으로 `npm run refresh`(CI·Worker는 바이낸스 차단). 메인 거래소 교체 규칙 변경 여부(4단계 제안).
+9. 첫 클라우드 세션에서 `bash scripts/cloud-setup.sh` 한 번 돌려 확인, Playwright 내려받기 도메인이 막히면 허용 목록에 추가.
+
 ## 기준 수치(1단계 시작 전, ef94803, `npm run check:calls`)
 
 | 시나리오 | 거래소 REST | WS 연결 · 구독 · 해제 |
@@ -248,3 +290,16 @@ JS 최대 25.0KB gzip(dist/en/stock/LGE.html).
 
 ### 호출 수(기준 대비)
 home·종목 상세(IONQ)·삼전닉스 시나리오 REST·웹소켓 수 기준과 같음(home ticker/price 1·klines 4·WS 2연결, IONQ REST 5·WS 3). home 60초 구독 메시지 7/6은 원래 있던 측정 흔들림(재실행 시 6).
+
+---
+
+## 5단계 — 클라우드 작업 준비
+
+상태: **끝남**(ba64c36, 배포 확인 x-wg-build = ba64c36a2955). 공개 페이지 코드 변경 없음, 호출 수 기준과 같음, JS 최대 25.0KB.
+
+- `scripts/cloud-setup.sh`(한 줄 `bash scripts/cloud-setup.sh`): Node 22.23.2 확인(nvm 있으면 전환, 없으면 경고만) → `npm ci`(git hooks 연결) → 전역 Playwright 1.65.2 + Chromium(`--with-deps` 안 되면 브라우저만) → typecheck·문법 검사·테스트·`WG_SKIP_REFRESH=1` 빌드. 거래소·운영 사이트 접속 없음, 비밀값 필요 없음. **맥에서 직접 돌려 보지는 않음**(`npm ci`가 node_modules를 지우고 다시 깖) — `bash -n` 문법 확인만. 첫 클라우드 세션에서 한 번 돌려 확인 필요.
+- `docs/cloud-env.md`: 되는 것/안 되는 것 표, 허용 도메인(꼭 필요: github.com, registry.npmjs.org, Playwright 브라우저 내려받기 주소 — **이 주소는 미확인**, 막히면 오류에 나온 주소 추가), 측정용(선택) 도메인, 환경 변수·비밀값 **이름만** 표(값 없음), 바인딩.
+- 접속 확인 `scripts/lib/reach.mjs`: 시작할 때 주소마다 1회 확인, 닿지 않으면 "이 환경에서는 {주소}에 접속할 수 없어 건너뜀" + "건너뜀(측정하지 않음 — 통과 아님)", 종료 코드 0, ✓ 없음.
+  - 붙인 곳: check-latency(바이낸스 스트림·HL·--site), check-hl-trades(HL), check-coverage·check-close-source(바이낸스 REST·HL), check-seo `--live`(dist 검사는 그대로, 운영 줄만 "건너뜀"), wait-deploy.sh(종료 코드 3 = 배포 확인 아님).
+  - 바이낸스 REST 루트 주소는 맥에서도 403이라 루트로는 "막힘"과 구별이 안 됨 → 공식 연결 확인 `GET /fapi/v1/ping`(weight 1, 실행당 1회). 나머지는 루트 HEAD(fstream·HL 404 = 닿음). 확인 중 실제 호출: ping 2회, fstream·HL 루트 HEAD 각 1회.
+- CLAUDE.md "배포" 아래 작업 환경 표(맥·클라우드 세션·GitHub Actions·폰).
