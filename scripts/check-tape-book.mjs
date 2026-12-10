@@ -1,7 +1,7 @@
 // 화면 확인(수동, 로컬 빌드 전용): "실시간 거래" 카드의 호가 줄이 조용한 종목에서도 비지 않는지(가짜 소켓, 거래소 호출 없음).
 //   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-tape-book.mjs
-// - Hyperliquid(BB): l2Book은 구독 중 0.5초마다 스냅숏(공식 문서 WsBook "pushed on each block that is at least 0.5 since last push") →
-//   진입 직후·화면 이탈 10초 뒤 복귀 모두 1초 안에 호가 줄이 채워져야 한다
+// - Hyperliquid(BB): l2Book은 구독 중 0.5초마다 스냅숏(공식 문서 WsBook "pushed on each block that is at least 0.5 since last push"), bbo는 바뀔 때만(여기선 안 옴) →
+//   진입 직후·화면 이탈 10초 뒤 복귀 모두 1초 안에 호가 줄이 채워지고, 그 뒤 l2Book 구독은 남지 않고 bbo만 남아야 한다
 // - Binance(IONQ): bookTicker가 구독 직후 한 번만 오고 이후 변화 없음 → 진입 직후 채워짐, 이탈 뒤 복귀는 스켈레톤(접지 않음)
 // - Binance(AAPL): bookTicker가 오지 않음 → 3초 뒤 호가 줄을 접는다
 import http from 'node:http';
@@ -32,6 +32,7 @@ const stub = () => {
   const once = new Set();
   W.WebSocket = class {
     constructor(url) {
+      (W.__ws ??= []).push(this);
       this.url = url; this.readyState = 0; this.subs = new Set((url.split('streams=')[1] || '').split('/').filter(Boolean)); this.hl = new Set();
       setTimeout(() => { this.readyState = 1; this.onopen?.({}); this.bk(); }, 30);
       const send = (o) => this.onmessage?.({ data: JSON.stringify(o) });
@@ -49,6 +50,7 @@ const stub = () => {
       if (x.method === 'UNSUBSCRIBE') x.params.forEach((k) => this.subs.delete(k));
       const t = x.subscription?.type, c = x.subscription?.coin;
       if (t === 'l2Book') { if (x.method === 'subscribe') this.hl.add(c); else this.hl.delete(c); }
+      if (t === 'bbo') { this.bbo ??= new Set(); if (x.method === 'subscribe') this.bbo.add(c); else this.bbo.delete(c); }
       if (t === 'activeAssetCtx' && x.method === 'subscribe') setTimeout(() => this.onmessage?.({ data: JSON.stringify({ channel: 'activeAssetCtx', data: { coin: c, ctx: { markPx: '30', oraclePx: '30', funding: '0', dayNtlVlm: '1' } } }) }), 20);
     }
     close() { this.readyState = 3; clearInterval(this.tm); this.onclose?.({}); }
@@ -70,6 +72,8 @@ const q = () => p.evaluate(() => {
   if (ba.classList.contains('sk')) return 'sk';
   return /\d/.test(ba.textContent) ? 'filled' : 'empty';
 });
+// Hyperliquid 호가 구독 현황: l2Book 수 · bbo 수
+const hlSubs = () => p.evaluate(() => (window.__ws ?? []).filter((w) => w.readyState === 1 && !w.url.includes('binance')).reduce((a, w) => ({ l2: a.l2 + w.hl.size, bbo: a.bbo + (w.bbo?.size ?? 0) }), { l2: 0, bbo: 0 }));
 const until = async (want, ms) => { const t0 = Date.now(); let s; while ((s = await q()) !== want && Date.now() - t0 < ms) await p.waitForTimeout(50); return { st: s, ms: Date.now() - t0 }; };
 const show = () => p.evaluate(() => document.getElementById('tc').scrollIntoView({ block: 'center', behavior: 'instant' }));
 const away = () => p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -81,6 +85,7 @@ for (const [t, entry, back] of [['BB', 'filled', 'filled'], ['IONQ', 'filled', '
   await show();
   const r1 = await until(entry, entry === 'folded' ? 4000 : 1000);
   res.push([`${t} 진입`, r1, r1.st === entry]);
+  if (t === 'BB') { await p.waitForTimeout(700); const h = await hlSubs(); res.push([`${t} 진입 뒤 구독(l2Book 0 · bbo 1)`, h, h.l2 === 0 && h.bbo === 1]); }
   await away();
   const top = await p.evaluate(() => document.getElementById('tc').getBoundingClientRect().top);
   await p.waitForTimeout(11_000); // 화면 이탈 10초 뒤 호가를 비운다
@@ -88,6 +93,15 @@ for (const [t, entry, back] of [['BB', 'filled', 'filled'], ['IONQ', 'filled', '
   await show();
   const r2 = await until(back, 1000);
   res.push([`${t} 이탈 11초 뒤 복귀(카드 top ${Math.round(top)}px)`, r2, r2.st === back]);
+  if (t === 'BB') {
+    await p.waitForTimeout(700); const h = await hlSubs(); res.push([`${t} 복귀 뒤 구독(l2Book 0 · bbo 1)`, h, h.l2 === 0 && h.bbo === 1]);
+    // 숨김 탭 복귀: 호가를 비우고 다시 l2Book 첫 값 → bbo
+    const vis = (hd) => p.evaluate((hd) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => hd }); document.dispatchEvent(new Event('visibilitychange')); }, hd);
+    await vis(true); await p.waitForTimeout(1500); await vis(false);
+    const r3 = await until('filled', 1000);
+    await p.waitForTimeout(700); const h3 = await hlSubs();
+    res.push([`${t} 숨김 복귀`, { ...r3, ...h3 }, r3.st === 'filled' && h3.l2 === 0 && h3.bbo === 1]);
+  }
 }
 let bad = errs.length;
 for (const [k, v, ok] of res) { if (!ok) bad++; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }

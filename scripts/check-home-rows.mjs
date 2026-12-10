@@ -2,7 +2,7 @@
 //   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-home-rows.mjs
 // - dist를 로컬에서 띄우고 거래소 fetch·WebSocket을 가짜로 바꾼다(운영 사이트·거래소 REST 호출 없음)
 // - 확인: (a) 스파크라인 왼쪽 좌표가 모든 행에서 같은지 (b) 말줄임된 작은 줄("TICKER · 기준 값")이 없는지 (c) 가격이 행 밖으로 넘치지 않는지
-//         (d) 값 도착 전후 행·목록 높이가 같은지 (e) 보인 뒤 2초 지나도 스켈레톤인 스파크라인이 없고, 캔들이 있는 종목은 기준선만이 아니라 선으로 그려졌는지
+//         (d) 값 도착 전후 행·목록 높이가 같은지 (e) 보인 뒤 2초 지나도 스켈레톤인 스파크라인이 없고, NVDA가 기준선만이 아니라 선으로 그려졌는지
 //   같은 종목이 숨은 인기 목록에도 있는 경우(NVDA)와 캔들이 비어 오는 종목(빈 응답)을 일부러 넣는다
 import http from 'node:http';
 import fs from 'node:fs';
@@ -85,14 +85,18 @@ for (const w of (process.env.WIDTHS || "430,390,360,320").split(",").map(Number)
   await p.waitForTimeout(300);
   const pre = await measure(p);
   await p.waitForFunction(() => !document.querySelector('#wl .px.sk'), null, { timeout: 8000 }).catch(() => {});
-  await p.waitForTimeout(4500); // 스파크라인 요청(행마다 300ms 간격) + 2초 규칙
-  const post = await measure(p);
+  await p.waitForTimeout(2500); // 보인 뒤 2초 규칙
+  const mid = await measure(p); // 이때 스켈레톤이 남아 있으면 안 된다(요청 대기 중이면 기준선)
+  // 캔들 요청은 행마다 300ms 간격 + 응답 400ms → 다 받을 때까지 기다린 뒤 선으로 바뀌었는지
+  let post = mid;
+  for (let i = 0; i < 40 && (post = await measure(p)).baseOnly.includes('NVDA'); i++) await p.waitForTimeout(250);
   const ok = {
     a: post.nosp || post.spLeft.length === 1,
     b: post.cut.length === 0,
     c: post.over.length === 0,
     d: pre.H === post.H && pre.h.join() === post.h.join() && pre.spLeft.join() === post.spLeft.join(),
-    e: post.skLeft.length === 0 && post.baseOnly.every((t) => t === 'PLTR'),
+    // 마감 직후(그 시장 마감 15분 안)는 캔들 점이 1개라 기준선만이 맞다 → 선 확인은 NVDA(숨은 인기 목록에도 있는 종목, 2026-12 버그)로만
+    e: mid.skLeft.length === 0 && post.skLeft.length === 0 && !post.baseOnly.includes('NVDA'),
   };
   const pass = Object.values(ok).every(Boolean) && !errs.length;
   if (!pass) bad++;

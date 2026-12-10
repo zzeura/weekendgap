@@ -1,12 +1,12 @@
 {
  "Accuracy.astro_astro_type_script_index_0_lang.js": 1476,
- "Base.astro_astro_type_script_index_0_lang.js": 2116,
+ "Base.astro_astro_type_script_index_0_lang.js": 2113,
  "HomePage.astro_astro_type_script_index_0_lang.js": 2320,
  "LazyRouter.astro_astro_type_script_index_0_lang.js": 246,
- "NoFutures.astro_astro_type_script_index_0_lang.js": 1057,
- "StockPage.astro_astro_type_script_index_0_lang.js": 6312,
- "Stocks.astro_astro_type_script_index_0_lang.js": 697,
- "base.js": 2519,
+ "NoFutures.astro_astro_type_script_index_0_lang.js": 1058,
+ "StockPage.astro_astro_type_script_index_0_lang.js": 6314,
+ "Stocks.astro_astro_type_script_index_0_lang.js": 698,
+ "base.js": 2520,
  "config.js": 459,
  "copy.js": 1143,
  "inline:function const L const DEF": 1629,
@@ -19,8 +19,8 @@
  "live.astro_astro_type_script_index_0_lang.js": 1596,
  "market-session.js": 2412,
  "preload-helper.js": 704,
- "rows.js": 2531,
+ "rows.js": 2529,
  "state.js": 97,
- "stl.js": 736,
- "store.js": 6631
+ "stl.js": 738,
+ "store.js": 6781
 }

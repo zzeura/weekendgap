@@ -1,6 +1,6 @@
 // 종목 상세 "실시간 거래" 카드(첫 가격과 무관 → stock.ts가 첫 가격 뒤 동적 import).
 //  - 메인 거래소 한 곳만(거래소 섞지 않음). Binance: 체결 = 상세가 이미 구독 중인 aggTrade + 진입 REST aggTrades 100건(seed24.ts seedLast),
-//    호가 = /public <sym>@bookTicker(호가가 바뀔 때만 옴). Hyperliquid: trades + l2Book(블록마다 최소 0.5초 간격 스냅숏 → 구독 직후 첫 값, REST 없음).
+//    호가 = /public <sym>@bookTicker(호가가 바뀔 때만 옴). Hyperliquid: trades + 호가(l2Book 첫 값 → bbo, store.ts. REST 없음).
 //    체결 버퍼·집계·같은 순간 체결 합치기 규칙은 src/lib/tape.ts
 //  - 체결 구독은 카드가 있는 동안, 호가 구독은 카드가 화면 근처일 때만(벗어나고 10초 지나면 호가는 비운다)
 //  - 호가 줄: 카드 시작 3초 안에 호가를 한 번도 못 받으면 줄 자리를 접는다(빈 구멍 대신). 한 번 받은 뒤에는 접지 않고, 비운 동안은 스켈레톤
@@ -34,7 +34,7 @@ export function startTape(o: TapeOpts): () => void {
   if (!card) return () => {};
   const rows = [...card.querySelectorAll<HTMLElement>('.tc-i')];
   let tape = new Tape(subSince(v));
-  let bid = 0, ask = 0, got = false, flash = false, lost = false, bookSeen = false, bookFold = false;
+  let bid = 0, ask = 0, bkAt = 0, got = false, flash = false, lost = false, bookSeen = false, bookFold = false;
   const offs: (() => void)[] = [];
 
   // REST 묶음 넣기. cont = 지금 구독이 이어지는 동안 받은 묶음(그 가장 오래된 체결부터 빠짐없음 → 집계 구간 확장), 아니면 목록에만
@@ -64,8 +64,10 @@ export function startTape(o: TapeOpts): () => void {
     got = true;
     dirty();
   };
-  sink.bk = (sym, b, a) => {
-    if (sym !== v.sym || !(b > 0) || !(a >= b) || (b === bid && a === ask)) return;
+  sink.bk = (sym, b, a, at) => {
+    if (sym !== v.sym || !(b > 0) || !(a >= b) || at < bkAt) return; // 두 구독(HL l2Book → bbo)이 겹치는 동안 더 늦은 시각의 값만
+    bkAt = at;
+    if (b === bid && a === ask) return;
     bid = b; ask = a;
     if (!bookSeen) { bookSeen = true; render(); return; } // 첫 호가는 바로(접힌 줄 펴기 포함)
     dirty();

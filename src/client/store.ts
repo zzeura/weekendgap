@@ -124,7 +124,7 @@ function putVol(sym: string, vol: number) {
 }
 
 // ── "실시간 거래" 카드로 넘기기(카드 코드는 동적 import라 여기엔 연결 고리만). tr: 체결(rest = REST 최근 체결 묶음), bk: 최우선 매수·매도 호가
-export const sink: { tr?: (sym: string, xs: Tr[], rest: boolean) => void; bk?: (sym: string, bid: number, ask: number) => void } = {};
+export const sink: { tr?: (sym: string, xs: Tr[], rest: boolean) => void; bk?: (sym: string, bid: number, ask: number, at: number) => void } = {};
 /**
  * 카드로 넘기기 전 보관:
  *  - REST 최근 체결 묶음(restBatch): 심볼별 마지막 묶음을 60초 보관하고 카드가 (다시) 시작할 때마다 쓴다. 한 번 쓰고 지우지 않는다.
@@ -257,17 +257,20 @@ function idleCheck(key: SockKey, list: () => string[]) {
   idleT[key] = window.setTimeout(() => { if (!list().length) socks[key]?.close(); }, IDLE_CLOSE_MS);
 }
 
-// Hyperliquid: activeAssetCtx(마크·오라클·펀딩·24h 거래대금) + "실시간 거래" 카드의 trades·l2Book(최우선 호가만 씀). 키 = '종류|coin'(<head> 인라인과 같은 'ctx|coin')
-//  trades·l2Book은 숨김 탭에서 바로 해제하고 보이면 다시 구독한다(숨김 중 메시지는 해석하지 않으므로 그 사이는 카드가 놓친 사이로 처리)
+// Hyperliquid: activeAssetCtx(마크·오라클·펀딩·24h 거래대금) + "실시간 거래" 카드의 trades·호가. 키 = '종류|coin'(<head> 인라인과 같은 'ctx|coin')
+//  호가(book): l2Book(블록마다 최소 0.5초 간격 스냅숏 → 구독 직후 첫 값)의 첫 메시지로 최우선 호가를 채우고 곧바로 해제, 이후는 bbo(바뀔 때만, 가벼움).
+//   카드가 호가를 (다시) 구독할 때·실제 구독을 해제했을 때·재연결 때는 다시 l2Book부터. 겹치는 동안 시각이 늦은 값만 쓰는 건 카드(tape.ts)
+//  trades·호가는 숨김 탭에서 바로 해제하고 보이면 다시 구독한다(숨김 중 메시지는 해석하지 않으므로 그 사이는 카드가 놓친 사이로 처리)
 const hlSent = new Set<string>();
-const HL_TYPE: Record<string, string> = { ctx: 'activeAssetCtx', trades: 'trades', l2: 'l2Book' };
+const HL_TYPE: Record<string, string> = { ctx: 'activeAssetCtx', trades: 'trades', l2: 'l2Book', bbo: 'bbo' };
+const hlSeeded = new Set<string>(); // l2Book 첫 값을 받아 bbo로 넘어간 coin
 const hlMsg = (k: string, on: boolean) => { const i = k.indexOf('|'); return { method: on ? 'subscribe' : 'unsubscribe', subscription: { type: HL_TYPE[k.slice(0, i)], coin: k.slice(i + 1) } }; };
-const hlWanted = () => wanted('hl|').filter((k) => !document.hidden || k.startsWith('ctx|'));
+const hlWanted = () => wanted('hl|').filter((k) => !document.hidden || k.startsWith('ctx|')).map((k) => (k.startsWith('book|') ? `${hlSeeded.has(k.slice(5)) ? 'bbo' : 'l2'}|${k.slice(5)}` : k));
 function hlSync() {
   const s = socks.hl ??= managed({
     key: 'hl', ex: 'hl', url: () => HL_WS, enabled: () => wanted('hl|').length > 0, ping: { method: 'ping' },
     onOpen(send, adopted) {
-      hlSent.clear();
+      hlSent.clear(); hlSeeded.clear();
       // <head> 인라인은 'ctx|coin' 형식으로 기록한다
       for (const k of adopted ?? []) if (k.startsWith('ctx|')) hlSent.add(k);
       diffHl(send);
@@ -275,7 +278,12 @@ function hlSync() {
     onMessage(m) {
       const d = m.data;
       if (m.channel === 'trades') { const xs = hlTrades(d); if (xs.length) sink.tr?.(d[0].coin, xs, false); return; }
-      if (m.channel === 'l2Book') { const [b, a] = d?.levels ?? []; if (b?.[0] && a?.[0]) sink.bk?.(d.coin, +b[0].px, +a[0].px); return; } // 최우선 호가만
+      if (m.channel === 'l2Book' || m.channel === 'bbo') {
+        const [b, a] = (m.channel === 'bbo' ? d?.bbo : d?.levels?.map((x: unknown[]) => x?.[0])) ?? []; // 최우선 호가만
+        if (b && a) sink.bk?.(d.coin, +b.px, +a.px, +d.time || 0);
+        if (m.channel === 'l2Book' && !hlSeeded.has(d.coin) && hlSent.has(`l2|${d.coin}`)) { hlSeeded.add(d.coin); hlSync(); } // 첫 값 뒤 bbo로
+        return;
+      }
       if (m.channel !== 'activeAssetCtx') return;
       const c = d.ctx;
       put(d.coin, 'hl', +c.markPx, +c.oraclePx, +c.funding, 'mark');
@@ -289,7 +297,10 @@ function hlSync() {
 function diffHl(send: (m: object) => void) {
   const w = new Set(hlWanted());
   for (const c of w) if (!hlSent.has(c)) { send(hlMsg(c, true)); hlSent.add(c); }
-  for (const c of [...hlSent]) if (!w.has(c)) { send(hlMsg(c, false)); hlSent.delete(c); }
+  for (const c of [...hlSent]) if (!w.has(c)) {
+    send(hlMsg(c, false)); hlSent.delete(c);
+    if (c.startsWith('bbo|') && !w.has(`l2|${c.slice(4)}`)) hlSeeded.delete(c.slice(4)); // 호가 구독이 끝났다: 다음엔 다시 l2Book부터
+  }
 }
 
 // Binance: /market(체결·티커·마크) + /public(bookTicker: 공식 라우팅상 고빈도 호가는 /public)
@@ -316,7 +327,7 @@ function bnMessage(m: any) {
       if (isDetail(s)) { if (d.L != null) gapSeen(s, +d.L); }
       else put(s, 'bn:market', +d.c, null, null, 'ticker', +d.E);
       break;
-    case 'bookTicker': sink.bk?.(s, +d.b, +d.a); break;
+    case 'bookTicker': sink.bk?.(s, +d.b, +d.a, +d.T || +d.E || 0); break;
     case 'markPriceUpdate': marks.set(s, +d.p); put(s, 'bn:market', null, +d.i, d.r === '' || d.r == null ? null : +d.r, null); break; // 마크가는 대표가 아님
   }
 }
@@ -403,7 +414,7 @@ const bnStreams = (k: BnKey) => (document.hidden ? [] : wanted(`${k}|`));
 document.addEventListener('visibilitychange', () => {
   const hidden = document.hidden;
   if (hidden) for (const v of vals.values()) if (v.key === 'bn:market') v.live = false;
-  if (socks.hl) hlSync(); // HL 카드 구독(trades·l2Book)도 숨김이면 해제, 보이면 다시
+  if (socks.hl) hlSync(); // HL 카드 구독(trades·호가)도 숨김이면 해제, 보이면 다시
   if (socks['bn:public']) bnSync('bn:public');
   if (!socks['bn:market']) return;
   bnSync('bn:market');
@@ -443,10 +454,10 @@ function diffBn(k: BnKey, send: (m: object) => void) {
 }
 
 /** 구독 키: 목록 행 = <sym>@miniTicker(화면 근처 행만, rows.ts), 상세 = aggTrade + ticker(거래대금) + markPrice(펀딩). 첫 값은 seedBn
- *  카드: tape = 체결(Binance는 상세의 aggTrade 그대로, HL trades), book = 최우선 호가(Binance /public bookTicker, HL l2Book 첫 줄) */
+ *  카드: tape = 체결(Binance는 상세의 aggTrade 그대로, HL trades), book = 최우선 호가(Binance /public bookTicker, HL l2Book 첫 값 → bbo) */
 function streamKeys(v: VenueRef, level: Level): string[] {
   if (level === 'tape') return [v.ex === 'hl' ? `hl|trades|${v.sym}` : `bn:market|${bnTrade(v.sym)}`];
-  if (level === 'book') return [v.ex === 'hl' ? `hl|l2|${v.sym}` : `bn:public|${bnBook(v.sym)}`];
+  if (level === 'book') return [v.ex === 'hl' ? `hl|book|${v.sym}` : `bn:public|${bnBook(v.sym)}`];
   if (v.ex === 'hl') return [`hl|ctx|${v.sym}`];
   if (level === 'row') return [`bn:market|${bnMini(v.sym)}`];
   return [`bn:market|${bnTrade(v.sym)}`, `bn:market|${bnTicker(v.sym)}`, `bn:market|${bnMark(v.sym)}`];
@@ -476,6 +487,7 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
   // 60초 안이면 받아 둔 결과(같은 탭), 지났으면 다시 1회(여러 행이 동시에 와도 요청은 하나). 체결이 뜸한 종목은 miniTicker를 기다리면 영영 비기 때문
   // 다시 보이는 행처럼 구독 해제 뒤의 값(live=false)이면 그 사이 체결을 놓쳤을 수 있으니 같은 규칙으로 맞춘다(응답 전까지 기존 값 표시)
   if (v.ex === 'bn' && (level === 'row' || level === 'detail')) refresh(v.sym, level === 'detail');
+  if (v.ex === 'hl' && level === 'book') hlSeeded.delete(v.sym); // 카드가 호가를 (다시) 원함: bbo는 바뀌어야 오므로 l2Book 첫 값부터
   syncAll(keys);
   let done = false;
   return () => {
