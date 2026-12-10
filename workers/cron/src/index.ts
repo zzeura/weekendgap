@@ -422,6 +422,8 @@ export default {
     const url = new URL(req.url);
     // 접속 세기: Pages Functions가 서비스 바인딩(CRON)으로만 부른다(이 Worker는 공개 주소 없음: wrangler.toml workers_dev = false).
     //  /presence = 브라우저 WebSocket(/api/presence가 넘김), /stats = 관리 화면(/admin/api/live, Access 검증 뒤)
+    //  /retract = 관리 화면 소급 제외(/admin/api/retract, Access 검증 뒤 POST만). 이 Worker는 공개 주소가 없어 서비스 바인딩으로만 닿는다
+    if (url.pathname === '/retract' && req.method === 'POST' && env.PRESENCE) return presenceDO(env).fetch(new Request('https://presence/retract', req));
     if ((url.pathname === '/presence' || url.pathname === '/stats') && env.PRESENCE) return presenceDO(env).fetch(new Request(`https://presence${url.pathname}${url.search}`, req));
     if (env.DEV_RUN !== '1' || url.pathname !== '/__run') return new Response('Not found', { status: 404 });
     const at = Date.parse(url.searchParams.get('at') ?? '') || Date.now();

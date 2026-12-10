@@ -6,8 +6,10 @@
 // 탭이 5분 넘게 숨겨지면 닫고, 다시 보이면 다시 연결. 실패해도 페이지 동작과 무관(조용히 몇 번만 재시도).
 // 방문 세기(2026-12-11): 방문이 새로 시작될 때만(페이지를 새로 열었거나 5분 넘게 안 보다가 다시 봄) 같은 연결로 {v}를 한 번 보낸다(새 요청 없음).
 // 계산은 이 브라우저 localStorage에서만(src/lib/visit.ts), 서버는 날짜별 합계만. 자동 내부: 자동화 브라우저·localhost·*.pages.dev
+// 화면이 실제로 보일 때(visibilityState = visible)만 방문으로 센다(숨긴 채 열린 탭은 처음 보일 때). 내부가 아닌 상태로 보낸 방문·유입은
+// 오늘치 요약을 wg:vlog에 남긴다: 나중에 관리 화면이 이 기기를 제외로 표시할 때 그만큼 합계에서 뺀다(소급 제외, src/client/admin-visits.ts)
 import { INTERNAL_LS, isInternal } from '../lib/internal';
-import { VISIT_LS, parseState, visitStart, visitTouch, pageKind, autoInternal, type VisitSignal } from '../lib/visit';
+import { VISIT_LS, VLOG_LS, parseState, visitStart, visitTouch, pageKind, autoInternal, readLog, logAdd, visitGate, type VisitSignal } from '../lib/visit';
 let ws: WebSocket | null = null;
 let started = false, hidT = 0, retryT = 0, tries = 0;
 const HIDE_MS = 5 * 60_000;
@@ -34,11 +36,15 @@ function internalNow(): 0 | 1 {
 
 // ── 방문 세기
 let pendingV: VisitSignal | null = null; // 연결이 열리면 보낼 방문 신호(한 번)
-let lsOk = true, touchT = 0, unmeasuredSent = false;
+let lsOk = true, touchT = 0, unmeasuredSent = false, deferred = false;
 function readVs() { try { return parseState(localStorage.getItem(VISIT_LS)); } catch { lsOk = false; return null; } }
 function writeVs(s: object) { try { localStorage.setItem(VISIT_LS, JSON.stringify(s)); } catch { lsOk = false; } }
 /** 화면을 볼 때(열기·돌아옴). opened = 페이지를 새로 열었음(유입 도메인은 이때만) */
-function visitCheck(opened: boolean) {
+function visitCheck(opened0: boolean) {
+  const g = visitGate(document.visibilityState === 'visible', opened0, deferred);
+  deferred = g.deferred;
+  if (!g.run) return;
+  const opened = g.opened;
   const w = { ...pageKind(location.pathname), ...(opened ? { r: refHost() } : {}) };
   const prev = readVs();
   const { st, sig } = visitStart(prev, Date.now(), w);
@@ -56,6 +62,15 @@ function flushV() {
   if (!pendingV || !ws || ws.readyState !== 1) return; // 1 = OPEN(가짜 WebSocket에도 안전하게 숫자로)
   const v = pendingV; pendingV = null;
   send({ p: path(), v });
+  if (lastI === 0 && !v.u) logSent({ v });
+}
+/** 내부가 아닌 상태로 보낸 값의 오늘치 요약(소급 제외용, src/lib/visit.ts logAdd) */
+function logSent(add: { v?: VisitSignal; pr?: string }) {
+  try {
+    const now = Date.now();
+    const id = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(VLOG_LS, JSON.stringify(logAdd(readLog(localStorage.getItem(VLOG_LS), now), now, id, add)));
+  } catch { /* 저장소 불가 */ }
 }
 function touch() { const s = readVs(); if (s) writeVs(visitTouch(s, Date.now())); }
 
@@ -78,7 +93,7 @@ function connect() {
   if (ws || document.hidden) return;
   try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/presence`); } catch { ws = null; return; }
   const me = ws;
-  me.onopen = () => { tries = 0; const r = firstRef(); send(r === null ? { p: path() } : { p: path(), r }); flushV(); };
+  me.onopen = () => { tries = 0; const r = firstRef(); send(r === null ? { p: path() } : { p: path(), r }); if (r !== null && lastI === 0) logSent({ pr: r }); flushV(); };
   me.onclose = () => {
     if (ws !== me) return;
     ws = null;

@@ -2,7 +2,7 @@
 export interface Agg {
   day: string; visits: number; visitors: number; newV: number; meas: number; unm: number;
   r2: number; r5: number; r10: number; d2: number; d4: number; hv: number[]; hu: number[];
-  kinds: Record<string, number>; tick: Record<string, number>; refs: Record<string, number>; ex: number;
+  kinds: Record<string, number>; tick: Record<string, number>; refs: Record<string, number>; ex: number; bot?: number; rx?: number;
 }
 const sum = (xs: number[], upto = 23) => xs.slice(0, upto + 1).reduce((a, b) => a + b, 0);
 export const ratio = (a: number, b: number) => (b > 0 ? a / b : null);

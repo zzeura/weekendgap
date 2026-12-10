@@ -6,10 +6,12 @@
 // - 오늘 최고는 분류가 끝난 뒤(메시지를 받을 때) 잰다: 연결 직후 아직 내부 여부를 모르는 순간을 세지 않게
 // - 오늘(KST) 최고 동시 접속·유입 경로 집계는 DO 저장소(SQLite)에. 유입은 탭의 첫 연결 때 브라우저가 보낸 referrer 호스트로만 분류하고 호스트는 버린다.
 // - 5분마다 cron(scheduled)이 /tick을 불러 D1 presence_5m에 1행(하루 288행). 14일 지난 행은 cron이 지운다.
+// - 로봇: 연결 때 Pages Function이 User-Agent로 알려진 검색·미리보기 로봇이라 판별하면 ?b=1(UA는 넘기지도 저장하지도 않음) → 제외된 접속(bot)으로만
+// - /retract(POST): 관리 화면 소급 제외(/admin/api/retract, Access 검증 뒤 서비스 바인딩으로만). 같은 기록 id는 그날 한 번만(그날 id 목록만 보관, 다음 날 버림)
 // - /stats: 관리 화면(/admin/api/live, Cloudflare Access로 잠금)이 서비스 바인딩으로만 부른다. 이 Worker는 공개 주소가 없다(workers_dev = false).
 import { DurableObject } from 'cloudflare:workers';
-import { applyMsg, countAtts, isInt, type Att } from './presence-count';
-import { emptyAgg, cleanV, addVisit, type VisitAgg } from './visit-agg';
+import { applyMsg, countAtts, isInt, isBot, type Att } from './presence-count';
+import { emptyAgg, cleanV, addVisit, cleanRetract, retract, markRetract, type VisitAgg } from './visit-agg';
 
 interface Env { DB: D1Database }
 
@@ -65,7 +67,7 @@ export class Presence extends DurableObject<Env> {
   private snapshot(now: number) {
     const c = this.counts();
     const t = this.today(now);
-    return { now: c.real, internal: c.internal, top: c.top, peak: { n: t.peak.n, ts: t.peak.ts }, refs: t.refs.c, day: t.day, visits: this.visits(now) };
+    return { now: c.real, internal: c.internal, bot: c.bot, top: c.top, peak: { n: t.peak.n, ts: t.peak.ts }, refs: t.refs.c, day: t.day, visits: this.visits(now) };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -75,11 +77,12 @@ export class Presence extends DurableObject<Env> {
       if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('expected websocket', { status: 426 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      const c = url.searchParams.get('c') === '1' || url.searchParams.get('i') === '1';
-      pair[1].serializeAttachment((c ? { p: null, c: 1 } : { p: null }) satisfies Att);
+      const c = url.searchParams.get('c') === '1' || url.searchParams.get('i') === '1', b = url.searchParams.get('b') === '1';
+      pair[1].serializeAttachment({ p: null, ...(c ? { c: 1 as const } : {}), ...(b ? { b: 1 as const } : {}) } satisfies Att);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (url.pathname === '/stats') return Response.json(this.snapshot(now));
+    if (url.pathname === '/retract' && req.method === 'POST') return this.retract(req, now);
     if (url.pathname === '/tick') {
       const s = this.snapshot(now);
       await this.env.DB.prepare('INSERT OR REPLACE INTO presence_5m (ts, n, top, refs, peak, peak_ts, internal) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -93,14 +96,34 @@ export class Presence extends DurableObject<Env> {
     return new Response('Not found', { status: 404 });
   }
 
+  /** 소급 제외: 검증 → 그날 같은 id면 거절(409) → 방문 합계·실시간 유입에서 뺀다. 응답 { ok, n(뺀 방문), pr(뺀 유입) } */
+  private async retract(req: Request, now: number): Promise<Response> {
+    const day = kstDay(now);
+    const body = await req.text().catch(() => '');
+    let x: unknown = null;
+    if (body.length <= 64_000) try { x = JSON.parse(body); } catch { /* 아래에서 거절 */ }
+    const b = cleanRetract(x, day);
+    if (!b) return Response.json({ ok: false, error: 'bad' }, { status: 400 });
+    const mk = markRetract(this.getSt<{ day: string; ids: string[] } | null>('retr', null), day, b.id);
+    if (!mk.ok) return Response.json({ ok: false, error: mk.error }, { status: mk.error === 'dup' ? 409 : 429 });
+    const r = retract(this.visits(now), b, refOf);
+    this.setSt('visits', r.agg);
+    const t = this.today(now);
+    let pr = 0;
+    for (const h of b.pr) { const k = refOf(h.slice(0, 80)); if ((t.refs.c[k] ?? 0) > 0) { t.refs.c[k]!--; pr++; } }
+    if (pr) this.setSt('refs', t.refs);
+    this.setSt('retr', mk.next);
+    return Response.json({ ok: true, n: r.n, pr });
+  }
+
   async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
     if (typeof msg !== 'string' || msg.length > 400) return;
     let m: { p?: unknown; r?: unknown; i?: unknown; v?: unknown };
     try { m = JSON.parse(msg); } catch { return; }
     const a = applyMsg(ws.deserializeAttachment() as Att | null, m);
     ws.serializeAttachment(a);
-    const internal = isInt(a);
-    if (!internal) this.bumpPeak(Date.now());
+    const internal = isInt(a), bot = isBot(a);
+    if (!internal && !bot) this.bumpPeak(Date.now());
     // 방문 신호: 한 연결에서 5분에 1회까지(attachment vt = 마지막 방문 신호 시각). 값 범위를 검증하고 합계만 더한다
     if (m.v !== undefined) {
       const now = Date.now(), v = cleanV(m.v);
@@ -109,11 +132,11 @@ export class Presence extends DurableObject<Env> {
         ws.serializeAttachment(a);
         const agg = this.visits(now);
         const hour = new Date(now + 9 * 3_600_000).getUTCHours();
-        this.setSt('visits', addVisit(agg, v, hour, internal, refOf));
+        if (bot) { agg.bot = (agg.bot ?? 0) + 1; this.setSt('visits', agg); } else this.setSt('visits', addVisit(agg, v, hour, internal, refOf));
       }
     }
     // 유입: 탭의 첫 연결에서만 r이 온다(브라우저 sessionStorage로 1회). 호스트는 분류만 하고 버린다. 내부 접속은 세지 않는다
-    if (typeof m.r === 'string' && !internal) {
+    if (typeof m.r === 'string' && !internal && !bot) {
       const now = Date.now();
       const t = this.today(now);
       const k = refOf(m.r.slice(0, 80));

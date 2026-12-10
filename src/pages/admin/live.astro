@@ -8,6 +8,7 @@
 import '../../styles/global.css';
 import { ADMIN_COPY as A } from '../../lib/copy';
 import { INTERNAL_LS, INTERNAL_SET_COOKIE, INTERNAL_CLEAR_COOKIE } from '../../lib/internal';
+import { VLOG_LS } from '../../lib/visit';
 ---
 <!doctype html>
 <html lang="ko" data-theme="dark">
@@ -55,13 +56,17 @@ import { INTERNAL_LS, INTERNAL_SET_COOKIE, INTERNAL_CLEAR_COOKIE } from '../../l
   .adm-t{width:100%;border-collapse:collapse;font-size:13px}.adm-t th,.adm-t td{text-align:right;padding:5px 0;border-top:1px solid var(--line)}.adm-t th:first-child,.adm-t td:first-child{text-align:left}
   .adm-t .we td{color:var(--brand)}
   .adm-st li span.warn{color:var(--down,#e5534b)}
+  .adm-dev{font-size:14px;font-weight:700;margin:0 0 12px;padding:8px 12px;border-radius:var(--r);background:var(--card);border:1px solid var(--line)}
+  .adm-dev.inc{color:#1a1200;background:#f5b400;border-color:#f5b400}
   .adm-sub{font-size:13px;color:var(--mu);font-weight:600;margin:20px 2px 8px}
 </style>
 </head>
 <body>
-<main class="adm" id="adm" data-unit={A.unit} data-none={A.none} data-err={A.err} data-auth={A.authFail} data-recent={A.recent} data-excl={A.excl}>
+<main class="adm" id="adm" data-unit={A.unit} data-none={A.none} data-err={A.err} data-auth={A.authFail} data-recent={A.recent} data-excl={A.excl} data-excl-bot={A.exclBot} data-excl-both={A.exclBoth}>
+  <p class="adm-dev" id="devst" aria-live="polite">{A.devOn}</p>
+  <p class="adm-dev" id="retr" hidden></p>
   <h1>{A.appName}</h1>
-  <section class="adm-c"><label class="adm-sw" for="exsw">{A.exSw}<input type="checkbox" id="exsw" checked /></label><p class="adm-def">{A.exSwNote}</p><p class="adm-def" id="vex"></p></section>
+  <section class="adm-c"><label class="adm-sw" for="exsw">{A.exSw}<input type="checkbox" id="exsw" checked /></label><p class="adm-def">{A.exSwNote}</p><p class="adm-def">{A.exSwKeep}</p><p class="adm-def" id="vex"></p></section>
   <section class="adm-c"><h2>{A.today}</h2>
     <div class="adm-kp num" id="vkp"><div><span>{A.visitors}</span><b class="sk">00</b></div><div><span>{A.visits}</span><b class="sk">00</b></div><div><span>{A.avg}</span><b class="sk">0.0</b></div><div><span>{A.newRate}</span><b class="sk">00%</b></div></div>
     <p class="adm-def">{A.defToday} {A.vsY}: 시 단위.</p></section>
@@ -86,7 +91,7 @@ import { INTERNAL_LS, INTERNAL_SET_COOKIE, INTERNAL_CLEAR_COOKIE } from '../../l
   <p class="adm-note">{A.selfNote}</p>
 </main>
 <script type="application/json" id="ac" set:html={JSON.stringify({ ref: A.ref, page: A.page })} />
-<script type="application/json" id="avc" set:html={JSON.stringify({ unit: A.unit, none: A.none, vsY: A.vsY, freqBands: A.freqBands, retBands: A.retBands, kindName: A.kindName, ref: A.ref, th30: A.th30, defFreq: A.defFreq, exToday: A.exToday, dataUniverse: A.dataUniverse, dataSnap: A.dataSnap, dataRefresh: A.dataRefresh, dataBn: A.dataBn, dataPartial: A.dataPartial, dataNone: A.dataNone, ils: INTERNAL_LS, ion: INTERNAL_SET_COOKIE, ioff: INTERNAL_CLEAR_COOKIE })} />
+<script type="application/json" id="avc" set:html={JSON.stringify({ unit: A.unit, none: A.none, vsY: A.vsY, freqBands: A.freqBands, retBands: A.retBands, kindName: A.kindName, ref: A.ref, th30: A.th30, defFreq: A.defFreq, exToday: A.exToday, exBot: A.exBot, devOn: A.devOn, devOff: A.devOff, retracted: A.retracted, vlog: VLOG_LS, dataUniverse: A.dataUniverse, dataSnap: A.dataSnap, dataRefresh: A.dataRefresh, dataBn: A.dataBn, dataPartial: A.dataPartial, dataNone: A.dataNone, ils: INTERNAL_LS, ion: INTERNAL_SET_COOKIE, ioff: INTERNAL_CLEAR_COOKIE })} />
 <script>
   import '../../client/admin-live';
   import '../../client/admin-visits';

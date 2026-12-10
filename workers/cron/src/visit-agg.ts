@@ -14,9 +14,11 @@ export interface VisitAgg {
   /** 진입 페이지 종류별 방문 */ kinds: Record<string, number>;
   /** 종목별 방문(진입 페이지가 종목인 방문) */ tick: Record<string, number>;
   /** 유입 경로별 방문자 */ refs: Record<string, number>;
-  /** 내부(나·테스트·자동) 방문 신호 — 합계에서 뺀 수 */ ex: number;
+  /** 내부(나·테스트·자동) 방문 신호 — 합계에서 뺀 수(소급 제외로 뺀 방문 포함) */ ex: number;
+  /** 알려진 검색·미리보기 로봇 연결에서 온 방문 신호(합계에 넣지 않음). 예전 행에는 없다 */ bot?: number;
+  /** 관리 화면 소급 제외로 뺀 방문 수(ex에도 포함) */ rx?: number;
 }
-export const emptyAgg = (day: string): VisitAgg => ({ day, visits: 0, visitors: 0, newV: 0, meas: 0, unm: 0, r2: 0, r5: 0, r10: 0, d2: 0, d4: 0, hv: Array(24).fill(0), hu: Array(24).fill(0), kinds: {}, tick: {}, refs: {}, ex: 0 });
+export const emptyAgg = (day: string): VisitAgg => ({ day, visits: 0, visitors: 0, newV: 0, meas: 0, unm: 0, r2: 0, r5: 0, r10: 0, d2: 0, d4: 0, hv: Array(24).fill(0), hu: Array(24).fill(0), kinds: {}, tick: {}, refs: {}, ex: 0, bot: 0, rx: 0 });
 
 export interface CleanV { f: 0 | 1; n: number; d7: number; nw: 0 | 1; k: string; t?: string; r?: string; u?: 1 }
 /** 값 범위 검증. 틀리면 null(버림) */
@@ -58,4 +60,62 @@ export function addVisit(a: VisitAgg, v: CleanV, hour: number, internal: boolean
   }
   if (!v.u) { if (v.n === 2) a.r2++; if (v.n === 5) a.r5++; if (v.n === 10) a.r10++; }
   return a;
+}
+
+// ── 소급 제외(관리 화면 /admin/api/retract → cron /retract → Presence DO). 브라우저가 오늘 내부가 아닌 상태로 보낸 방문 신호 요약
+//    (src/lib/visit.ts VisitLog)을 그대로 되돌린다: addVisit의 내부가 아닌 경우와 정확히 반대, 어떤 값도 0 아래로 내리지 않는다
+export interface RetractBody { id: string; d: string; v: (CleanV & { h: number })[]; pr: string[] }
+export const RETRACT_MAX = 200, RETRACT_PR_MAX = 50;
+/** 값 범위 검증(틀린 항목이 하나라도 있으면 전체를 버림). today와 날짜가 다르면 null(어제 것은 이미 D1에 확정) */
+export function cleanRetract(x: unknown, today: string): RetractBody | null {
+  if (!x || typeof x !== 'object') return null;
+  const b = x as Record<string, unknown>;
+  if (typeof b.id !== 'string' || !/^[0-9a-f]{16}$/.test(b.id) || b.d !== today) return null;
+  if (!Array.isArray(b.v) || b.v.length > RETRACT_MAX || !Array.isArray(b.pr) || b.pr.length > RETRACT_PR_MAX) return null;
+  const v: RetractBody['v'] = [];
+  for (const e of b.v) {
+    const h = (e as { h?: unknown })?.h;
+    if (!Number.isInteger(h) || (h as number) < 0 || (h as number) > 23) return null;
+    const c = cleanV(e);
+    if (!c || c.u) return null; // 측정 불가 신호는 기록되지 않는다
+    v.push({ ...c, h: h as number });
+  }
+  if (!b.pr.every((r) => typeof r === 'string' && r.length <= 80)) return null;
+  if (!v.length && !b.pr.length) return null;
+  return { id: b.id, d: b.d, v, pr: b.pr as string[] };
+}
+const dec = (o: Record<string, number>, k: string) => { if ((o[k] ?? 0) > 0) { o[k]--; if (!o[k]) delete o[k]; } };
+const decN = <K extends 'visits' | 'visitors' | 'newV' | 'meas' | 'r2' | 'r5' | 'r10' | 'd2' | 'd4'>(a: VisitAgg, k: K) => { if (a[k] > 0) a[k]--; };
+/** 방문 하나를 합계에서 뺀다(addVisit의 내부가 아닌 경우의 반대, 0 아래로 내리지 않음) */
+export function subVisit(a: VisitAgg, v: CleanV, hour: number, ref: (h: string) => string): VisitAgg {
+  decN(a, 'visits');
+  if (a.hv[hour] > 0) a.hv[hour]--;
+  dec(a.kinds, v.k);
+  if (v.t) dec(a.tick, v.t);
+  if (v.f) {
+    decN(a, 'visitors');
+    if (a.hu[hour] > 0) a.hu[hour]--;
+    dec(a.refs, ref(v.r ?? ''));
+    decN(a, 'meas');
+    if (v.nw) decN(a, 'newV');
+    if (v.d7 >= 2) decN(a, 'd2');
+    if (v.d7 >= 4) decN(a, 'd4');
+  }
+  if (v.n === 2) decN(a, 'r2'); if (v.n === 5) decN(a, 'r5'); if (v.n === 10) decN(a, 'r10');
+  return a;
+}
+/** 기록 전체를 뺀다. n = 뺀 방문 수(합계에 남아 있던 만큼만), 같은 수를 제외(ex)·소급(rx)에 더한다 */
+export function retract(a: VisitAgg, b: RetractBody, ref: (h: string) => string): { agg: VisitAgg; n: number } {
+  let n = 0;
+  for (const e of b.v) { if (a.visits > 0) n++; subVisit(a, e, e.h, ref); }
+  a.ex += n;
+  a.rx = (a.rx ?? 0) + n;
+  return { agg: a, n };
+}
+/** 같은 날 같은 기록 id는 한 번만. done = 저장된 그날 id 목록(날짜가 바뀌면 비움). 통과면 next를 저장 */
+export function markRetract(done: { day: string; ids: string[] } | null, day: string, id: string): { ok: true; next: { day: string; ids: string[] } } | { ok: false; error: 'dup' | 'full' } {
+  const ids = done?.day === day ? done.ids : [];
+  if (ids.includes(id)) return { ok: false, error: 'dup' };
+  if (ids.length >= 500) return { ok: false, error: 'full' };
+  return { ok: true, next: { day, ids: [...ids, id] } };
 }

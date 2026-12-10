@@ -1,6 +1,10 @@
 // GET /api/presence (WebSocket): 실시간 접속 세기. cron Worker의 Durable Object로 그대로 넘긴다(서비스 바인딩 CRON).
 // 브라우저는 지금 경로와 탭의 첫 유입 도메인만 보낸다(src/client/presence.ts). IP는 넘기지도 저장하지도 않는다.
+// 로봇: User-Agent를 여기서만 보고(저장·전달하지 않음) 알려진 검색·미리보기 로봇이면 ?b=1만 넘긴다(functions/_bot.ts) → 방문·접속에서 빼고 제외 수로만.
+// 이 경로는 /presence로만 넘긴다(관리 화면 소급 제외 /retract 등 다른 경로로는 절대 가지 않음).
 // Worker에 Presence가 아직 배포되지 않았으면 404 → 브라우저는 조용히 몇 번만 재시도하고 만다.
+import { presenceUrl } from '../_presence-url';
+
 interface Env { CRON?: Fetcher }
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
@@ -15,10 +19,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     if (v) h.set(k, v);
   }
   try {
-    // 내부 접속(나·테스트 브라우저) 이중 확인: 쿠키 wg_internal=1이면 ?c=1만 넘긴다(쿠키 자체는 넘기지 않음)
-    const c = /(?:^|;\s*)wg_internal=1(?:;|$)/.test(request.headers.get('cookie') ?? '') ? '?c=1' : '';
-    return await env.CRON.fetch(`https://cron/presence${c}`, { headers: h });
+    return await env.CRON.fetch(presenceUrl(request), { headers: h });
   } catch {
     return new Response('Not found', { status: 404 });
   }
 };
+

@@ -40,7 +40,7 @@ describe('접속 세기: 내부 접속 분리', () => {
     expect(c.top).toEqual([['/ko', 1]]);
   });
   it('내부만 있으면 실제 0명', () => {
-    expect(countAtts([{ p: '/ko', i: 1 }])).toEqual({ real: 0, internal: 1, top: [] });
+    expect(countAtts([{ p: '/ko', i: 1 }])).toEqual({ real: 0, internal: 1, bot: 0, top: [] });
   });
 });
 
@@ -77,7 +77,7 @@ beforeAll(() => {
   vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
   vi.stubGlobal('sessionStorage', { getItem: () => '1', setItem: () => {} });
   vi.stubGlobal('addEventListener', (e: string, f: (ev: any) => void) => { hs.set('w:' + e, [...(hs.get('w:' + e) ?? []), f]); });
-  const doc = { hidden: false, referrer: '', documentElement: root, addEventListener: (e: string, f: () => void) => { hs.set(e, [...(hs.get(e) ?? []), f]); } };
+  const doc = { hidden: false, visibilityState: 'visible', referrer: '', documentElement: root, addEventListener: (e: string, f: () => void) => { hs.set(e, [...(hs.get(e) ?? []), f]); } };
   Object.defineProperty(doc, 'cookie', {
     get: () => cookie,
     set: (c: string) => { const [kv, ...attrs] = c.split(';'); const del = attrs.some((a) => /max-age=0/i.test(a.trim())); cookie = del ? '' : kv.trim(); },
@@ -132,7 +132,7 @@ describe('내부 표시 흐름', () => {
     expect(socks[0].closed).toBe(true); // 쿠키 값을 서버가 새로 읽도록 다시 연결
     socks[1].open();
     expect(socks[1].sent[0]).toMatchObject({ p: '/ko', i: 0 });
-    expect(counts()).toEqual({ real: 1, internal: 0, top: [['/ko', 1]] });
+    expect(counts()).toEqual({ real: 1, internal: 0, bot: 0, top: [['/ko', 1]] });
   });
 
   it('서버: 최신 하트비트 값으로 바로 재분류(쿠키 없는 연결)', () => {
@@ -185,5 +185,6 @@ describe('방문 신호(presence 연결에 실어 보냄)', () => {
     expect(vs[0].i).toBe(1); // 내부 브라우저 → 서버는 합계에서 빼고 "제외된 방문"만 센다
     expect(socks.flatMap((s) => s.sent).filter((m) => m.v)).toHaveLength(1);
     expect(JSON.parse(store.get('wg:vs')!)).toMatchObject({ n: 1 });
+    expect(store.get('wg:vlog')).toBeUndefined(); // 내부로 보낸 방문은 소급 기록에 남기지 않는다
   });
 });

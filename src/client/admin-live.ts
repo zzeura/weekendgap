@@ -4,7 +4,7 @@
 // 기록이 없는 카드는 "아직 기록 없음".
 // 최근 5분 추이: 이 화면이 받은 '지금 접속' 값(5초 간격, 최대 60개)을 메모리에만 둔다(저장 안 함).
 interface Live {
-  ready: boolean; now?: number; internal?: number; top?: [string, number][]; peak?: { n: number; ts: number };
+  ready: boolean; now?: number; internal?: number; bot?: number; top?: [string, number][]; peak?: { n: number; ts: number };
   refs?: Record<string, number>; hist: [number, number][]; error?: string; status?: number;
 }
 const root = document.getElementById('adm')!;
@@ -48,9 +48,9 @@ function draw(x: Live) {
     $('dot').classList.remove('off');
     $('n').textContent = `${x.now ?? 0}${D.unit}`;
     // 큰 숫자 = 실제 접속자(내부 제외). 내부가 있을 때만 제외 수를 작게
-    const ex = $('ex'), k = x.internal ?? 0;
-    ex.hidden = !(k > 0);
-    ex.textContent = k > 0 ? D.excl!.replace('{n}', String(k)) : '';
+    const ex = $('ex'), k = x.internal ?? 0, bt = x.bot ?? 0;
+    ex.hidden = !(k > 0 || bt > 0);
+    ex.textContent = (k > 0 && bt > 0 ? D.exclBoth! : k > 0 ? D.excl! : bt > 0 ? D.exclBot! : '').replace('{n}', String(k)).replace('{b}', String(bt));
     recent.push([Date.now(), x.now ?? 0]);
   }
   drawRecent();

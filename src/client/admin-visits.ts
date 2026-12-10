@@ -1,11 +1,14 @@
 // 관리 화면 방문 카드(/admin/live 전용). 오늘 합계 = /admin/api/live의 visits(admin-live.ts가 'wg:live' 이벤트로 넘김, 5초마다),
 // 지난 날짜 = /admin/api/visits(D1 visit_daily, 1분마다), 데이터 상태 = /admin/build-status.json(빌드 때 생성, 한 번).
-// "이 기기 집계 제외" 스위치(기본 켬): 켜면 이 브라우저를 내부로 표시(쿠키 + localStorage, ?wg_internal=1과 같음), 끄면 해제
+// "이 기기 집계 제외" 스위치(기본 켬): 켜면 이 브라우저를 내부로 표시(쿠키 + localStorage, ?wg_internal=1과 같음), 끄면 해제.
+// 켜져 있으면 소급 제외: 이 브라우저가 오늘 내부가 아닌 상태로 보낸 방문 요약(localStorage wg:vlog, src/client/presence.ts가 남김)을
+// /admin/api/retract(Access 인증)로 한 번 보내 오늘 합계에서 빼고 기록을 비운다(그날은 다시 보내지 않음). ?wg_internal=1만으로는 소급하지 않는다(누구나 쓸 수 있는 주소)
+// 맨 위 한 줄: 이 기기가 지금 집계에서 빠지는지(쿠키·localStorage 기준), 방금 소급했으면 뺀 방문 수
 import { todayCard, freqBands, returnBands, topN, weekday, ratio, type Agg } from '../lib/visit-view';
 
 const V = JSON.parse(document.getElementById('avc')!.textContent!) as {
   unit: string; none: string; vsY: string; freqBands: string[]; retBands: string[]; kindName: Record<string, string>; ref: Record<string, string>;
-  th30: string[]; defFreq: string; exToday: string; ils: string; ion: string; ioff: string; dataUniverse: string; dataSnap: string; dataRefresh: string; dataBn: string; dataPartial: string; dataNone: string;
+  th30: string[]; defFreq: string; exToday: string; exBot: string; devOn: string; devOff: string; retracted: string; vlog: string; ils: string; ion: string; ioff: string; dataUniverse: string; dataSnap: string; dataRefresh: string; dataBn: string; dataPartial: string; dataNone: string;
 };
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -24,11 +27,43 @@ function applySw(on: boolean) {
     else { localStorage.removeItem(V.ils); localStorage.setItem(SW, '0'); document.cookie = V.ioff; }
   } catch { /* 저장소 불가 */ }
 }
+/** 지금 이 기기가 집계에서 빠지는지(src/lib/internal.ts isInternal과 같은 규칙) */
+function devState() {
+  let ls: string | null = null;
+  try { ls = localStorage.getItem(V.ils); } catch { /* 저장소 불가 */ }
+  const on = ls === '1' || /(?:^|;\s*)wg_internal=1(?:;|$)/.test(document.cookie);
+  const el = $('devst');
+  el.textContent = on ? V.devOn : V.devOff;
+  el.classList.toggle('inc', !on);
+}
+/** 소급 제외(스위치가 켜져 있을 때, 하루 한 번). 실패(인증·네트워크·서버)면 기록을 남겨 다음에 다시 */
+let retrying = false;
+function retractToday() {
+  if (retrying) return;
+  const kd = kstNow().toISOString().slice(0, 10);
+  let log: { d?: string; id?: string; v?: unknown[]; pr?: unknown[]; x?: 1 } | null = null;
+  try { log = JSON.parse(localStorage.getItem(V.vlog) ?? 'null'); } catch { /* 깨진 값 */ }
+  if (!log || log.d !== kd || log.x || typeof log.id !== 'string' || !(log.v?.length || log.pr?.length)) return;
+  retrying = true;
+  const done = () => { try { localStorage.setItem(V.vlog, JSON.stringify({ d: log!.d, id: log!.id, v: [], pr: [], x: 1 })); } catch { /* 저장소 불가 */ } };
+  fetch('/admin/api/retract', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: log.id, d: log.d, v: log.v ?? [], pr: log.pr ?? [] }) })
+    .then(async (r) => {
+      const j = (await r.json().catch(() => null)) as { ok?: boolean; n?: number } | null;
+      // 409 = 이미 뺌, 400 = 날짜가 바뀌었거나 값이 틀림(다시 보내도 같음) → 기록을 비운다. 404(인증)·5xx는 남겨 둔다
+      if (r.ok || r.status === 409 || r.status === 400) done();
+      if (r.ok && j?.ok) { const m = $('retr'); m.textContent = V.retracted.replace('{n}', String(j.n ?? 0)); m.hidden = false; }
+    })
+    .catch(() => { /* 다음에 */ })
+    .finally(() => { retrying = false; });
+}
 let swOn = true;
 try { swOn = localStorage.getItem(SW) !== '0'; } catch { /* 기본 켬 */ }
 sw.checked = swOn;
 applySw(swOn);
-sw.addEventListener('change', () => applySw(sw.checked));
+devState();
+if (swOn) retractToday();
+sw.addEventListener('change', () => { applySw(sw.checked); devState(); if (sw.checked) retractToday(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) devState(); });
 
 // ── 그리기
 let days: Agg[] = [];
@@ -47,7 +82,7 @@ function draw() {
   const vals = [`${c.visitors}`, `${c.visits}`, c.avg === null ? '—' : c.avg.toFixed(1), pct(c.newRate)];
   const ds = [c.dVisitors, c.dVisits, null, null];
   kp.forEach((b, i) => { b.classList.remove('sk'); b.innerHTML = `${vals[i]}${ds[i] !== null ? `<i>${esc(V.vsY)} ${sign(ds[i])}</i>` : ''}`; });
-  $('vex').textContent = t.ex ? V.exToday.replace('{n}', String(t.ex)) : '';
+  $('vex').textContent = [t.ex ? V.exToday.replace('{n}', String(t.ex)) : '', t.bot ? V.exBot.replace('{n}', String(t.bot)) : ''].filter(Boolean).join(' · ');
   $('vfq').innerHTML = bandList(V.freqBands, freqBands(t));
   $('vfqd').textContent = V.defFreq.replace('{u}', String(t.unm));
   $('vrt').innerHTML = bandList(V.retBands, returnBands(t));

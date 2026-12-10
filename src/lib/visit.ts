@@ -70,3 +70,42 @@ export const visitTouch = (s: VisitState, now: number): VisitState => ({ ...s, l
 export function autoInternal(host: string, webdriver: boolean): boolean {
   return webdriver || host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.pages.dev');
 }
+
+// ── 소급 제외용 기록(2026-12-11): 이 브라우저가 오늘 실제로 보낸(내부가 아닌) 방문 신호의 요약. 이 브라우저 localStorage에만, 하루치(KST 날짜가 바뀌면 버림).
+//    관리 화면(Access 인증)이 이 기기를 제외로 표시할 때 한 번 보내 합계에서 빼고 비운다(src/client/admin-visits.ts → /admin/api/retract).
+//    id = 그날 처음 기록할 때 만든 임의 값(같은 날 두 번 빼지 않게 서버가 그날만 기억). 사람·기기를 가리키는 값이 아니다
+export const VLOG_LS = 'wg:vlog';
+/** 보낸 방문 신호 + 보낸 시각의 시(KST 0~23) */
+export type VisitLogEntry = VisitSignal & { h: number };
+/** v = 방문 신호들, pr = 실시간 접속의 탭 첫 연결 때 보낸 유입 도메인들, x = 이미 소급함(그날은 다시 쌓지·보내지 않음) */
+export interface VisitLog { d: string; id: string; v: VisitLogEntry[]; pr: string[]; x?: 1 }
+export const LOG_MAX = 200, LOG_PR_MAX = 50;
+export const kstHour = (ts: number) => new Date(ts + 9 * 3_600_000).getUTCHours();
+
+/** 저장값 → 오늘 기록(날짜가 다르거나 깨졌으면 null = 자정에 비움) */
+export function readLog(raw: string | null, now: number): VisitLog | null {
+  if (!raw) return null;
+  try {
+    const x = JSON.parse(raw) as VisitLog;
+    if (x?.d !== kstDay(now) || typeof x.id !== 'string' || !Array.isArray(x.v) || !Array.isArray(x.pr)) return null;
+    return x;
+  } catch { return null; }
+}
+/** 보낸 값 하나를 기록에 더한다(없거나 어제 것이면 새로). 이미 소급한 날이면 그대로 */
+export function logAdd(log: VisitLog | null, now: number, newId: () => string, add: { v?: VisitSignal; pr?: string }): VisitLog {
+  const d = kstDay(now);
+  const l: VisitLog = log && log.d === d ? log : { d, id: newId(), v: [], pr: [] };
+  if (l.x) return l;
+  if (add.v && l.v.length < LOG_MAX) l.v.push({ ...add.v, h: kstHour(now) });
+  if (add.pr !== undefined && l.pr.length < LOG_PR_MAX) l.pr.push(add.pr);
+  return l;
+}
+
+/**
+ * 방문으로 셀지: 페이지가 실제로 화면에 보일 때(visibilityState = visible)만. 숨긴 채 열린 페이지(백그라운드 탭·미리 렌더링)는
+ * 처음 보일 때 "새로 연 페이지"(유입 도메인 포함)로 센다. deferred = 숨긴 채 열려 아직 세지 않음
+ */
+export function visitGate(visible: boolean, opened: boolean, deferred: boolean): { run: boolean; opened: boolean; deferred: boolean } {
+  if (!visible) return { run: false, opened: false, deferred: deferred || opened };
+  return { run: true, opened: opened || deferred, deferred: false };
+}
