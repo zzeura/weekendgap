@@ -61,7 +61,9 @@ const measure = (p) => p.evaluate(() => {
   const r = (e) => e.getBoundingClientRect();
   const sp = li.map((x) => x.querySelector('.wsp')).filter((e) => e && getComputedStyle(e).display !== 'none');
   return {
-    rows: li.length, nameW: Math.round(Math.min(...li.map((x) => r(x.querySelector('.wr-n')).width))), pW: li.map((x) => Math.round(r(x.querySelector('.wr-p')).width)),
+    rows: li.length, spW: [...new Set(sp.map((e) => Math.round(r(e).width)))],
+    nameIn: Math.round(Math.min(...li.map((x) => { const n = x.querySelector('.wr-n'); return n.clientWidth - parseFloat(getComputedStyle(n).paddingRight); }))),
+    ellip: li.filter((x) => { const b = x.querySelector('.wr-n b'); return b.scrollWidth > b.clientWidth + 0.5; }).map((x) => x.querySelector('.wr-n b').textContent), nameW: Math.round(Math.min(...li.map((x) => r(x.querySelector('.wr-n')).width))), pW: li.map((x) => Math.round(r(x.querySelector('.wr-p')).width)),
     nosp: ul.classList.contains('nosp'), nob: ul.classList.contains('nob'),
     spLeft: [...new Set(sp.map((e) => Math.round(r(e).left * 10) / 10))],
     cut: li.filter((x) => { const s = x.querySelector('.wr-n small'); return s && s.scrollWidth > s.clientWidth + 0.5; }).map((x) => x.dataset.t),
@@ -91,7 +93,7 @@ for (const w of (process.env.WIDTHS || "430,390,360,320").split(",").map(Number)
   let post = mid;
   for (let i = 0; i < 40 && (post = await measure(p)).baseOnly.includes('NVDA'); i++) await p.waitForTimeout(250);
   const ok = {
-    a: post.nosp || post.spLeft.length === 1,
+    a: post.nosp || (post.spLeft.length === 1 && post.spW.length === 1 && new Set(post.pW).size === 1),
     b: post.cut.length === 0,
     c: post.over.length === 0,
     d: pre.H === post.H && pre.h.join() === post.h.join() && pre.spLeft.join() === post.spLeft.join(),
@@ -100,7 +102,7 @@ for (const w of (process.env.WIDTHS || "430,390,360,320").split(",").map(Number)
   };
   const pass = Object.values(ok).every(Boolean) && !errs.length;
   if (!pass) bad++;
-  console.log(`${pass ? '✓' : '✗'} ${w}px`, JSON.stringify({ ok, pre: { spLeft: pre.spLeft, H: pre.H, pxSk: pre.pxSk }, post: { nameW: post.nameW, pW: post.pW.join('/'), spLeft: post.spLeft, H: post.H, nosp: post.nosp, nob: post.nob, cut: post.cut, over: post.over, skLeft: post.skLeft, baseOnly: post.baseOnly, pxSk: post.pxSk } }), errs.length ? errs : '');
+  console.log(`${pass ? '✓' : '✗'} ${w}px`, JSON.stringify({ ok, pre: { spLeft: pre.spLeft, H: pre.H, pxSk: pre.pxSk }, post: { nameIn: post.nameIn, ellip: post.ellip, spW: post.spW, nameW: post.nameW, pW: post.pW.join('/'), spLeft: post.spLeft, H: post.H, nosp: post.nosp, nob: post.nob, cut: post.cut, over: post.over, skLeft: post.skLeft, baseOnly: post.baseOnly, pxSk: post.pxSk } }), errs.length ? errs : '');
   await ctx.close();
 }
 await b.close();

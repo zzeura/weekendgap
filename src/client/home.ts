@@ -101,9 +101,10 @@ onPage('home', () => {
 
   // ── 목록 폭 맞추기(목록 전체에 같이 적용, 행마다 다르게 하지 않는다). 가격 칸 폭·스파크라인 세로 정렬은 CSS(subgrid)가 맡는다.
   //    1) 한 행이라도 "TICKER · 기준 값"이 말줄임되면 목록 전체에서 기준가를 빼고 티커만(.nob)
-  //    2) 그래도 이름 칸이 80px 미만이거나 가격이 밀리면 스파크라인을 목록 전체에서 숨김(.nosp). 이름 b가 먼저 말줄임된다(CSS)
+  //    2) 그래도 이름 칸이 80px(화면 375px 이하는 64px) 미만이거나 가격이 밀리면 스파크라인을 목록 전체에서 숨김(.nosp). 이름 b가 먼저 말줄임된다(CSS)
   //    다시 재는 때: 목록 크기 변화, 목록 교체(render), 통화 전환, 기준가 글자 변화, 이름 칸 폭 변화(가격 자릿수가 늘어 가격 열이 넓어질 때 등). 값마다 재지 않는다
   let fitRaf = 0;
+  const narrow = matchMedia('(max-width:375px)');
   const nameEl = new Map<string, Element>();
   function fitRows() {
     cancelAnimationFrame(fitRaf);
@@ -114,9 +115,10 @@ onPage('home', () => {
         ul.classList.remove('nosp', 'nob');
         const li = [...ul.querySelectorAll<HTMLElement>('.wr')];
         if (li.some((x) => { const s = x.querySelector('.wr-n small'); return !!s && s.scrollWidth > s.clientWidth + 0.5; })) ul.classList.add('nob');
+        const nameMin = narrow.matches ? 64 : 80; // 375px 이하는 스파크라인 48px·기준 64px(global.css 같은 미디어 쿼리)
         const tight = li.some((x) => {
           const n = x.querySelector<HTMLElement>('.wr-n'), p = x.querySelector('.wr-p'), a = x.querySelector('.wr-a');
-          return !!n && !!p && !!a && (n.clientWidth - (parseFloat(getComputedStyle(n).paddingRight) || 0) < 80 || p.getBoundingClientRect().right > a.getBoundingClientRect().right + 1);
+          return !!n && !!p && !!a && (n.clientWidth - (parseFloat(getComputedStyle(n).paddingRight) || 0) < nameMin || p.getBoundingClientRect().right > a.getBoundingClientRect().right + 1);
         });
         if (tight) ul.classList.add('nosp');
         // 이름 칸 폭 감시(첫 행 하나: subgrid라 모든 행이 같은 폭). 같은 요소면 다시 등록하지 않는다(등록 직후 알림으로 도는 것 방지)

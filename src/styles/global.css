@@ -372,6 +372,8 @@ html[data-theme=light] .toast button[data-a=i]{color:var(--link)}
 .wl .wr-n small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wl .wsp{flex:none;width:56px}
 .wl.nosp .wsp{display:none}
+/* 좁은 화면(375px 이하): 스파크라인 48px(목록의 모든 행·스켈레톤 같은 폭). 숨김 기준도 이름 칸 64px로(home.ts fitRows, 같은 미디어 쿼리) */
+@media (max-width:375px){.wl .wsp{width:48px}}
 .wl .wr-p{flex:none;min-width:0}
 .wl .star{width:40px;height:64px}
 /* 같은 목록의 가격 칸 폭 = 가장 넓은 행(subgrid: 열 폭을 목록 전체가 나눠 씀) → 스파크라인이 세로 한 줄. 값·통화·자릿수가 바뀌어도 CSS가 맞춘다(측정 없음).
