@@ -110,7 +110,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
 
       <h2 id="limits">한계</h2>
       <ul>
-        <li><b>주말 가격은 지수가와 펀딩비로만 현물과 묶여 있어요.</b> 현물 시장이 닫힌 동안 선물 가격은 참여자 수요에 따라 움직이며, 월요일 시초가와 크게 다를 수 있어요.</li>
+        <li><b>주말 가격은 현물 시장과 직접 이어져 있지 않아요.</b> 현물 시장이 닫힌 동안 선물 가격은 참여자 수요에 따라 움직이며, 월요일 시초가와 크게 다를 수 있어요.</li>
         <li>거래가 적은 종목은 소수 주문만으로 가격이 크게 움직일 수 있어요. 유동성·호가 배지를 함께 보세요.</li>
         <li>거래소 장애, 지수가 지연, 상장폐지 등으로 값이 멈추거나 빠질 수 있어요.</li>
         <li>투자 판단의 근거로 쓰지 마세요. 이 사이트는 투자 권유가 아니에요.</li>
@@ -140,7 +140,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <h2 id="realtime">Realtime</h2>
       <p>Your browser connects directly to the exchanges; no server relay. If Binance is unreachable, its prices are dropped silently.</p>
       <h2 id="limits">Limitations</h2>
-      <p>On weekends perpetuals are tied to the underlying only through the oracle and funding. Not investment advice.</p>
+      <p>On weekends perpetuals are not directly tied to the closed cash market, so they can drift from Monday's open. Not investment advice.</p>
     </Fragment>
   )}
   </article>

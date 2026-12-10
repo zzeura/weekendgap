@@ -51,7 +51,19 @@ rows.push(['sitemap: 색인 가능한 공개 페이지가 모두 들어 있음',
 rows.push(['sitemap: noindex 페이지가 없음', ok(!noidxIn.length), noidxIn.slice(0, 5).join(', ') || '없음']);
 rows.push(['sitemap: 실제로 없는 주소가 없음', ok(!extra.length), extra.slice(0, 5).join(', ') || '없음']);
 rows.push(['sitemap: 묶음 페이지(/ko/us·/ko/kr) 포함', ok(inSm.has(`${SITE}/ko/us`) && inSm.has(`${SITE}/ko/kr`)), '']);
-rows.push(['sitemap: lastmod', ok(!mods['(없음)'] || mods['(없음)'] < locs.length), Object.entries(mods).map(([k, v]) => `${k} ${v}개`).join(', ') + ' (시세 페이지 = 빌드 스냅샷 날짜, 설명 페이지 = 파일 마지막 커밋 날짜)']);
+rows.push(['sitemap: lastmod', ok(!mods['(없음)'] || mods['(없음)'] < locs.length), Object.entries(mods).map(([k, v]) => `${k} ${v}개`).join(', ') + ' (시세 페이지 = 빌드 커밋 시각과 스냅샷 시각 중 늦은 날짜, 글 페이지 = 파일 마지막 커밋 날짜)']);
+// lastmod 신선도: 7일 넘게 오래된 값이 있으면 경고(시세 페이지 날짜가 스냅샷에 묶여 멈춘 경우 등)
+const STALE_DAYS = 7, nowDay = Date.parse(new Date().toISOString().slice(0, 10));
+const stale = locs.filter((x) => x.mod && (nowDay - Date.parse(x.mod)) / 86_400_000 > STALE_DAYS);
+const staleBy = stale.reduce((a, x) => (a[x.mod] = (a[x.mod] ?? 0) + 1, a), {});
+rows.push([`sitemap: lastmod가 ${STALE_DAYS}일 넘게 오래된 주소 없음`, stale.length ? '⚠' : '✓', stale.length ? `${stale.length}개: ${Object.entries(staleBy).map(([k, v]) => `${k} ${v}개`).join(', ')}(글 페이지는 내용이 안 바뀌었으면 정상)` : '없음']);
+// 종목 페이지 JSON-LD dateModified 날짜 = sitemap lastmod
+const modOf = new Map(locs.map((x) => [x.loc, x.mod]));
+const mismatch = pages.filter((p) => /\/ko\/stock\//.test(p.url) && modOf.has(p.url)).filter((p) => {
+  const dm = p.h.match(/"dateModified":"([^"]+)"/)?.[1];
+  return !dm || dm.slice(0, 10) !== modOf.get(p.url);
+}).map((p) => p.f);
+rows.push(['종목 페이지 JSON-LD dateModified = sitemap lastmod', ok(!mismatch.length), mismatch.slice(0, 5).join(', ') || '모두 같음']);
 rows.push(['영문 페이지', enNoindex === enAll ? '참고' : '✓', `영문 ${enAll}쪽 중 noindex ${enNoindex}쪽(src/config.ts EN_INDEXABLE = false라 sitemap에서도 빠짐. 의도된 설정)`]);
 
 // ── robots
@@ -92,6 +104,11 @@ rows.push([`종목 페이지 구조화 데이터(${stockPages.length}쪽: WebPag
 const home = ld(rd('ko.html')).flatMap((x) => x['@graph'] ?? [x]).find((x) => x['@type'] === 'WebSite');
 rows.push(['홈 WebSite: name·alternateName·url', ok(home?.name === '주말갭' && Array.isArray(home?.alternateName) && home?.url), home ? `name ${home.name}, alternateName ${JSON.stringify(home.alternateName)}` : '없음']);
 
+// ── 검색 엔진 소유 확인 메타(홈 <head>에 정확히 한 번)
+const homeHead = rd('ko.html').split('</head>')[0];
+const nv = [...homeHead.matchAll(/<meta name="naver-site-verification" content="([^"]+)"/g)];
+rows.push(['네이버 소유 확인 메타(홈 <head>에 1번)', ok(nv.length === 1), nv.length ? `${nv.length}번, content ${nv[0][1]}` : '없음(src/config.ts NAVER_SITE_VERIFICATION 비어 있음)']);
+
 // ── 404
 const nf = rd('404.html');
 rows.push(['404.html: 있음·noindex', ok(/noindex/.test(nf)), 'Cloudflare Pages가 없는 주소에 404.html을 404 상태로 준다']);
@@ -114,4 +131,4 @@ ${rows.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 `;
 fs.writeFileSync('docs/seo-check.md', md);
 console.log(md);
-process.exit(rows.some((r) => r[1] === '✗') ? 1 : 0);
+process.exit(rows.some((r) => r[1] === '✗') ? 1 : 0); // ⚠(경고)는 실패로 치지 않는다

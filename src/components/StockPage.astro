@@ -16,6 +16,7 @@ import { hasIcon } from '../lib/icons';
 import { sourceLabel } from '../lib/eod';
 import { fxText } from '../lib/fx';
 import { stockTitle, stockDesc, stockIntro } from '../lib/seo';
+import { liveModified } from '../lib/build-date';
 
 interface Props { s: StockVM; lang: Lang }
 const { s, lang } = Astro.props;
@@ -52,7 +53,7 @@ const jsonLd = {
     { ...(faqJsonLd(faq) as Record<string, unknown>), '@context': undefined },
     {
       '@type': 'WebPage', name: title, description: desc, inLanguage: lang,
-      dateModified: new Date(snapshot.ts).toISOString(),
+      dateModified: new Date(liveModified()).toISOString(), // sitemap lastmod와 같은 값(src/lib/build-date.ts)
       about: { '@type': isIdx ? 'Thing' : 'Corporation', name, ...(s.kind === 'stock' ? { tickerSymbol: s.t } : {}) },
       ...(s.baseTs ? { temporalCoverage: `${new Date(s.baseTs).toISOString()}/..` } : {}),
     },

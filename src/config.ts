@@ -14,7 +14,7 @@ export const ADS_ENABLED = false;
  * 빙 웹마스터 도구: <meta name="msvalidate.01" content="여기 값">의 content 값
  * (구글은 도메인 DNS 인증이라 여기 없음)
  */
-export const NAVER_SITE_VERIFICATION = '';
+export const NAVER_SITE_VERIFICATION = 'd19dc032e258c25d4b14d3e612873fd76f978ef8';
 export const BING_SITE_VERIFICATION = '';
 export const ADSENSE_CLIENT = ''; // 예: 'ca-pub-0000000000000000'
 /** 종목 페이지 두 번째 슬롯(FAQ 아래). 자리만 확보해 두고 지금은 렌더링하지 않는다 */
