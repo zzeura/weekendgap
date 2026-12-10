@@ -115,7 +115,17 @@ async function kr(): Promise<{ rows: Row[]; dropped: number }> {
 async function main() {
   const prev: Row[] = (() => { try { return JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch { return []; } })();
   const u = await us();
-  const k = await kr();
+  // DART에 닿지 못하면(해외 IP인 GitHub Actions에서 고유번호 파일이 2분×3회 안에 안 받아짐, 2026-12-10) 이전 한국 목록을 그대로 쓰고
+  // 미국만 갱신한 뒤 종료 코드 3(부분 갱신, Binance 접근 불가와 같은 처리). 키가 없거나 한도 초과는 지금처럼 실패(1)
+  let partial = false;
+  const k = await kr().catch((e: Error) => {
+    const prevKr = prev.filter((r) => Array.isArray(r) && r[3] === 'KR');
+    const net = /timeout|aborted|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|socket/i.test(e.message);
+    if (!net || prevKr.length < 2000) throw e;
+    console.warn(`! DART 접근 불가(${e.message}) → 이전 한국 목록 ${prevKr.length}개 유지, 미국만 갱신`);
+    partial = true;
+    return { rows: prevKr, dropped: 0 };
+  });
   if (u.length < 4000) throw new Error(`SEC 목록이 너무 작음: ${u.length}`);
   if (k.rows.length < 2000) throw new Error(`한국 상장사가 너무 적음: ${k.rows.length}`);
   const rows = [...u, ...k.rows];
@@ -129,6 +139,7 @@ async function main() {
   const gz = zlib.gzipSync(json, { level: 9 }).length;
   if (gz > GZIP_BUDGET) throw new Error(`all-symbols gzip ${(gz / 1024).toFixed(0)}KB > 150KB`);
   fs.writeFileSync(OUT, json);
+  if (partial) { console.log(`all-symbols(부분 갱신): US ${u.length} · KR ${k.rows.length}(이전 목록) · gzip ${(gz / 1024).toFixed(0)}KB`); process.exit(3); }
   console.log(`all-symbols: US ${u.length} · KR ${k.rows.length}(OpenDART, 종목코드는 있으나 유가·코스닥이 아닌 ${k.dropped}개 제외) · gzip ${(gz / 1024).toFixed(0)}KB`);
 }
 
