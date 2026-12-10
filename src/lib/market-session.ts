@@ -241,6 +241,32 @@ export function mondayOpenSentence(mkt: Market): string {
 }
 
 /**
+ * 시장별 구간 시간(한국 시간 "HH:MM", 평일 기준). 미국은 겨울(표준시)·여름(서머타임) 두 벌.
+ * mondayOpenSentence와 같은 기준 날짜(평범한 월요일)로 tradingDay를 계산한다(하드코딩 없음). 종목 FAQ·"거래 시간" 표 공용
+ */
+export interface SessionRange { name: SessionName; start: string; end: string; startS?: string; endS?: string }
+export function sessionRanges(mkt: Market): SessionRange[] {
+  if (mkt === 'KR') return tradingDay('KR', 2026, 12, 7)!.segs.map((x) => ({ name: x.name, start: kstHM(x.start), end: kstHM(x.end) }));
+  const w = tradingDay('US', 2026, 12, 7)!, s = tradingDay('US', 2027, 6, 7)!;
+  return w.segs.map((x, i) => ({ name: x.name, start: kstHM(x.start), end: kstHM(x.end), startS: kstHM(s.segs[i].start), endS: kstHM(s.segs[i].end) }));
+}
+
+/** 종목 FAQ "프리장·애프터장(미국)·애프터마켓(한국)이 끝난 시간에도 가격을 볼 수 있나요?"(종목당 1개). 시간은 sessionRanges에서만 */
+export function afterHoursQA(mkt: Market, name: string, lang: 'ko' | 'en'): { q: string; a: string } {
+  const r = Object.fromEntries(sessionRanges(mkt).map((x) => [x.name, x])) as Record<SessionName, SessionRange>;
+  if (mkt === 'KR') {
+    const af = r.after;
+    return lang === 'ko'
+      ? { q: `${name} 애프터마켓(NXT)이 끝난 밤에도 가격을 볼 수 있나요?`, a: `네. 한국 주식의 애프터마켓은 넥스트레이드(NXT) 기준 평일 ${af.start}~${af.end}이고, 그 뒤 밤과 주말에는 주식시장이 닫혀 있어요. 이 페이지는 그 시간에도 해외 거래소에서 24시간 거래되는 ${name} 선물 가격을 보여줘요. 주식시장의 시세가 아니라 선물 가격이라, 다음 거래일 시작 가격과 다를 수 있어요.` }
+      : { q: `Can I see the ${name} price at night, after NXT after-hours trading ends?`, a: `Yes. Korean after-hours trading runs ${af.start}–${af.end} KST on weekdays (Nextrade, NXT); after that, the stock market is closed overnight and on weekends. This page keeps showing the ${name} futures price from offshore venues that trade 24 hours. It is a futures price, not a stock market quote, so it can differ from the next session's opening price.` };
+  }
+  const t = (x: SessionRange) => `${x.start}~${x.end}`, ts = (x: SessionRange) => `${x.startS}~${x.endS}`;
+  return lang === 'ko'
+    ? { q: `${name} 프리장·애프터장이 끝난 시간에도 가격을 볼 수 있나요?`, a: `네. 미국 주식은 평일 한국 시간으로 프리마켓 ${t(r.pre)}, 정규장 ${t(r.regular)}, 애프터마켓 ${t(r.after)}, 국내 증권사 주간거래(데이마켓) ${t(r.day)}에 거래돼요(서머타임 때는 각각 ${ts(r.pre)}, ${ts(r.regular)}, ${ts(r.after)}, ${ts(r.day)}). 이 페이지의 가격은 이 시장들의 시세가 아니라 해외 거래소에서 24시간 거래되는 ${name} 선물 가격이에요. 그래서 미국 주식 거래가 모두 멈추는 주말·휴장일에도 움직이고, 같은 시각의 프리마켓·애프터마켓·주간거래 가격과는 차이가 날 수 있어요.` }
+    : { q: `Can I see the ${name} price after pre-market and after-hours trading end?`, a: `Yes. On weekdays, US stocks trade in the pre-market ${t(r.pre)}, the regular session ${t(r.regular)} and after-hours ${t(r.after)} KST, plus the Korean brokers' day session ${t(r.day)} KST (during US daylight saving time: ${ts(r.pre)}, ${ts(r.regular)}, ${ts(r.after)}, ${ts(r.day)}). The price on this page is not a quote from any of these markets; it is the ${name} futures price from offshore venues that trade 24 hours. So it keeps moving on weekends and holidays when US stock trading stops, and it can differ from pre-market, after-hours or day-session prices at the same moment.` };
+}
+
+/**
  * 기준 문구: 기준 종가의 거래일(시장 현지) 요일 + "종가". 미국·한국 모두 같은 형식("금요일 종가").
  * 해외 선물은 24시간 거래라 선물 쪽 "마감" 표현은 쓰지 않고 "종가"로 통일한다. 추정값이면 화면이 뒤에 " · 추정"을 붙인다(StockPage.astro)
  */

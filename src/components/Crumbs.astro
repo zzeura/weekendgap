@@ -1,0 +1,11 @@
+---
+// 이동 경로 표시(정적 HTML, 본문 아래쪽). 마지막 칸은 지금 페이지(링크 없음)
+import { CRUMB_COPY } from '../lib/copy';
+import type { Crumb } from '../lib/crumbs';
+import type { Lang } from '../lib/format';
+interface Props { lang: Lang; xs: Crumb[] }
+const { lang, xs } = Astro.props;
+---
+<nav class="crumb" aria-label={CRUMB_COPY[lang].label}>
+  <ol>{xs.map((x, i) => (<li>{i < xs.length - 1 ? <a href={x.path}>{x.name}</a> : <span aria-current="page">{x.name}</span>}</li>))}</ol>
+</nav>

@@ -147,7 +147,7 @@ const extra = {
     home: {
       /** 첫 방문 소개 한 줄(n = 지원 종목 수, 데이터에서) */
       intro: (n: number) => `주말갭은 장이 닫힌 시간에도 ${n}종목의 가격을 체결되는 순간 보여줘요.`,
-      byMarket: '시장별로 보기', usLink: '미국주식 24시간 시세', krLink: '한국주식 24시간 시세',
+      byMarket: '시장별로 보기', usLink: '미국주식 24시간 시세', krLink: '한국주식 24시간 시세', skLink: '삼전닉스 시세',
       status: '장 상태', us: '미국', kr: '한국',
       summary: (n: number, up: number, down: number) => `주식 선물 ${n}개 · 상승 ${up} · 하락 ${down}`,
       listTitle: '종목', tabW: '관심', tabR: '최근', tabP: '인기', edit: '편집', done: '완료',
@@ -159,7 +159,7 @@ const extra = {
     common: { close: 'Close', disclaimer: en.disclaimer },
     home: {
       intro: (n: number) => `WeekendGap shows prices for ${n} tickers the moment a trade fills, even when the market is closed.`,
-      byMarket: 'By market', usLink: 'US stocks, 24-hour prices', krLink: 'Korean stocks, 24-hour prices',
+      byMarket: 'By market', usLink: 'US stocks, 24-hour prices', krLink: 'Korean stocks, 24-hour prices', skLink: '',
       status: 'Market status', us: 'US', kr: 'Korea',
       summary: (n: number, up: number, down: number) => `${n} stock futures · ${up} up · ${down} down`,
       listTitle: 'Tickers', tabW: 'Watchlist', tabR: 'Recent', tabP: 'Popular', edit: 'Edit', done: 'Done',
@@ -227,3 +227,9 @@ export const ADMIN_COPY = {
   ref: { blind: '블라인드', google: '구글', naver: '네이버', kakao: '카카오', direct: '직접', other: '기타' } as Record<string, string>,
   page: { '/ko': '홈', '/en': '홈(영문)', '/ko/stocks': '전체 종목', '/ko/methodology': '가격 안내', '/ko/accuracy': '정확도 기록' } as Record<string, string>,
 };
+
+/** 이동 경로(홈 > 미국주식/한국주식 > 종목) 글자. 화면 nav와 BreadcrumbList 구조화 데이터가 같은 글자를 쓴다 */
+export const CRUMB_COPY = {
+  ko: { home: '홈', us: '미국주식', kr: '한국주식', label: '이동 경로' },
+  en: { home: 'Home', us: 'US stocks', kr: 'Korean stocks', label: 'Breadcrumb' },
+} as const;

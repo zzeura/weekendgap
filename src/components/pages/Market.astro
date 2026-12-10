@@ -7,6 +7,9 @@ import { liveStocks, krStocks, usStocks, snapshot, hvRow } from '../../lib/data'
 import { hasIcon } from '../../lib/icons';
 import { bundleHead, bundleTitle, bundleDesc, bundleIntro, type Bundle } from '../../lib/seo';
 import type { Lang } from '../../lib/format';
+import { copy } from '../../lib/copy';
+import Crumbs from '../Crumbs.astro';
+import { crumbs, crumbJsonLd } from '../../lib/crumbs';
 interface Props { lang: Lang; b: Bundle }
 const { lang, b } = Astro.props;
 const ko = lang === 'ko';
@@ -17,8 +20,10 @@ const total = b === 'us' ? usStocks.length : krStocks.length;
 const top = list.filter((s) => s.kind === 'stock' && (s.lst ?? s.mkt) === (b === 'us' ? 'US' : 'KR')).slice(0, 3).map((s) => (ko ? s.ko : s.en));
 const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(list.map((s) => { const r = [...hvRow(s, lang)]; r[7] = hasIcon(s.t) ? 1 : 0; return [s.t, r]; })) };
 const other: Bundle = b === 'us' ? 'kr' : 'us';
+const crumb = crumbs(lang, b === 'us' ? 'US' : 'KR', null);
+const jsonLd = { '@context': 'https://schema.org', ...crumbJsonLd(crumb) };
 ---
-<Base lang={lang} title={bundleTitle(b, lang)} path={`/${b}`} description={bundleDesc(b, lang, top, total)}>
+<Base lang={lang} title={bundleTitle(b, lang)} path={`/${b}`} description={bundleDesc(b, lang, top, total)} jsonLd={jsonLd}>
   <div id="mkt">
     <h1 class="sec-h" id="h-mkt">{bundleHead(b, lang)}</h1>
     <div class="about card">{bundleIntro(b, lang, liveStocks.length).map((x) => <p>{x}</p>)}</div>
@@ -27,7 +32,8 @@ const other: Bundle = b === 'us' ? 'kr' : 'us';
       <ul class="list card">{list.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
     </section>
     <a class="more" href={`/${lang}/stocks`}>{ko ? `전체 ${liveStocks.length}종목 보기 →` : `All ${liveStocks.length} tickers →`}</a>
-    <nav class="mk-l" aria-label={ko ? '시장별로 보기' : 'By market'}><a href={`/${lang}/${other}`}>{bundleHead(other, lang)}</a></nav>
+    <nav class="mk-l" aria-label={ko ? '시장별로 보기' : 'By market'}><a href={`/${lang}/${other}`}>{bundleHead(other, lang)}</a>{ko && b === 'kr' && <a href="/ko/samsung-skhynix">{copy(lang).home.skLink}</a>}</nav>
+    <Crumbs lang={lang} xs={crumb} />
   </div>
   <script type="application/json" id="hv" set:html={JSON.stringify(hv)} />
   <script>

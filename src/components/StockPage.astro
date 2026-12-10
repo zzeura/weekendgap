@@ -15,8 +15,10 @@ import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
 import { sourceLabel } from '../lib/eod';
 import { fxText } from '../lib/fx';
-import { stockTitle, stockDesc, stockIntro } from '../lib/seo';
+import { stockTitle, stockDesc, stockIntro, SK_PATH, skLinkText } from '../lib/seo';
 import { liveModified } from '../lib/build-date';
+import Crumbs from './Crumbs.astro';
+import { crumbs, crumbJsonLd } from '../lib/crumbs';
 
 interface Props { s: StockVM; lang: Lang }
 const { s, lang } = Astro.props;
@@ -47,10 +49,13 @@ const basisNote = isKR
 const st = marketStatus(lst, now, lang);
 const segs = segLabels(lst, st.day);
 const faq = stockFaq(s, lang);
+// 이동 경로: 홈 > 미국주식/한국주식(묶음 페이지와 같은 기준 s.mkt) > 종목
+const crumb = crumbs(lang, s.mkt === 'KR' ? 'KR' : 'US', { name, path: `/${lang}/stock/${s.t}` });
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
     { ...(faqJsonLd(faq) as Record<string, unknown>), '@context': undefined },
+    crumbJsonLd(crumb),
     {
       '@type': 'WebPage', name: title, description: desc, inLanguage: lang,
       dateModified: new Date(liveModified()).toISOString(), // sitemap lastmod와 같은 값(src/lib/build-date.ts)
@@ -213,7 +218,7 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
   {/* 종목 소개(검색용 정적 문장, src/lib/seo.ts stockIntro). 가격 영역·실시간 카드와 떨어진 아래쪽이라 배치·높이에 영향 없음 */}
   <section class="sec" aria-labelledby="h-about">
     <h2 class="sec-h" id="h-about">{intro.h}</h2>
-    <div class="about card">{intro.p.map((x) => <p>{x}</p>)}</div>
+    <div class="about card">{intro.p.map((x) => <p>{x}</p>)}{ko && (s.t === 'SMSN' || s.t === 'SKHX') && <p><a href={`/ko${SK_PATH}`}>{skLinkText}</a></p>}</div>
   </section>
 
   <section class="sec" aria-labelledby="h-faq">
@@ -222,6 +227,7 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
       {faq.map((x) => (<details><summary>{x.q}</summary><p set:html={x.a} /></details>))}
     </div>
   </section>
+  <Crumbs lang={lang} xs={crumb} />
   <p class="disc">{copy(lang).common.disclaimer}</p>
 
   <script type="application/json" id="qd" set:html={JSON.stringify({ ...clientQuote(s), name, baseDate, logo: hasIcon(s.t) })} />

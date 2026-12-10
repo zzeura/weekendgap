@@ -1,0 +1,45 @@
+name: indexnow
+
+# main 배포 뒤 한 번: 내용이 바뀐 공개 한국어 주소만 IndexNow(네이버·빙)에 알린다(scripts/indexnow.ts).
+# 실패해도 배포와 무관(이 워크플로는 Cloudflare Pages 빌드와 따로 돈다). 직전에 보낸 목록은 Actions 캐시에 둔다.
+# 참고: refresh-symbols 봇 커밋(GITHUB_TOKEN push)은 다른 워크플로를 깨우지 않아 그 배포 뒤에는 돌지 않는다(다음 사람 push 때 합쳐서 보냄)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/indexnow
+          key: indexnow-${{ github.sha }}
+          restore-keys: indexnow-
+      - name: wait for deploy
+        id: deploy
+        run: |
+          set +e
+          bash scripts/wait-deploy.sh /ko
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: indexnow
+        if: steps.deploy.outputs.code == '0'
+        run: node scripts/indexnow.ts
+      - uses: actions/cache/save@v4
+        if: steps.deploy.outputs.code == '0' && hashFiles('.cache/indexnow/last.json') != ''
+        with:
+          path: .cache/indexnow
+          key: indexnow-${{ github.sha }}

@@ -340,8 +340,8 @@ if (ONLY.includes('g')) await scenario('g 홈 10분(16:00 KST)', { clock: new Da
 });
 
 // h) 상세에서 카드를 화면 밖으로 → 20초 뒤 복귀
-// i) 시장 묶음 페이지(/ko/us, /ko/kr)와 전체 종목(/ko/stocks) 60초: 홈과 같은 수준(REST 1회대·화면 근처 행만 구독)인지
-if (ONLY.includes('i')) for (const [path, k] of [['/ko/us', '미국주식 묶음'], ['/ko/kr', '한국주식 묶음'], ['/ko/stocks', '전체 종목(비교)']]) {
+// i) 시장 묶음 페이지(/ko/us, /ko/kr, /ko/samsung-skhynix)와 전체 종목(/ko/stocks) 60초: 홈과 같은 수준(REST 1회대·화면 근처 행만 구독)인지
+if (ONLY.includes('i')) for (const [path, k] of [['/ko/us', '미국주식 묶음'], ['/ko/kr', '한국주식 묶음'], ['/ko/samsung-skhynix', '삼전닉스'], ['/ko/stocks', '전체 종목(비교)']]) {
   await scenario(`i ${k} 60초`, { clock: true }, async (p, snap, out) => {
     await p.goto(`${URL0}${path}`);
     await p.waitForTimeout(5000);

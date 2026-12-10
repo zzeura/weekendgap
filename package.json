@@ -25,7 +25,8 @@
     "check:close": "node scripts/check-close-source.ts",
     "check:seo": "node scripts/check-seo.mjs",
     "check:hl-trades": "node scripts/check-hl-trades.ts",
-    "check:latency": "node scripts/check-latency.ts"
+    "check:latency": "node scripts/check-latency.ts",
+    "indexnow": "node scripts/indexnow.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {

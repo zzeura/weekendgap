@@ -1,8 +1,8 @@
 // 검색용 제목·설명(src/lib/seo.ts): 길이, 빠진 값, "{종목명} 주말 시세" 덩어리, 종목 소개가 종목마다 다른지, FAQ 줄임말
 import { describe, it, expect } from 'vitest';
 import { liveStocks, usStocks, byTicker } from '../src/lib/data';
-import { stockTitle, stockDesc, stockIntro, homeTitle, homeDesc, bundleTitle, bundleDesc, bundleHead, bundleIntro, TITLE_MAX, BRAND } from '../src/lib/seo';
-import { stockFaq, faqAbbr } from '../src/lib/faq';
+import { stockTitle, stockDesc, stockIntro, homeTitle, homeDesc, bundleTitle, bundleDesc, bundleHead, bundleIntro, TITLE_MAX, BRAND, skTitle, skDesc } from '../src/lib/seo';
+import { stockFaq, faqAbbr, skFaq } from '../src/lib/faq';
 
 const L = (s: string) => [...s].length;
 const stocks = liveStocks.filter((s) => s.kind !== 'index');
@@ -23,7 +23,8 @@ describe('제목', () => {
     }
   });
   it('지수는 "{지수명} 선물 실시간", 영문은 WeekendGap', () => {
-    expect(stockTitle(get('KR200'), 'ko')).toBe(`${get('KR200').ko} 선물 실시간 | 주말갭`);
+    expect(stockTitle(get('KR200'), 'ko')).toBe(`${get('KR200').ko} 선물 실시간 · 야간·주말 24시간 | 주말갭`);
+    for (const t of ['NDX', 'SPX']) expect(stockTitle(get(t), 'ko')).toBe(`${get(t).ko} 선물 실시간 · 야간·주말 24시간 | 주말갭`);
     expect(stockTitle(get('NVDA'), 'en')).toBe(`${get('NVDA').en} (NVDA) weekend & overnight price, live | WeekendGap`);
   });
   it('홈·묶음', () => {
@@ -80,6 +81,38 @@ describe('종목 소개', () => {
     expect(us.p.join(' ')).toContain('월요일');
     expect(ix.h).toBe(`${get('KR200').ko} 선물 실시간`);
     expect(stockIntro(get('NVDA'), 'en').h).toContain('weekend & overnight price');
+  });
+});
+
+describe('검색 보강(2026-12-11)', () => {
+  it('종목 소개 첫 문장·메타 설명에 "{종목명} 24시간 시세"가 한 번씩(지수 제외)', () => {
+    for (const s of liveStocks.filter((x) => x.kind !== 'index')) {
+      const w = `${s.ko} 24시간 시세`;
+      expect(stockIntro(s, 'ko').p[0], s.t).toContain(w);
+      expect(stockDesc(s, 'ko').split(w).length - 1, s.t).toBe(1);
+    }
+  });
+  it('지수: 코스피200 본문에만 "야간선물", 나스닥100·S&P500은 CME와 다른 상품', () => {
+    const k = get('KR200');
+    expect(stockIntro(k, 'ko').p.join(' ')).toContain('한국거래소의 코스피200 야간선물이 아니라');
+    expect(stockTitle(k, 'ko') + stockDesc(k, 'ko')).not.toContain('야간선물');
+    for (const t of ['NDX', 'SPX']) expect(stockIntro(get(t), 'ko').p.join(' ')).toContain('시카고상업거래소(CME) 선물과는 다른 상품');
+  });
+  it('프리장·애프터장 질문: 미국 종목·한국 개별주에 1개, 지수에는 없음, 영문도 같은 자리', () => {
+    const q = (t: string, l: 'ko' | 'en') => stockFaq(get(t), l).filter((x) => /프리장·애프터장|애프터마켓\(NXT\)|after-hours/.test(x.q));
+    expect(q('NVDA', 'ko')[0].q).toBe('엔비디아 프리장·애프터장이 끝난 시간에도 가격을 볼 수 있나요?');
+    expect(q('NVDA', 'ko')[0].a).toMatch(/주간거래\(데이마켓\) \d\d:\d\d~\d\d:\d\d/);
+    expect(q('SMSN', 'ko')[0].q).toBe('삼성전자 애프터마켓(NXT)이 끝난 밤에도 가격을 볼 수 있나요?');
+    expect(q('SMSN', 'en')).toHaveLength(1);
+    expect(q('KR200', 'ko')).toHaveLength(0);
+    expect(q('KODEX200', 'ko')).toHaveLength(0);
+  });
+  it('삼전닉스 페이지: 제목·설명 검색어, 질문 2~3개', () => {
+    expect(skTitle).toBe('삼전닉스 주말 시세 · 삼성전자·SK하이닉스 24시간 실시간 | 주말갭');
+    for (const w of ['삼전닉스', '삼성전자', 'SK하이닉스', '주말', '야간', '24시간', '선물']) expect(skDesc).toContain(w);
+    expect(skDesc.split('요.').length - 1).toBe(2);
+    expect(skFaq().length).toBeGreaterThanOrEqual(2);
+    expect(skFaq().length).toBeLessThanOrEqual(3);
   });
 });
 

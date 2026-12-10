@@ -4,6 +4,7 @@
 // 2) 스냅샷(실패해도 이전 값 유지) 3) astro build 4) 성능 예산 검사(초과 시 빌드 실패)
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { writeManifest } from './lib/indexnow-manifest.mjs';
 
 const run = (cmd, args) => spawnSync(cmd, args, { stdio: 'inherit' }).status ?? 1;
 
@@ -21,6 +22,8 @@ const id = `${(process.env.CF_PAGES_COMMIT_SHA || 'local').slice(0, 12)}-${Date.
 fs.writeFileSync('functions/_build.ts', `// 빌드 ID: scripts/pages-build.mjs가 배포마다 덮어쓴다(미들웨어 캐시 키). 로컬 기본값은 'dev'\nexport const BUILD_ID = '${id}';\n`);
 const b = run('npx', ['astro', 'build']);
 if (b !== 0) process.exit(b);
+// IndexNow 내용 목록(dist/indexnow.json): 배포 뒤 scripts/indexnow.ts가 직전 배포 목록과 비교한다
+console.log(`indexnow.json: 공개 한국어 ${writeManifest('dist')}쪽`);
 // 종목별 공유 미리보기 이미지(dist/og). 종목 페이지 og:image가 가리키므로 실패하면 빌드 실패
 const og = run('node', ['scripts/build-og.ts']);
 if (og !== 0) process.exit(og);

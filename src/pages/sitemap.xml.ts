@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { stocks } from '../lib/data';
 import { liveModifiedDate } from '../lib/build-date';
 import { SITE, EN_INDEXABLE } from '../config';
+import { SK_PATH } from '../lib/seo';
 
 const DOCS: Record<string, string[]> = {
   '/accuracy': ['src/components/pages/Accuracy.astro'],
@@ -25,10 +26,12 @@ export function GET() {
   const data = liveModifiedDate();
   const live = ['', '/stocks', '/us', '/kr', ...stocks.filter((s) => !s.retiredNoindex).map((s) => `/stock/${s.t}`)];
   const pages: [string, string | null][] = [...live.map((p) => [p, data] as [string, string]), ...Object.entries(DOCS).map(([p, f]) => [p, gitDate(f)] as [string, string | null])];
+  // 한국어에만 있는 페이지(삼전닉스): ko 주소만, hreflang 대체 링크 없음
+  const koOnly = [SK_PATH].map((p) => `<url><loc>${SITE}/ko${p}</loc>${data ? `<lastmod>${data}</lastmod>` : ''}</url>`);
   const urls = pages.flatMap(([p, mod]) => langs.map((l) => {
     const alt = ['ko', 'en'].map((x) => `<xhtml:link rel="alternate" hreflang="${x}" href="${SITE}/${x}${p}"/>`).join('');
     return `<url><loc>${SITE}/${l}${p}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}${EN_INDEXABLE ? alt : ''}</url>`;
   }));
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}</urlset>\n`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}${koOnly.join('')}</urlset>\n`;
   return new Response(xml, { headers: { 'content-type': 'application/xml' } });
 }

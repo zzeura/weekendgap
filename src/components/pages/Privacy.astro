@@ -1,11 +1,12 @@
 ---
+import { privacyDesc } from '../../lib/seo';
 import Base from '../../layouts/Base.astro';
 import type { Lang } from '../../lib/format';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const ko = lang === 'ko';
 ---
-<Base lang={lang} title={ko ? '개인정보처리방침 | 주말갭' : 'Privacy | WeekendGap'} path="/privacy">
+<Base lang={lang} title={ko ? '개인정보처리방침 | 주말갭' : 'Privacy | WeekendGap'} path="/privacy" description={privacyDesc(lang)}>
   <article class="doc">
   {ko ? (
     <Fragment>

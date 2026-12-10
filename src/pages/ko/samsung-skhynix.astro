@@ -1,0 +1,44 @@
+---
+// 삼전닉스 페이지(한국어만): 소개 + 삼성전자·SK하이닉스·관련 종목 실시간 목록 + 질문.
+// 목록 행·구독은 시장 묶음 페이지와 같다(StockRow + rows-page.ts initRowsPage 호출만, 화면 근처 행만 구독)
+import Base from '../../layouts/Base.astro';
+import StockRow from '../../components/StockRow.astro';
+import { liveStocks, snapshot, hvRow } from '../../lib/data';
+import { hasIcon } from '../../lib/icons';
+import { SK_LIST, SK_PATH, skHead, skTitle, skDesc, skIntro, bundleHead } from '../../lib/seo';
+import { skFaq, faqJsonLd } from '../../lib/faq';
+import { t } from '../../lib/i18n';
+import Crumbs from '../../components/Crumbs.astro';
+import { crumbs, crumbJsonLd } from '../../lib/crumbs';
+const lang = 'ko';
+const list = SK_LIST.map((x) => liveStocks.find((s) => s.t === x)).filter((s) => !!s);
+const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(list.map((s) => { const r = [...hvRow(s, lang)]; r[7] = hasIcon(s.t) ? 1 : 0; return [s.t, r]; })) };
+const faq = skFaq();
+const crumb = crumbs(lang, 'KR', { name: '삼전닉스', path: `/ko${SK_PATH}` });
+const jsonLd = { '@context': 'https://schema.org', '@graph': [{ ...faqJsonLd(faq), '@context': undefined }, crumbJsonLd(crumb)] };
+const main = list.filter((s) => s.t === 'SMSN' || s.t === 'SKHX');
+---
+<Base lang={lang} title={skTitle} path={SK_PATH} description={skDesc} oneLang jsonLd={jsonLd}>
+  <div id="skx">
+    <h1 class="sec-h" id="h-skx">{skHead}</h1>
+    <div class="about card">{skIntro.map((x) => <p>{x}</p>)}</div>
+    <section class="sec" aria-labelledby="h-skl">
+      <h2 class="sec-h" id="h-skl">실시간 목록</h2>
+      <ul class="list card">{list.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
+    </section>
+    <nav class="mk-l" aria-label="종목 페이지">{main.map((s) => <a href={`/ko/stock/${s.t}`}>{s.ko} 24시간 시세</a>)}</nav>
+    <section class="sec" aria-labelledby="h-faq">
+      <h2 class="sec-h" id="h-faq">{t(lang).faq}</h2>
+      <div class="faq card">
+        {faq.map((x) => (<details><summary>{x.q}</summary><p set:html={x.a} /></details>))}
+      </div>
+    </section>
+    <nav class="mk-l" aria-label="시장별로 보기"><a href="/ko/kr">{bundleHead('kr', lang)}</a><a href="/ko/us">{bundleHead('us', lang)}</a></nav>
+    <Crumbs lang={lang} xs={crumb} />
+  </div>
+  <script type="application/json" id="hv" set:html={JSON.stringify(hv)} />
+  <script>
+    import { initRowsPage } from '../../client/rows-page';
+    initRowsPage('skx');
+  </script>
+</Base>

@@ -112,7 +112,7 @@ window.__wgRenderWL=R;window.__wgTab=R()})();
     <div class="sec"><AdSlot lang={lang} slot="home-1" /></div>
 
     <a class="more" href={`/${lang}/stocks`}>{c.home.all}</a>
-    <nav class="mk-l" aria-label={c.home.byMarket}><a href={`/${lang}/us`}>{c.home.usLink}</a><a href={`/${lang}/kr`}>{c.home.krLink}</a></nav>
+    <nav class="mk-l" aria-label={c.home.byMarket}><a href={`/${lang}/us`}>{c.home.usLink}</a><a href={`/${lang}/kr`}>{c.home.krLink}</a>{ko && <a href="/ko/samsung-skhynix">{c.home.skLink}</a>}</nav>
     <p class="disc">{c.common.disclaimer}</p>
   </div>
   <script type="application/json" id="hv" set:html={JSON.stringify(hv)} />

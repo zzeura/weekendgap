@@ -22,8 +22,10 @@ interface Props {
   early?: { plan: [string, string, number][]; home?: { H: Record<string, [string, string]>; D: string[] } };
   /** 종목 페이지 상단 바(뒤로·검색 버튼·관심 별·작은 가격) */
   stock?: { t: string };
+  /** 한 언어에만 있는 페이지(예: /ko/samsung-skhynix): hreflang 대체 링크를 넣지 않고 푸터 언어 링크는 그 언어 홈으로 */
+  oneLang?: boolean;
 }
-const { lang, title, description = t(lang).siteDesc, path, jsonLd, early, stock } = Astro.props;
+const { lang, title, description = t(lang).siteDesc, path, jsonLd, early, stock, oneLang = false } = Astro.props;
 const noindex = Astro.props.noindex || (lang === 'en' && !EN_INDEXABLE);
 const href = (l: Lang) => `${SITE}/${l}${path === '/' ? '' : path}`;
 const canonical = path !== null ? href(lang) : undefined;
@@ -50,7 +52,7 @@ var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d.dataset.
 <meta name="description" content={description} />
 {noindex && <meta name="robots" content="noindex,follow" />}
 {canonical && <link rel="canonical" href={canonical} />}
-{path !== null && (
+{path !== null && !oneLang && (
   <Fragment>
     <link rel="alternate" hreflang="ko" href={href('ko')} />
     <link rel="alternate" hreflang="en" href={href('en')} />
@@ -85,7 +87,7 @@ var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d.dataset.
 <body>
 <Header lang={lang} stock={stock} />
 <main id="main"><slot /></main>
-<Footer lang={lang} path={path} />
+<Footer lang={lang} path={oneLang ? null : path} />
 {/* Cloudflare Web Analytics: spa: true(공식 옵션) = ClientRouter의 history.pushState 이동도 page view로 센다. defer·한 번만 실행되어 첫 가격 경로와 무관 */}
 {CF_ANALYTICS_TOKEN && (
   <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_ANALYTICS_TOKEN, spa: true })}></script>

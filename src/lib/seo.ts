@@ -23,7 +23,7 @@ export const homeDesc = (lang: Lang, n: number) => (lang === 'ko'
   : `WeekendGap shows US and Korean stock prices on nights and weekends, the moment an offshore futures trade fills. Follow ${n} tickers, including Samsung Electronics, SK hynix and NVIDIA, 24/7.`);
 
 // ── 종목·지수 ────────────────────────────────────────────────────
-/** 종목 제목. 한국 상장: "{이름} 주말 시세 · 야간 24시간 실시간", 미국 상장: "{이름}({티커}) …", 지수: "{이름} 선물 실시간" */
+/** 종목 제목. 한국 상장: "{이름} 주말 시세 · 야간 24시간 실시간", 미국 상장: "{이름}({티커}) …", 지수: "{이름} 선물 실시간 · 야간·주말 24시간" */
 export function stockTitle(s: Pick<StockVM, 't' | 'ko' | 'en' | 'kind' | 'lst' | 'mkt'>, lang: Lang): string {
   const name = nameOf(s, lang);
   if (lang === 'en') {
@@ -31,7 +31,7 @@ export function stockTitle(s: Pick<StockVM, 't' | 'ko' | 'en' | 'kind' | 'lst' |
     const full = pageTitle('en', `${name} (${s.t}) weekend & overnight price, live`);
     return len(full) <= 70 ? full : pageTitle('en', `${name} (${s.t}) weekend & overnight price`);
   }
-  if (s.kind === 'index') return pageTitle('ko', `${name} 선물 실시간`);
+  if (s.kind === 'index') return pageTitle('ko', `${name} 선물 실시간 · 야간·주말 24시간`);
   const who = listingOf(s) === 'KR' ? name : `${name}(${s.t})`;
   for (const tail of ['주말 시세 · 야간 24시간 실시간', '주말 시세 · 야간 24시간', '주말 시세 · 야간']) {
     const x = pageTitle('ko', `${who} ${tail}`);
@@ -45,14 +45,29 @@ export function stockDesc(s: Pick<StockVM, 't' | 'ko' | 'en' | 'kind' | 'lst' | 
   const name = nameOf(s, lang);
   if (lang === 'en') {
     if (s.kind === 'index') return `${name} futures price, live the moment a trade fills. Offshore futures trade 24 hours, so you can follow ${name} on nights and weekends with trades and trading hours on one page.`;
-    return `${name} (${s.t}) weekend and overnight price, live the moment a trade fills. See the 24-hour offshore futures price, recent trades and trading hours on one page.`;
+    return `${name} (${s.t}) weekend and overnight price, live the moment a trade fills. See the ${name} 24-hour price from offshore futures, recent trades and trading hours on one page.`;
   }
   if (s.kind === 'index') return `${name} 선물 가격을 체결되는 순간 보여줘요. 현물 지수가 멈춘 주말·야간에도 해외 거래소에서 24시간 거래되는 ${name} 선물 시세와 체결 내역을 한 화면에서 확인하세요.`;
   const id = listingOf(s) === 'KR' && s.code ? `${name}(종목코드 ${s.code})` : `${name}(${s.t})`;
   const a = `${id} 주말·야간 가격을 체결되는 순간 보여줘요.`;
-  const long = `${a} 해외 거래소 24시간 선물 가격과 체결 내역, 거래 시간을 한 화면에서 확인할 수 있어요.`;
-  const short = `${a} 해외 거래소 24시간 선물 가격과 체결 내역, 거래 시간을 한 화면에서.`;
-  return len(long) <= 110 ? long : short;
+  const long = `${a} 해외 거래소 선물로 보는 ${name} 24시간 시세와 체결 내역, 거래 시간을 한 화면에서 확인할 수 있어요.`;
+  const short = `${a} 해외 거래소 선물로 보는 ${name} 24시간 시세와 체결 내역을 한 화면에서.`;
+  const shorter = `${a} 해외 선물로 보는 ${name} 24시간 시세예요.`;
+  return [long, short].find((x) => len(x) <= 110) ?? shorter;
+}
+
+/**
+ * 지수 페이지 한 문장: 이 가격이 어떤 상품이 아닌지. "코스피 야간선물"이라는 말은 코스피200의 이 문장에만 쓴다(제목·메타 설명에는 쓰지 않음)
+ */
+function indexDiff(t: string, lang: Lang): string | null {
+  const ko = lang === 'ko';
+  if (t === 'KR200') return ko
+    ? '이 가격은 한국거래소의 코스피200 야간선물이 아니라, 해외 거래소에서 24시간 거래되는 선물 가격이에요.'
+    : 'This is not the Korea Exchange KOSPI 200 night futures price; it is a futures price from an offshore venue that trades 24 hours.';
+  if (t === 'NDX' || t === 'SPX') return ko
+    ? '이 가격은 시카고상업거래소(CME) 선물과는 다른 상품으로, 해외 거래소에서 24시간 거래되는 선물 가격이에요.'
+    : 'This is a different product from CME futures: a futures price from an offshore venue that trades 24 hours.';
+  return null;
 }
 
 /** 종목 페이지 아래쪽 소개(h2 + 두세 문장). 이름·티커·상장 시장·메인 거래소·종목코드로 종목마다 다르게, 한국·미국·지수 틀을 따로 */
@@ -64,15 +79,18 @@ export function stockIntro(s: StockVM, lang: Lang): { h: string; p: string[] } {
   const nVen = new Set(s.quotes.map((q) => `${q.ex}:${q.dex ?? ''}`)).size;
   const thin = s.liq === 'low';
   if (s.kind === 'index') {
+    const diff = indexDiff(s.t, lang);
     return ko
       ? { h: `${name} 선물 실시간`, p: [
         `${name} 선물 가격을 24시간 실시간으로 볼 수 있어요.`,
         `현물 지수가 멈춘 주말·야간에도 ${venue}에서 거래되는 ${name} 선물 가격을 체결되는 순간 보여줘요.`,
+        ...(diff ? [diff] : []),
         `${kr ? '다음 거래일' : '월요일'} 장이 열리기 전에 시장 분위기를 확인해 보세요.`,
       ] }
       : { h: `${name} futures, live`, p: [
         `Follow ${name} futures 24 hours a day.`,
         `When the cash index is closed on nights and weekends, this page shows the ${name} futures price on ${venue} the moment a trade fills.`,
+        ...(diff ? [diff] : []),
         `Check the market mood before the ${kr ? 'next session' : 'Monday open'}.`,
       ] };
   }
@@ -84,27 +102,27 @@ export function stockIntro(s: StockVM, lang: Lang): { h: string; p: string[] } {
   if (ko) {
     if (kr) {
       return { h: `${name} 주말·야간 시세`, p: [
-        `${name} 주말 시세와 야간 시세를 24시간 실시간으로 볼 수 있어요.`,
+        `${name} 24시간 시세를 주말·야간에도 실시간으로 볼 수 있어요.`,
         `한국거래소에 상장된 ${name}${s.code ? `(종목코드 ${s.code})` : ''}의 정규장이 끝난 뒤에도, 해외 거래소에서 거래되는 ${name} 선물 가격을 체결되는 순간 보여줘요. ${venues}${thinNote}`,
         `밤사이와 주말 동안 ${name} ${what} 어떻게 움직였는지, 다음 거래일 장이 열리기 전에 확인해 보세요.`,
       ] };
     }
     const where = s.exch ? `${s.exch}에 상장된 ` : '미국에 상장된 ';
     return { h: `${name} 주말·야간 시세`, p: [
-      `${name}(${s.t}) 주말 시세와 야간 시세를 24시간 실시간으로 볼 수 있어요.`,
+      `${name} 24시간 시세를 주말·야간에도 실시간으로 볼 수 있어요.`,
       `${where}${name}의 정규장이 닫힌 뒤에도, 해외 거래소에서 거래되는 ${s.t} 선물 가격을 체결되는 순간 보여줘요. ${venues}${thinNote}`,
       `주말 동안 ${name} ${what} 어떻게 움직였는지, 월요일 장이 열리기 전에 확인해 보세요.`,
     ] };
   }
   if (kr) {
     return { h: `${name} weekend & overnight price`, p: [
-      `Follow ${name} on nights and weekends, live 24 hours a day.`,
+      `Follow the ${name} 24-hour price on nights and weekends, live.`,
       `After the Korea Exchange session ends, this page shows the ${name}${s.code ? ` (code ${s.code})` : ''} futures price on offshore venues the moment a trade fills. ${venues}${thinNote}`,
       `See how the ${what} moved overnight and over the weekend before the next session opens.`,
     ] };
   }
   return { h: `${name} weekend & overnight price`, p: [
-    `Follow ${name} (${s.t}) on nights and weekends, live 24 hours a day.`,
+    `Follow the ${name} 24-hour price on nights and weekends, live.`,
     `After the US regular session closes, this page shows the ${s.t} futures price on offshore venues the moment a trade fills. ${venues}${thinNote}`,
     `See how the ${what} moved over the weekend before Monday's open.`,
   ] };
@@ -132,3 +150,26 @@ export const bundleIntro = (b: Bundle, lang: Lang, n: number): string[] => (lang
       `Below are US tickers by trading volume. See all ${n} tickers on the All tickers page.`]
     : [`Offshore venues trade futures on Korean stocks such as Samsung Electronics and SK hynix around the clock, after the Korea Exchange closes. WeekendGap shows those prices the moment a trade fills.`,
       `US-listed Korea ETFs are included. These are offshore futures prices, not official quotes.`]);
+
+// ── 삼전닉스 페이지(/ko/samsung-skhynix, 한국어만) ─────────────────
+/** 삼전닉스 페이지에 싣는 종목(순서대로, 데이터에 있고 거래 중인 것만): 삼성전자·SK하이닉스·SK하이닉스 ADS·코스피200·한국 관련 ETF */
+export const SK_LIST = ['SMSN', 'SKHX', 'SKHY', 'KR200', 'EWY', 'KORU', 'KODEX200'];
+export const SK_PATH = '/samsung-skhynix';
+export const skHead = '삼성전자·SK하이닉스 24시간 시세';
+export const skTitle = pageTitle('ko', '삼전닉스 주말 시세 · 삼성전자·SK하이닉스 24시간 실시간');
+export const skDesc = '삼전닉스(삼성전자·SK하이닉스) 주말 시세와 야간 시세를 24시간 실시간으로 볼 수 있어요. 해외 거래소에서 거래되는 두 종목의 선물 가격을 체결되는 순간 보여줘요.';
+export const skIntro = [
+  '삼전닉스는 삼성전자와 SK하이닉스를 함께 부르는 말이에요.',
+  '한국거래소 정규장이 끝난 야간과 주말에도 해외 거래소에서는 두 종목의 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 원화로 함께 보여줘요.',
+  '코스피200과 한국 관련 ETF도 함께 모았어요. 공식 시세가 아니라 해외 거래소 선물 가격이에요.',
+];
+/** 삼성전자·SK하이닉스 종목 소개 아래 한 줄 링크 글자 */
+export const skLinkText = '삼성전자·SK하이닉스를 한 화면에서 보기(삼전닉스 시세) →';
+
+// ── 글 페이지 메타 설명(사이트 기본 설명과 겹치지 않게) ───────────────
+export const termsDesc = (lang: Lang) => (lang === 'ko'
+  ? '주말갭 이용약관이에요. 주말갭이 보여 주는 가격은 공식 시세가 아니라 해외 거래소 선물 가격을 참고용으로 보여 주는 것이라는 점과 서비스 이용 조건을 담았어요.'
+  : 'WeekendGap terms of use. Prices shown are offshore futures prices for reference, not official quotes; this page sets out the conditions for using the service.');
+export const privacyDesc = (lang: Lang) => (lang === 'ko'
+  ? '주말갭 개인정보처리방침이에요. 어떤 정보를 어떻게 다루고 얼마나 보관하는지 적었어요.'
+  : 'WeekendGap privacy policy: what information is handled, how, and for how long.');

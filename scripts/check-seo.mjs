@@ -1,6 +1,6 @@
 // 색인 점검(수동): 로컬 빌드(dist)의 sitemap·robots·canonical·hreflang·구조화 데이터·404를 확인해 docs/seo-check.md에 표로 쓴다.
 //   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-seo.mjs            → dist만
-//   node scripts/check-seo.mjs --live                                             → 운영 404 상태 코드도 확인(요청 3회, wg_internal 쿠키)
+//   node scripts/check-seo.mjs --live                                             → 운영 404 상태 코드·대표 주소 이동도 확인(요청 8회, wg_internal 쿠키)
 // 거래소 호출 없음. 운영 확인은 CLAUDE.md 규칙대로 wg_internal=1 표시.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +22,8 @@ function walk(dir) {
 }
 const files = ['ko.html', 'en.html', ...walk('ko'), ...walk('en')];
 const urlOf = (f) => `${SITE}/${f.replace(/\.html$/, '').replace(/\/index$/, '')}`;
-const meta = (h, re) => h.match(re)?.[1] ?? null;
+const ent = (s) => s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const meta = (h, re) => { const v = h.match(re)?.[1]; return v == null ? null : ent(v); };
 const pages = files.map((f) => {
   const h = rd(f);
   return {
@@ -73,12 +74,14 @@ rows.push(['robots.txt: /api/·/admin/ 막힘', ok(/Disallow: \/api\//.test(rb) 
 
 // ── canonical·hreflang(짝: ko ↔ en, x-default = ko)
 const badCan = pub.filter((p) => p.canonical !== p.url).map((p) => p.f);
-const badAlt = pub.filter((p) => {
+// 한 언어에만 있는 페이지(src/layouts/Base.astro oneLang, 예: /ko/samsung-skhynix): hreflang 없음이 정상
+const ONE_LANG = new Set([`${SITE}/ko/samsung-skhynix`]);
+const badAlt = pub.filter((p) => !ONE_LANG.has(p.url)).filter((p) => {
   const sub = p.url.replace(/^https:\/\/weekendgap\.com\/(ko|en)/, '');
   return p.alt.ko !== `${SITE}/ko${sub}` || p.alt.en !== `${SITE}/en${sub}` || p.alt['x-default'] !== `${SITE}/ko${sub}`;
 }).map((p) => p.f);
 const byUrl = new Map(pub.map((p) => [p.url, p]));
-const noPair = pub.filter((p) => !byUrl.has(p.alt.ko) || !byUrl.has(p.alt.en)).map((p) => p.f);
+const noPair = pub.filter((p) => !ONE_LANG.has(p.url)).filter((p) => !byUrl.has(p.alt.ko) || !byUrl.has(p.alt.en)).map((p) => p.f);
 rows.push([`canonical = 자기 주소(${pub.length}쪽)`, ok(!badCan.length), badCan.slice(0, 5).join(', ') || '모두 일치']);
 rows.push(['hreflang ko·en·x-default', ok(!badAlt.length), badAlt.slice(0, 5).join(', ') || '모두 있음']);
 rows.push(['hreflang 짝 페이지가 실제로 있음', ok(!noPair.length), noPair.slice(0, 5).join(', ') || '모두 있음']);
@@ -86,6 +89,53 @@ const noTitle = pub.filter((p) => !p.title || !p.desc).map((p) => p.f);
 rows.push(['title·description 있음', ok(!noTitle.length), noTitle.slice(0, 5).join(', ') || '모두 있음']);
 const dupT = Object.entries(pub.filter((p) => !p.noindex).reduce((a, p) => (a[p.title] = (a[p.title] ?? 0) + 1, a), {})).filter(([, n]) => n > 1);
 rows.push(['색인 페이지 title 중복 없음', ok(!dupT.length), dupT.slice(0, 3).map(([t, n]) => `${t} ×${n}`).join(', ') || '없음']);
+const dupD = Object.entries(pub.filter((p) => !p.noindex).reduce((a, p) => (a[p.desc] = (a[p.desc] ?? 0) + 1, a), {})).filter(([, n]) => n > 1);
+rows.push(['색인 페이지 메타 설명 중복 없음', ok(!dupD.length), dupD.slice(0, 3).map(([t, n]) => `${t.slice(0, 40)}… ×${n}`).join(', ') || '없음']);
+// 영문(noindex)도 같은 문구가 두 페이지 이상이면 표시만(색인 대상이 아니라 실패로 치지 않음)
+const enDup = Object.entries(pub.filter((p) => p.noindex).reduce((a, p) => (a[p.title] = (a[p.title] ?? 0) + 1, a), {})).filter(([, n]) => n > 1);
+rows.push(['noindex 페이지 title 중복(참고)', enDup.length ? '⚠' : '✓', enDup.slice(0, 3).map(([t, n]) => `${t} ×${n}`).join(', ') || '없음']);
+
+// ── 공유 미리보기(og·twitter): 모든 공개 페이지에 og:title·og:description·og:image·twitter:card, title·description과 같은 글자,
+//    og:image는 종목 페이지 = /og/{lang}/{티커}.png(빌드 때 만든 가격 없는 이미지), 그 밖 = /og.png. og:url = canonical
+const ogOf = (h, k) => meta(h, new RegExp(`<meta property="${k}" content="([^"]*)"`));
+const ogErr = [];
+for (const p of pub) {
+  const im = ogOf(p.h, 'og:image'), st = p.url.match(/\/(ko|en)\/stock\/([^/]+)$/);
+  const wantIm = st ? `${SITE}/og/${st[1]}/${st[2]}.png` : `${SITE}/og.png`;
+  if (ogOf(p.h, 'og:title') !== p.title || ogOf(p.h, 'og:description') !== p.desc) ogErr.push(`${p.f}: og 제목·설명`);
+  else if (im !== wantIm) ogErr.push(`${p.f}: og:image ${im}`);
+  else if (!/<meta name="twitter:card" content="summary_large_image"/.test(p.h)) ogErr.push(`${p.f}: twitter:card`);
+  else if (p.canonical && ogOf(p.h, 'og:url') !== p.canonical) ogErr.push(`${p.f}: og:url`);
+  else if (st && !fs.existsSync(path.join(DIST, 'og', st[1], `${st[2]}.png`))) ogErr.push(`${p.f}: og 이미지 파일 없음`);
+}
+rows.push([`공유 미리보기 og·twitter(${pub.length}쪽)`, ok(!ogErr.length), ogErr.slice(0, 5).join(', ') || '모두 맞음(종목 = 종목별 이미지, 그 밖 = 기본 이미지, 이미지에 가격 없음: scripts/build-og.ts)']);
+
+// ── 이동 경로(홈 > 미국주식/한국주식 > 종목): 화면 nav.crumb와 BreadcrumbList가 같은 칸 수·글자
+const crumbErr = [];
+const crumbPages = pub.filter((p) => /\/stock\/|\/(us|kr|samsung-skhynix)$/.test(p.url));
+for (const p of crumbPages) {
+  const nav = p.h.match(/<nav class="crumb"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  const names = nav ? [...nav.matchAll(/<li>(?:<a [^>]*>|<span [^>]*>)([^<]*)</g)].map((m) => ent(m[1])) : [];
+  const bl = [...p.h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1])).flatMap((x) => x['@graph'] ?? [x]).find((x) => x['@type'] === 'BreadcrumbList');
+  const ln = bl?.itemListElement?.map((x) => x.name) ?? [];
+  if (!names.length || names.join('>') !== ln.join('>') || bl.itemListElement.at(-1).item !== p.url) crumbErr.push(`${p.f}: ${names.join('>')} / ${ln.join('>')}`);
+}
+rows.push([`이동 경로 표시·BreadcrumbList(${crumbPages.length}쪽)`, ok(!crumbErr.length), crumbErr.slice(0, 3).join(', ') || '모두 같음(본문 아래쪽, 가격 영역 위치·높이 그대로)']);
+
+// ── 헤더·푸터 링크 글자(빈 글자·"여기" 같은 뜻 없는 글자 없음), 로고 이미지 alt
+const linkErr = [];
+for (const f of ['ko.html', 'ko/stock/SMSN.html', 'en.html']) {
+  const h = rd(f);
+  for (const part of [h.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '', h.match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? '']) {
+    for (const m of part.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)) {
+      const txt = m[2].replace(/<[^>]+>/g, '').trim(), aria = m[1].match(/aria-label="([^"]+)"/)?.[1];
+      if (!txt && !aria || /^(여기|클릭|here|click)$/i.test(txt)) linkErr.push(`${f}: ${m[1].slice(0, 40)}`);
+    }
+  }
+}
+rows.push(['헤더·푸터 링크 글자', ok(!linkErr.length), linkErr.slice(0, 3).join(', ') || '모두 글자 또는 aria-label 있음']);
+const imgs = [...rd('ko/stock/SMSN.html').matchAll(/<span class="ic[^"]*"[^>]*aria-hidden="true"><img [^>]*alt="([^"]*)"/g)];
+rows.push(['종목 로고 이미지 alt', '참고', `로고는 바로 옆에 종목 이름 글자가 있는 장식 이미지라 alt=""·aria-hidden(화면 낭독기가 이름을 두 번 읽지 않게). 삼성전자 페이지 로고 ${imgs.length}개 모두 이 형식`]);
 
 // ── 구조화 데이터(종목 페이지 WebPage + FAQPage, 홈 WebSite)
 const ld = (h) => [...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => { try { return JSON.parse(m[1]); } catch { return 'ERR'; } });
@@ -117,6 +167,13 @@ if (LIVE) {
   for (const [u, want, note] of [['/ko/no-such-page-xyz', 404, '없는 일반 주소'], ['/ko/stock/ZZZZQX', 404, '목록에 없는 종목 주소(미들웨어 → 404 페이지)'], ['/ko/stock/AAPL', 200, '정상 종목']]) {
     const r = await fetch(`${SITE}${u}`, opt).catch(() => null);
     rows.push([`운영 ${u}`, ok(r?.status === want), `${note}: 상태 ${r?.status ?? '실패'}(기대 ${want})`]);
+  }
+  // 대표 주소로 한 번에 이동하는지(http→https, www→대표 도메인, 끝 슬래시): 첫 응답이 301/308이고 Location이 대표 주소 그대로
+  for (const [u, want] of [['http://weekendgap.com/ko', `${SITE}/ko`], ['https://www.weekendgap.com/ko/stock/SMSN', `${SITE}/ko/stock/SMSN`], ['http://www.weekendgap.com/ko', `${SITE}/ko`], [`${SITE}/ko/`, `${SITE}/ko`], [`${SITE}/ko/stock/SMSN/`, `${SITE}/ko/stock/SMSN`]]) {
+    const r = await fetch(u, opt).catch(() => null);
+    const loc = r?.headers.get('location') ?? '';
+    const abs = loc ? new URL(loc, u).href : '';
+    rows.push([`운영 이동 ${u}`, ok(!!r && [301, 308].includes(r.status) && abs === want), `${r?.status ?? '실패'} → ${abs || '(Location 없음)'}(기대 ${want}, 한 번에)`]);
   }
 }
 rows.push(['없어진 종목 주소', '참고', '거래 중단 종목은 정적 페이지 유지 + 배너, 30일 뒤 noindex·sitemap 제외(data/retired.json, 지금 0개). 선물이 없는 상장 종목은 미들웨어가 "선물 없음" 페이지(noindex, 신규 상장이면 실시간)로, 목록에 없는 주소는 404'])

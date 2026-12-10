@@ -1,11 +1,12 @@
 ---
+import { termsDesc } from '../../lib/seo';
 import Base from '../../layouts/Base.astro';
 import type { Lang } from '../../lib/format';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const ko = lang === 'ko';
 ---
-<Base lang={lang} title={ko ? '이용약관 | 주말갭' : 'Terms | WeekendGap'} path="/terms">
+<Base lang={lang} title={ko ? '이용약관 | 주말갭' : 'Terms | WeekendGap'} path="/terms" description={termsDesc(lang)}>
   <article class="doc">
   {ko ? (
     <Fragment>

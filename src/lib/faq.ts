@@ -1,7 +1,7 @@
 // 종목·지수 페이지 FAQ(검색 유입용 정적 HTML). 화면 문구와 FAQPage 구조화 데이터가 같은 글을 쓴다.
 import type { StockVM } from './data';
 import type { Lang } from './format';
-import { mondayOpenSentence } from './market-session';
+import { mondayOpenSentence, afterHoursQA } from './market-session';
 import { WHY_OFFSHORE } from './copy';
 
 export interface QA { q: string; a: string }
@@ -22,6 +22,7 @@ export function stockFaq(s: StockVM, lang: Lang): QA[] {
       { q: `How can I see the ${name} weekend price?`, a: `This page shows, live, the price of the ${s.t} perpetual future on the offshore venue (Binance or Hyperliquid) with the largest 24h volume: the latest trade price on Binance, or the current Mark price on Hyperliquid. Futures trade around the clock, including nights, weekends and holidays. It is a reference price, not an official exchange quote.${kr ? ` ${WHY_OFFSHORE.en}` : ''}` },
       { q: 'How different is it from the actual stock price?', a: `The base price is estimated from futures at the regular-session close, and futures can drift from the stock while the market is closed. See the <a href="/en/accuracy">accuracy record</a>.` },
       { q: 'When can I trade on Monday?', a: mondayOpenSentence(kr ? 'KR' : 'US') },
+      ...ahQA(s, name, 'en'),
     ];
   }
   const close = kr ? '한국 정규장 마감' : '미국 정규장 마감';
@@ -30,7 +31,19 @@ export function stockFaq(s: StockVM, lang: Lang): QA[] {
     { q: abbr ? `${abbr}(${name}) 주말 시세는 어디서 보나요?` : `${name} 주말 가격은 어떻게 알 수 있나요?`, a: `해외 거래소(바이낸스·하이퍼리퀴드)에 상장된 ${s.t} 무기한선물 중 24시간 거래대금이 가장 큰 거래소(메인)의 선물가를 이 페이지에서 실시간으로 보여 줘요. 주말·야간·휴장 중에도 선물은 24시간 거래되기 때문이에요.${kr ? ` ${WHY_OFFSHORE.ko}` : ''} 공식 거래소 시세가 아닌 참고가예요.` },
     { q: '표시된 가격은 실제 주가와 얼마나 다른가요?', a: `등락의 기준가는 ${close} 시점의 선물 가격으로 추정한 값이라 공식 종가와 조금 다를 수 있어요(공식 종가 데이터는 거래소 정보이용계약이 필요해요). 또 장이 닫힌 야간·주말 동안 선물은 수요에 따라 움직여 월요일 정규장 개장 직후 가격과 차이가 날 수 있어요. 실제 차이는 <a href="/ko/accuracy">정확도 기록</a>에서 확인할 수 있어요.` },
     { q: '월요일 몇 시부터 거래할 수 있나요?', a: mondayOpenSentence(kr ? 'KR' : 'US') },
+    ...ahQA(s, name, 'ko'),
   ];
+}
+
+/**
+ * 프리장·애프터장 질문(종목당 1개). 지수는 빼고, 한국 상장은 개별 주식만(넥스트레이드 거래 대상인지 저장소 데이터로 확인할 수 없는 한국 상장 ETF는 뺌).
+ * 미국 상장(한국 관련 ETF·ADS 포함)은 모두 미국 거래 시간 기준
+ */
+function ahQA(s: StockVM, name: string, lang: Lang): QA[] {
+  if (s.kind === 'index') return [];
+  const kr = (s.lst ?? s.mkt) === 'KR';
+  if (kr && s.kind !== 'stock') return [];
+  return [afterHoursQA(kr ? 'KR' : 'US', name, lang)];
 }
 
 export const faqJsonLd = (items: QA[]) => ({
@@ -38,3 +51,12 @@ export const faqJsonLd = (items: QA[]) => ({
   '@type': 'FAQPage',
   mainEntity: items.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } })),
 });
+
+/** 삼전닉스 페이지(/ko/samsung-skhynix) 질문. 사실은 종목 FAQ와 같은 근거(메인 거래소 선물가·WHY_OFFSHORE·장 시간 함수) */
+export function skFaq(): QA[] {
+  return [
+    { q: '삼전닉스 주말 시세는 어디서 보나요?', a: `이 페이지에서 삼성전자와 SK하이닉스의 해외 거래소 무기한선물 가격을 실시간으로 볼 수 있어요. 종목마다 24시간 거래대금이 가장 큰 거래소(메인)의 가격이에요. ${WHY_OFFSHORE.ko} 공식 거래소 시세가 아닌 참고가예요.` },
+    { q: '야간·주말 가격이 월요일 시가와 같나요?', a: '같지 않을 수 있어요. 장이 닫힌 야간·주말 동안 선물은 수요에 따라 움직여 다음 거래일 개장 직후 가격과 차이가 날 수 있어요. 실제 차이는 <a href="/ko/accuracy">정확도 기록</a>에서 확인할 수 있어요.' },
+    { q: '월요일 몇 시부터 거래할 수 있나요?', a: mondayOpenSentence('KR') },
+  ];
+}

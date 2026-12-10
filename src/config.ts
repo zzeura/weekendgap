@@ -16,6 +16,13 @@ export const ADS_ENABLED = false;
  */
 export const NAVER_SITE_VERIFICATION = 'd19dc032e258c25d4b14d3e612873fd76f978ef8';
 export const BING_SITE_VERIFICATION = '';
+/**
+ * 다음(Daum) 웹마스터도구 소유 확인 PIN. 값이 있으면 robots.txt 맨 아래에 "#DaumWebMasterTool:{값}" 줄을 넣고, 비어 있으면 넣지 않는다.
+ * (2026-12-11: 다음 웹마스터도구 공식 안내 페이지가 로그인 화면이라 줄 형식을 공식 문서로 확인하지 못함 → PIN을 발급받을 때 안내된 형식과 같은지 확인)
+ */
+export const DAUM_WEBMASTER_TOKEN = '';
+/** IndexNow 키(공개 값). 사이트 루트 /{키}.txt에 같은 값이 있어야 한다(public/). scripts/indexnow.ts가 쓴다 */
+export const INDEXNOW_KEY = 'd76b9a035ca370fc6a55230adc162b61';
 export const ADSENSE_CLIENT = ''; // 예: 'ca-pub-0000000000000000'
 /** 종목 페이지 두 번째 슬롯(FAQ 아래). 자리만 확보해 두고 지금은 렌더링하지 않는다 */
 export const ADS_STOCK_SLOT2 = false;
