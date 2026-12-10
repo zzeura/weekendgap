@@ -114,7 +114,12 @@ case $u in
   3) fail "build-universe: 맥에서도 바이낸스에 접속하지 못함(종료 코드 3)" ;;
   *) fail "build-universe 종료 코드 $u (1=소스 실패, 2=20% 넘게 감소)" ;;
 esac
-node scripts/build-all-symbols.ts; s=$?
+# 한국 전체 검색 목록은 OpenDART 키가 있어야 한다. 키가 없으면 이 단계만 건너뜀(바이낸스 반영과 무관, 키 값은 읽지 않고 이름만 확인)
+if [ -n "${DART_API_KEY:-}" ] || grep -qE '^[[:space:]]*DART_API_KEY[[:space:]]*=[[:space:]]*"?[^"[:space:]]' .env 2>/dev/null; then
+  node scripts/build-all-symbols.ts; s=$?
+else
+  log "! .env에 DART_API_KEY 없음 → 전체 검색 목록(build-all-symbols) 건너뜀"; s=0
+fi
 case $s in
   0) ;;
   3) log "! build-all-symbols: OpenDART 접근 불가(3) → 한국 전체 목록은 이전 것 유지" ;;
