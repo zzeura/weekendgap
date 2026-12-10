@@ -10,12 +10,14 @@ import { pricePair, rateFor, pts, mask, compactUsd, type Lang } from '../lib/for
 import { localParts, marketTz } from '../lib/market';
 import { marketStatus, segLabels, usDayNote, basisWord, tradeCard, sessionSummary } from '../lib/market-session';
 import { venueShort, dupEx } from '../lib/venues';
-import { copy, STOCK_COPY, TAPE_COPY } from '../lib/copy';
+import { copy, STOCK_COPY, TAPE_COPY, HOURS_COPY } from '../lib/copy';
 import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
 import { sourceLabel } from '../lib/eod';
 import { fxText } from '../lib/fx';
-import { stockTitle, stockDesc, stockIntro, SK_PATH, skLinkText } from '../lib/seo';
+import { stockTitle, stockDesc, stockIntro, stockSource, etfLine, SK_PATH, skLinkText } from '../lib/seo';
+import { sessionRanges } from '../lib/market-session';
+import { liveStocks } from '../lib/data';
 import { liveModified } from '../lib/build-date';
 import Crumbs from './Crumbs.astro';
 import { crumbs, crumbJsonLd } from '../lib/crumbs';
@@ -65,6 +67,11 @@ const jsonLd = {
   ],
 };
 const rel = related(s);
+// 아래쪽 보강(정적): 거래 시간 표(지수 제외, 한국 상장은 개별주만 NXT 구간 포함), 이 가격의 출처, 레버리지·인버스 ETF 한 줄
+const hc = HOURS_COPY[lang];
+const hrs = isIdx ? [] : sessionRanges(lst).filter((x) => !(isKR && s.kind !== 'stock' && x.name !== 'regular'));
+const src = stockSource(s, lang);
+const etf = etfLine(s, lang, liveStocks);
 const relHv = { fx: rate, q: Object.fromEntries(rel.map((r) => [r.t, [...hvRow(r, lang)]])) };
 type Q = StockVM['quotes'][number];
 const rows = [...s.quotes].sort((a, b) => (a.sym === s.headSym ? -1 : b.sym === s.headSym ? 1 : b.vol - a.vol));
@@ -218,8 +225,28 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
   {/* 종목 소개(검색용 정적 문장, src/lib/seo.ts stockIntro). 가격 영역·실시간 카드와 떨어진 아래쪽이라 배치·높이에 영향 없음 */}
   <section class="sec" aria-labelledby="h-about">
     <h2 class="sec-h" id="h-about">{intro.h}</h2>
-    <div class="about card">{intro.p.map((x) => <p>{x}</p>)}{ko && (s.t === 'SMSN' || s.t === 'SKHX') && <p><a href={`/ko${SK_PATH}`}>{skLinkText}</a></p>}</div>
+    <div class="about card">{intro.p.map((x) => <p>{x}</p>)}{etf && <p>{etf.text} <a href={`/${lang}/stock/${etf.under.t}`}>{ko ? etf.under.ko : etf.under.en} →</a></p>}{ko && (s.t === 'SMSN' || s.t === 'SKHX') && <p><a href={`/ko${SK_PATH}`}>{skLinkText}</a></p>}</div>
   </section>
+
+  {hrs.length > 0 && (
+    <section class="sec" aria-labelledby="h-hrs">
+      <h2 class="sec-h" id="h-hrs">{hc.h(name)}</h2>
+      <div class="about card">
+        <table class="hrs">
+          <thead><tr><th scope="col">{hc.seg}</th><th scope="col">{hc.std}</th>{!isKR && <th scope="col">{hc.dst}</th>}</tr></thead>
+          <tbody>{hrs.map((x) => <tr><th scope="row">{(isKR ? hc.krName : hc.name)[x.name]}</th><td class="num">{x.start}~{x.end}</td>{!isKR && <td class="num">{x.startS}~{x.endS}</td>}</tr>)}</tbody>
+        </table>
+        <p>{hc.note}</p>
+      </div>
+    </section>
+  )}
+
+  {src.length > 0 && (
+    <section class="sec" aria-labelledby="h-src">
+      <h2 class="sec-h" id="h-src">{hc.src}</h2>
+      <div class="about card">{src.map((x) => <p>{x}</p>)}<p>{basisNote}</p><p><a href={`/${lang}/methodology#base`}>{hc.guide}</a></p></div>
+    </section>
+  )}
 
   <section class="sec" aria-labelledby="h-faq">
     <h2 class="sec-h" id="h-faq">{d.faq}</h2>

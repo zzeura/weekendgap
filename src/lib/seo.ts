@@ -173,3 +173,51 @@ export const termsDesc = (lang: Lang) => (lang === 'ko'
 export const privacyDesc = (lang: Lang) => (lang === 'ko'
   ? '주말갭 개인정보처리방침이에요. 어떤 정보를 어떻게 다루고 얼마나 보관하는지 적었어요.'
   : 'WeekendGap privacy policy: what information is handled, how, and for how long.');
+
+// ── 종목 페이지 아래쪽 보강(정적 HTML): 이 가격의 출처 · 레버리지/인버스 ETF 한 줄 ─────────
+/** "이 가격의 출처" 요약 문장들. 모두 data/universe.json(거래소 목록·메인)과 기존 규칙(바이낸스 = 최근 체결가, 하이퍼리퀴드 = Mark 가격)에서 */
+export function stockSource(s: StockVM, lang: Lang): string[] {
+  const ko = lang === 'ko';
+  const name = nameOf(s, lang);
+  const head = s.headVenue;
+  if (!head) return [];
+  const venue = venueShort(head, lang);
+  const others = new Set(s.quotes.map((q) => `${q.ex}:${q.dex ?? ''}`)).size - 1;
+  const bn = head.ex === 'bn';
+  // 거래되는 곳과 계약 이름(메인 먼저, 그다음 거래대금 순): data/universe.json 그대로
+  const qs = [...s.quotes].sort((a, b) => (a.sym === s.headSym ? -1 : b.sym === s.headSym ? 1 : b.vol - a.vol));
+  const list = qs.map((q) => `${venueShort(q, lang, qs.filter((x) => x.ex === q.ex).length > 1)} ${q.sym}`).join(' · ');
+  const where = ko ? `거래되는 곳(계약 이름): ${list}.` : `Where it trades (contract): ${list}.`;
+  return ko
+    ? [
+      `${name}의 대표 가격은 메인 거래소인 ${venue}의 ${head.sym} 무기한 선물 가격이에요.${others > 0 ? ` 다른 해외 거래소 ${others}곳에서도 함께 거래되고, 그중 24시간 거래대금이 가장 큰 곳을 메인으로 써요.` : ' 지금은 이 거래소 한 곳에서만 거래돼요.'}`,
+      bn ? '바이낸스 가격은 가장 최근에 체결된 가격이고, 체결 시각을 함께 보여줘요.' : '하이퍼리퀴드 가격은 거래소 화면 상단의 Mark 가격이에요(체결가·호가·오라클로 정해지는 값).',
+      where,
+    ]
+    : [
+      `The headline ${name} price is the ${head.sym} perpetual futures price on ${venue}, the main venue.${others > 0 ? ` It also trades on ${others} other offshore venue${others > 1 ? 's' : ''}; the one with the largest 24h volume is used as main.` : ' It currently trades on this venue only.'}`,
+      bn ? 'On Binance, the price is the latest trade, shown with its trade time.' : 'On Hyperliquid, the price is the header Mark price (set from trades, the order book and the oracle).',
+      where,
+    ];
+}
+
+/**
+ * 레버리지·인버스 ETF 한 줄. 펀드 영문 이름에 "Daily"(하루 기준)·배수(2X/3X)·방향(Long/Bull = 같은 방향, Short/Bear = 반대 방향)이 있고
+ * 기초자산이 이 사이트에 있는 종목 하나(티커 또는 영문 이름이 이름에 그대로 들어 있음)로 분명히 읽힐 때만. 아니면 null(넣지 않음)
+ */
+export function etfLine(s: StockVM, lang: Lang, all: readonly StockVM[]): { text: string; under: StockVM } | null {
+  if (s.kind !== 'etf' || !/\bDaily\b/i.test(s.en)) return null;
+  const m = s.en.match(/\b([23])x\b/i);
+  const dir = /\b(Long|Bull)\b/i.test(s.en) ? 1 : /\b(Short|Bear)\b/i.test(s.en) ? -1 : 0;
+  if (!m || !dir) return null;
+  const words = s.en.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/);
+  const hits = all.filter((x) => x.t !== s.t && x.kind !== 'index' && (words.includes(x.t) || (x.en.length > 3 && new RegExp(`\\b${x.en.replace(/[^A-Za-z0-9 ]/g, '')}\\b`).test(s.en))));
+  // 같은 회사가 둘 이상(예: 한국 상장 주식과 미국 상장 ADS)이면 어느 것을 따르는지 이름만으로 알 수 없어 넣지 않는다
+  if (hits.length !== 1) return null;
+  const u = hits[0], k = m[1];
+  const un = lang === 'ko' ? u.ko : u.en;
+  const text = lang === 'ko'
+    ? `${un}의 하루 등락을 ${dir > 0 ? `${k}배로` : `반대 방향으로 ${k}배`} 따르는 ETF예요.`
+    : `An ETF that aims for ${dir > 0 ? `${k}x` : `-${k}x (the opposite direction)`} the daily move of ${un}.`;
+  return { text, under: u };
+}

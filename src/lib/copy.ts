@@ -233,3 +233,21 @@ export const CRUMB_COPY = {
   ko: { home: '홈', us: '미국주식', kr: '한국주식', label: '이동 경로' },
   en: { home: 'Home', us: 'US stocks', kr: 'Korean stocks', label: 'Breadcrumb' },
 } as const;
+
+/** 종목 페이지 아래쪽 "거래 시간" 표·"이 가격의 출처"(정적 HTML). 시간 값은 market-session.ts sessionRanges에서만 */
+export const HOURS_COPY = {
+  ko: {
+    h: (n: string) => `${n} 거래 시간(한국 시간)`, seg: '구분', std: '평소', dst: '서머타임',
+    name: { day: '주간거래(국내 증권사)', pre: '프리마켓', regular: '정규장', after: '애프터마켓' } as Record<string, string>,
+    krName: { pre: '프리마켓(NXT)', regular: '정규장', after: '애프터마켓(NXT 기준)' } as Record<string, string>,
+    note: '평일 기준이고 휴장일에는 열리지 않아요. 그 밖의 시간에는 이 페이지의 선물 가격으로 볼 수 있어요.',
+    src: '이 가격의 출처', guide: '가격 안내 →',
+  },
+  en: {
+    h: (n: string) => `${n} trading hours (KST)`, seg: 'Session', std: 'Standard', dst: 'US daylight saving',
+    name: { day: 'Day session (Korean brokers)', pre: 'Pre-market', regular: 'Regular', after: 'After-hours' } as Record<string, string>,
+    krName: { pre: 'Pre-market (NXT)', regular: 'Regular', after: 'After-hours (NXT)' } as Record<string, string>,
+    note: 'Weekdays only; closed on market holidays. At other times, follow the futures price on this page.',
+    src: 'Where this price comes from', guide: 'How prices work →',
+  },
+} as const;
