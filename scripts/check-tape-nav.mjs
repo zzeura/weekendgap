@@ -41,7 +41,7 @@ const stub = () => {
     constructor(url) {
       (W.__socks ??= []).push(this);
       this.url = url; this.readyState = 0; this.subs = new Set((url.split('streams=')[1] || '').split('/').filter(Boolean));
-      setTimeout(() => { this.readyState = 1; this.onopen?.({}); }, W.__wsDelay ?? 30); // 복귀 시나리오: 휴대폰처럼 다시 연결이 REST(150ms)보다 늦게(800ms)
+      setTimeout(() => { this.readyState = 1; this.onopen?.({}); }, (url.includes('binance') ? W.__bnDelay : undefined) ?? W.__wsDelay ?? 30); // 복귀 시나리오: 휴대폰처럼 다시 연결이 REST(150ms)보다 늦게(800ms)
       if (url.includes('binance')) setInterval(() => {
         if (this.readyState !== 1) return;
         for (const s of this.subs) {
@@ -186,11 +186,48 @@ const res3 = [];
   });
   await c3.close();
 }
+// ── 새로고침 직후 집계 영역: 줄이 그려진 프레임에 집계(가운데 글자·비율)도 함께, 부분 빈 틀(가운데만 스켈레톤인데 비율·막대는 보임) 없음.
+//    휴대폰처럼 웹소켓 연결(800ms)이 첫 값 REST(150ms)보다 늦어 카드가 연결 전에 시작하는 경우(2026-12-10 운영 삼성전자)와 빠른 경우, 체결이 잦은 종목
+const res4 = [];
+for (const [name, wsDelay, aggP] of [['새로고침(바이낸스 소켓이 REST·하이퍼리퀴드보다 늦음)', 800, 0.3], ['새로고침(소켓이 빠름)', 30, 0.3], ['새로고침(체결이 잦은 종목: 0.5초마다 체결, 바이낸스 소켓 늦음)', 800, 1]]) {
+  const c4 = await b.newContext({ viewport: { width: 390, height: 900 } });
+  await c4.addInitScript(stub);
+  await c4.addInitScript(([d, a]) => {
+    window.__bnDelay = d; window.__aggP = a; window.__fr = { partial: 0, rowsNoAgg: 0, firstRows: null, firstAgg: null, n: 0 };
+    const tick = () => {
+      const F = window.__fr, m = document.getElementById('tcm');
+      if (m) {
+        const vis = (id) => { const e = document.getElementById(id); return !!e && e.style.visibility !== 'hidden' && !e.classList.contains('sk'); };
+        const rows = [...document.querySelectorAll('.tc-i')].some((e) => !e.querySelector('.sk') && /\d\d:\d\d:\d\d/.test(e.textContent));
+        const mid = !m.classList.contains('sk');
+        const t = performance.now();
+        F.n++;
+        if (!mid && (vis('tcb') || vis('tcs'))) F.partial++;
+        if (rows && !mid) F.rowsNoAgg++;
+        if (rows && F.firstRows === null) F.firstRows = t;
+        if (mid && F.firstAgg === null) F.firstAgg = t;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, [wsDelay, aggP]);
+  const q = await c4.newPage();
+  q.on('pageerror', (e) => errs.push(e.message));
+  await q.goto(`http://localhost:${PORT}/ko/stock/${A}`);
+  await q.waitForFunction(() => !!document.getElementById('tc'));
+  await q.evaluate(() => document.getElementById('tc').scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await q.waitForTimeout(5000);
+  const F = await q.evaluate(() => window.__fr);
+  const same = F.firstRows !== null && F.firstAgg !== null && Math.abs(F.firstAgg - F.firstRows) < 1;
+  res4.push([name, { 부분빈틀프레임: F.partial, 줄만있고집계빈틀프레임: F.rowsNoAgg, 같은프레임: same, 프레임: F.n }, F.partial === 0 && F.rowsNoAgg === 0 && same]);
+  await c4.close();
+}
 await b.close();
 srv.close();
 let bad = errs.length > 0;
 for (const [k, v] of res) { const ok = v.rows === 8 && v.agg >= 10; if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
 for (const [k, v, ok] of res2) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
+for (const [k, v, ok] of res4) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} 집계 영역 — ${k}: ${JSON.stringify(v)}`); }
 for (const [k, v, ok] of res3) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} 줄·집계 일치 — ${k}: ${JSON.stringify(v)}`); }
 for (const e of errs) console.log('page error:', e);
 process.exit(bad ? 1 : 0);

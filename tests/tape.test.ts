@@ -1,6 +1,6 @@
 // "실시간 거래" 카드: 체결 버퍼(8줄·최신순·ID 중복 제거), 최근 5분 집계(경계·10건 미만 숨김), Hyperliquid 체결 파싱
 import { describe, it, expect } from 'vitest';
-import { Tape, bnTr, hlTrades, fmtQ, ROWS, WIN_MS, HOLD_MS, rowTone, type Tr } from '../src/lib/tape';
+import { Tape, bnTr, hlTrades, fmtQ, ROWS, WIN_MS, HOLD_MS, rowTone, aggArea, connStep, type ConnState, type Tr } from '../src/lib/tape';
 import { moveOf } from '../src/lib/format';
 import { TAPE_COPY } from '../src/lib/copy';
 
@@ -230,5 +230,50 @@ describe('체결 줄 색(한국식)', () => {
     expect(rowTone('up', false)[1]).toBe('down');
     expect(rowTone(null, true)).toEqual(['', 'up']);
     expect(rowTone('flat', false)).toEqual(['', 'down']);
+  });
+});
+
+describe('집계 영역 한 상태(새로고침 직후 가운데만 빈 틀이던 문제)', () => {
+  it('첫 REST 묶음 직후: pending 아님 → 집계 영역 전체가 값(비율 포함)', () => {
+    const now = T0;
+    const x = new Tape(now);
+    x.rest(Array.from({ length: 100 }, (_, i) => tr(i + 1, now - 100_000 + i * 1000)), now);
+    const a = x.agg(now);
+    expect(aggArea(a, false)).toEqual({ wait: false, ratio: true });
+  });
+  it('부분 빈 틀 없음: 빈 틀이면 비율도 보이지 않는다(가능한 모든 조합)', () => {
+    for (const pending of [true, false]) for (const show of [true, false]) for (const odd of [true, false]) {
+      const st = aggArea({ pending, show }, odd);
+      expect(st.wait && st.ratio).toBe(false);
+      expect(st.wait).toBe(pending || odd);
+    }
+  });
+  it('체결이 잦은 종목: 첫 묶음과 실시간 체결이 겹쳐도(같은 ID·같은 순간) 건수가 두 번 세지지 않고 바로 값', () => {
+    const now = T0;
+    const x = new Tape(now);
+    const stream = Array.from({ length: 30 }, (_, i) => tr(1000 + i, now - 3000 + i * 100)); // 1초에 10건, 카드 전에 온 스트림
+    x.add(stream, now);
+    const batch = Array.from({ length: 100 }, (_, i) => tr(930 + i, now - 10_000 + i * 100)); // 진입 묶음: 스트림과 일부 겹침(1000~1029)
+    x.rest(batch, now);
+    const a = x.agg(now);
+    expect(a.n).toBe(new Set([...stream, ...batch].map((y) => y.id)).size);
+    expect(aggArea(a, false).wait).toBe(false);
+  });
+});
+
+describe('연결 상태: 첫 연결은 놓친 사이가 아님', () => {
+  it('카드가 연결 전에 시작(다른 소켓 알림으로 !ok 먼저) → 첫 연결은 그리기만, 그 뒤 끊김 → 다시 연결은 resync', () => {
+    const s: ConnState = { everOk: false, lost: false };
+    expect(connStep(s, false)).toBe('render'); // HL 소켓이 먼저 열려 알림: 바이낸스는 아직 연결 전
+    expect(connStep(s, true)).toBe('render'); // 바이낸스 첫 연결: 빈 틀 3초 없음
+    expect(connStep(s, true)).toBe('render');
+    expect(connStep(s, false)).toBe('lost'); // 실제 끊김(끊긴 시각 기록 1번)
+    expect(connStep(s, false)).toBe('render');
+    expect(connStep(s, true)).toBe('resync'); // 다시 연결: 놓친 사이
+  });
+  it('연결된 상태로 시작하면 끊김 → 재연결이 resync', () => {
+    const s: ConnState = { everOk: true, lost: false };
+    expect(connStep(s, false)).toBe('lost');
+    expect(connStep(s, true)).toBe('resync');
   });
 });

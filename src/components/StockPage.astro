@@ -149,8 +149,8 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
           </div>
           <p class="tc-q num" id="tcq"><span class="sk" id="tcba">{tc.bid} 00.00 · {tc.ask} 00.00</span><span class="sk" id="tcsp">{tc.spread} 0.00%</span></p>
           <div class="tc-w" id="tcw">
-            <p class="tc-r"><span class="up" id="tcb">{tc.buy} 00%</span><span class="tc-m sk" id="tcm">{tc.win(5)} · {tc.n(0)}</span><span class="down" id="tcs">{tc.sell} 00%</span></p>
-            <div class="tc-bar" aria-hidden="true"><i id="tcbb"></i><i id="tcsb"></i></div>
+            <p class="tc-r"><span class="up sk" id="tcb">{tc.buy} 00%</span><span class="tc-m sk" id="tcm">{tc.win(5)} · {tc.n(0)}</span><span class="down sk" id="tcs">{tc.sell} 00%</span></p>
+            <div class="tc-bar sk" aria-hidden="true"><i id="tcbb"></i><i id="tcsb"></i></div>
           </div>
           <div class="tc-l num" id="tcl">
             <p class="tc-hd">{isIdx ? <span>{tc.px('')}</span> : <span><span class="c-usd">{tc.px('$')}</span><span class="c-krw">{tc.px(ko ? '원' : '₩')}</span></span>}<span>{tc.qty}</span><span>{tc.time}</span></p>

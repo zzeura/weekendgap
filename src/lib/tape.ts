@@ -113,3 +113,20 @@ export class Tape {
     return { n, vol: tot, buyPct, sellPct: 100 - buyPct, show: n >= MIN_N && tot > 0, start, full: now - start >= WIN_MS, pending: now < this.hold };
   }
 }
+
+/** 집계 영역(가운데 글자·비율 글자·막대)의 상태: 한 상태로만 바뀐다. wait = 전부 빈 틀, value = 전부 값(비율·막대는 ratio일 때만 보임).
+ *  빈 틀은 보정 묶음을 기다릴 때(pending)와 줄·집계 불일치(odd, 생기면 안 됨)뿐. 첫 값 전(줄도 없음)은 카드가 그리지 않아 처음 HTML의 빈 틀 그대로 */
+export function aggArea(a: { pending: boolean; show: boolean }, odd: boolean): { wait: boolean; ratio: boolean } {
+  const wait = a.pending || odd;
+  return { wait, ratio: !wait && a.show };
+}
+
+/** 연결 상태 알림 처리: 'resync' = 끊겼다가 다시 연결(놓친 사이), 'render' = 그리기만.
+ *  카드가 한 번도 연결되지 않은 소켓으로 시작했으면 첫 연결은 놓친 사이가 아니다(진입 REST 묶음이 이미 채움) */
+export interface ConnState { everOk: boolean; lost: boolean }
+export function connStep(s: ConnState, ok: boolean): 'resync' | 'render' | 'lost' {
+  if (!ok) { if (!s.everOk) return 'render'; const first = !s.lost; s.lost = true; return first ? 'lost' : 'render'; }
+  if (!s.everOk) { s.everOk = true; return 'render'; }
+  if (s.lost) { s.lost = false; return 'resync'; }
+  return 'render';
+}

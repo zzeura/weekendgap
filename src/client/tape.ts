@@ -13,7 +13,7 @@
 import { TAPE_COPY } from '../lib/copy';
 import { compactUsd, type Lang, type Dir } from '../lib/format';
 import { kstHMS } from '../lib/bn-trade';
-import { Tape, ROWS, fmtQ, HOLD_MS, rowTone } from '../lib/tape';
+import { Tape, ROWS, fmtQ, HOLD_MS, rowTone, aggArea, connStep, type ConnState } from '../lib/tape';
 import { watch, sink, pend, recentRest, subSince, connected, onState, hideCont, type VenueRef } from './store';
 import { restDiag } from './seed24';
 import { seedBook } from './book-seed';
@@ -121,10 +121,14 @@ export function startTape(o: TapeOpts): () => void {
   const onVis = () => { if (document.hidden) lostAt = Date.now(); else if (hideCont()) render(); else resync(); };
   document.addEventListener('visibilitychange', onVis);
   offs.push(() => document.removeEventListener('visibilitychange', onVis));
+  // 카드가 소켓 연결 전에 시작할 수 있다(첫 가격이 REST로 먼저 오고, 다른 소켓(HL 등)이 먼저 열려 상태 알림이 옴: 2026-12-10 운영 삼성전자 새로고침).
+  // 한 번도 연결된 적 없는 상태 → 첫 연결은 놓친 사이가 아니다(진입 REST 묶음이 이미 채웠다): resync·보정 대기(빈 틀 3초) 없이 그리기만
+  const cs: ConnState = { everOk: connected(v.ex), lost: false };
   offs.push(onState(() => {
-    const ok = connected(v.ex);
-    if (!ok) { if (!lost && !document.hidden) lostAt = Date.now(); lost = true; } // 끊긴 시각(숨김 중이면 숨긴 시각 그대로)
-    else if (lost) { lost = false; resync(); return; }
+    const r = connStep(cs, connected(v.ex));
+    lost = cs.lost;
+    if (r === 'lost' && !document.hidden) lostAt = Date.now(); // 끊긴 시각(숨김 중이면 숨긴 시각 그대로)
+    if (r === 'resync') { resync(); return; }
     render();
   }));
   const onCur = () => render();
@@ -139,8 +143,9 @@ export function startTape(o: TapeOpts): () => void {
   const unsk = (el: Element | null) => { if (el?.classList.contains('sk')) el.classList.remove('sk'); };
   const sk = (el: Element | null) => { if (el && !el.classList.contains('sk')) el.classList.add('sk'); };
   // (다시) 시작: 이전 카드(메인 거래소 교체 전)의 호가 글자를 남기지 않는다
-  { const q0 = $('tcq'); if (q0) q0.hidden = false; sk($('tcba')); sk($('tcsp')); }
   const vis = (el: HTMLElement | null, on: boolean) => { if (el) { const x = on ? '' : 'hidden'; if (el.style.visibility !== x) el.style.visibility = x; } };
+  // 집계 영역도 첫 값 전에는 전부 빈 틀(HTML 처음 상태와 같게)
+  { const q0 = $('tcq'); if (q0) q0.hidden = false; sk($('tcba')); sk($('tcsp')); for (const id of ['tcm', 'tcb', 'tcs']) { sk($(id)); vis($(id), true); } const br = card.querySelector<HTMLElement>('.tc-bar'); sk(br); vis(br, true); }
 
   function render() {
     clearTimeout(t); t = 0;
@@ -163,15 +168,24 @@ export function startTape(o: TapeOpts): () => void {
     // 불변 조건: 줄에 최근 N분 안의 체결이 있으면 "체결 없음"을 보이지 않는다(같은 목록이라 생기면 안 됨 → 개발 빌드 경고, 화면은 스켈레톤)
     const odd = !a.n && tape.rowsWithin(now, mins * 60_000);
     if (odd && import.meta.env.DEV) console.warn('[wg] 실시간 거래: 줄에는 최근 체결이 있는데 집계가 0건', { mins, rows: tape.rows.length });
-    if (a.pending || odd) sk(m); else set(m, a.n ? `${C.win(mins)} · ${C.n(a.n)}${a.vol > 0 ? ` · ${compactUsd(a.vol)}` : ''}` : C.none(mins)), unsk(m);
+    // 집계 영역(가운데 글자·비율 글자·막대)은 한 상태로만: 전부 빈 틀(보정 묶음 대기·불일치) 또는 전부 값. 일부만 빈 틀인 상태 없음
     const bb = $('tcb'), ss = $('tcs'), bar = card!.querySelector<HTMLElement>('.tc-bar');
-    if (a.show) {
-      set(bb, `${C.buy} ${a.buyPct}%`); set(ss, `${C.sell} ${a.sellPct}%`);
-      const g = String(a.buyPct), g2 = String(a.sellPct), bi = $('tcbb'), si = $('tcsb');
-      if (bi && bi.style.flexGrow !== g) bi.style.flexGrow = g;
-      if (si && si.style.flexGrow !== g2) si.style.flexGrow = g2;
+    const area = [m, bb, ss, bar];
+    const st = aggArea(a, odd);
+    if (st.wait) {
+      for (const e of area) sk(e);
+      vis(bb, true); vis(ss, true); vis(bar, true);
+    } else {
+      set(m, a.n ? `${C.win(mins)} · ${C.n(a.n)}${a.vol > 0 ? ` · ${compactUsd(a.vol)}` : ''}` : C.none(mins));
+      if (st.ratio) {
+        set(bb, `${C.buy} ${a.buyPct}%`); set(ss, `${C.sell} ${a.sellPct}%`);
+        const g = String(a.buyPct), g2 = String(a.sellPct), bi = $('tcbb'), si = $('tcsb');
+        if (bi && bi.style.flexGrow !== g) bi.style.flexGrow = g;
+        if (si && si.style.flexGrow !== g2) si.style.flexGrow = g2;
+      }
+      for (const e of area) unsk(e);
+      vis(bb, st.ratio); vis(ss, st.ratio); vis(bar, st.ratio);
     }
-    vis(bb, a.show); vis(ss, a.show); vis(bar, a.show);
     // 체결 8줄(최신이 위). 없으면 빈 줄, 0건이면 첫 줄 "체결 대기 중"
     for (let i = 0; i < ROWS; i++) {
       const row = rows[i], x = tape.rows[i];
