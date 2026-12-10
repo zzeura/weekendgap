@@ -9,6 +9,9 @@
 import type { Lang } from './format';
 
 const ko = {
+  /** 푸터 첫 줄·og:site_name(한글 이름이 검색·폰 화면에 보이게) */
+  brand: '위켄드갭 · WeekendGap',
+  siteName: '위켄드갭 WeekendGap',
   siteDesc: '미국 개별주와 한국 주요 종목의 주말·야간 참고 시세를 가장 빠르고 정직하게.',
   search: '종목 이름이나 티커로 검색',
   searchLabel: '종목 검색',
@@ -62,6 +65,8 @@ const ko = {
 type Dict = typeof ko;
 
 const en: Dict = {
+  brand: 'WeekendGap',
+  siteName: 'WeekendGap',
   siteDesc: 'The fastest, most honest weekend & overnight reference prices for US stocks and major Korean names.',
   search: 'Search by name or ticker',
   searchLabel: 'Search',
@@ -121,7 +126,9 @@ const extra = {
   ko: {
     common: { close: '닫기', disclaimer: ko.disclaimer },
     home: {
-      intro: '장이 닫혀도 해외 24시간 선물로 보는 주가',
+      intro: '위켄드갭은 장이 닫힌 시간에도 주식 선물 가격을 실시간으로 보여줘요.',
+      title: '주말 미국주식·한국주식 선물가 실시간 | 위켄드갭 WeekendGap',
+      desc: '위켄드갭(WeekendGap)은 미국 개별주와 한국 주요 종목의 주말·야간 참고 시세를 가장 빠르고 정직하게 보여줘요.',
       status: '장 상태', us: '미국', kr: '한국',
       summary: (n: number, up: number, down: number) => `주식 선물 ${n}개 · 상승 ${up} · 하락 ${down}`,
       listTitle: '종목', tabW: '관심', tabR: '최근', tabP: '인기', edit: '편집', done: '완료',
@@ -132,7 +139,9 @@ const extra = {
   en: {
     common: { close: 'Close', disclaimer: en.disclaimer },
     home: {
-      intro: 'Stock prices from 24-hour offshore futures, even when the market is closed',
+      intro: 'WeekendGap shows live stock futures prices, even when the market is closed.',
+      title: 'Weekend & overnight stock futures prices, live | WeekendGap',
+      desc: en.siteDesc,
       status: 'Market status', us: 'US', kr: 'Korea',
       summary: (n: number, up: number, down: number) => `${n} stock futures · ${up} up · ${down} down`,
       listTitle: 'Tickers', tabW: 'Watchlist', tabR: 'Recent', tabP: 'Popular', edit: 'Edit', done: 'Done',

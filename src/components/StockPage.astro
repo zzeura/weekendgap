@@ -29,7 +29,7 @@ const name = ko ? s.ko : s.en;
 // 한국 상장은 기준 시점 고정 환율(rateFor, FX 중립)
 const pair = (v: number) => pricePair(s.kind, lst, v, rateFor(lst, rate, s.baseFx));
 const title = ko
-  ? `${s.ko}(${s.t}) 주말 선물가 실시간 | WeekendGap`
+  ? `${s.ko}(${s.t}) 주말 선물가 실시간 | 위켄드갭`
   : `${s.en} (${s.t}) weekend futures price, live | WeekendGap`;
 const exLabel = isIdx ? (ko ? '지수' : 'Index') : s.exch ?? (ko ? (isKR ? '한국 상장' : '미국 상장') : lst);
 const baseWhen = (() => {

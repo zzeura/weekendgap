@@ -8,13 +8,16 @@ import { pts, mask, moveOf, rateFor } from '../lib/format';
 import { hasIcon } from '../lib/icons';
 import { rowData, rowHtml } from '../lib/home-row';
 import { copy } from '../lib/copy';
+import { SITE } from '../config';
 import { ICON_V, IC_LOAD, IC_ERR } from '../lib/icon-color';
 import type { Lang } from '../lib/format';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const c = copy(lang);
 const ko = lang === 'ko';
-const title = ko ? '주말 미국주식·한국주식 선물가 실시간 | WeekendGap' : 'Weekend & overnight stock futures prices, live | WeekendGap';
+const title = c.home.title;
+// 사이트 이름(한글 이름은 alternateName으로 검색에 잡히게)
+const jsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'WeekendGap', alternateName: '위켄드갭', url: `${SITE}/${lang}`, inLanguage: lang };
 const rate = snapshot.fx.rate;
 const hv = { fx: rate, q: Object.fromEntries(liveStocks.map((s) => { const r = [...hvRow(s, lang)]; r[7] = hasIcon(s.t) ? 1 : 0; return [s.t, r]; })) };
 // 행 그리기용(표시 전용): 티커 → [이름, 상장시장, 기준 USD, 기준 KRW, 로고, 헤드라인, 자리 USD, 자리 KRW]
@@ -31,7 +34,7 @@ const H = Object.fromEntries(liveStocks.filter((s) => s.headVenue).map((s) => [s
 const early = { plan: tiles.filter((s) => s!.headVenue).map((s) => [s!.headVenue!.ex, s!.headVenue!.sym, 0] as [string, string, number]), home: { H, D: DEFAULT_WATCH } };
 const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥100' : 'Nasdaq 100', KR200: ko ? '코스피200' : 'KOSPI 200' };
 ---
-<Base lang={lang} title={title} path="/" early={early}>
+<Base lang={lang} title={title} description={c.home.desc} path="/" jsonLd={jsonLd} early={early}>
   <div class="home" id="home" data-rate={rate}>
     <p class="intro" id="intro" hidden><span>{c.home.intro}</span><button type="button" class="intro-x" id="introx" aria-label={c.common.close}>×</button></p>
     <script is:inline data-astro-rerun>try{if(!localStorage.getItem('wg:intro'))document.getElementById('intro').hidden=false}catch(e){}</script>
