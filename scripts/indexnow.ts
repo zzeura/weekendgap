@@ -21,7 +21,12 @@ const UA = 'WeekendGap-IndexNow/1.0';
 
 async function main(): Promise<void> {
   const want = (process.env.WANT_BUILD || execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' })).trim().slice(0, 12);
-  const r = await fetch(`${SITE}/indexnow.json`, { headers: { cookie: 'wg_internal=1', 'user-agent': UA }, signal: AbortSignal.timeout(20_000) });
+  // 배포 직후엔 새 정적 파일이 엣지에 아직 없어 404일 수 있다(2026-12-11 첫 실행에서 확인) → 30초 간격 최대 4번
+  let r = await fetch(`${SITE}/indexnow.json`, { headers: { cookie: 'wg_internal=1', 'user-agent': UA }, signal: AbortSignal.timeout(20_000) });
+  for (let i = 0; i < 3 && r.status === 404; i++) {
+    await new Promise((f) => setTimeout(f, 30_000));
+    r = await fetch(`${SITE}/indexnow.json?t=${Date.now()}`, { headers: { cookie: 'wg_internal=1', 'user-agent': UA }, signal: AbortSignal.timeout(20_000) });
+  }
   if (!r.ok) { console.log(`indexnow: ${SITE}/indexnow.json ${r.status} → 보내지 않음`); return; }
   const next = (await r.json()) as Record<string, string>;
   const live = (await fetch(`${SITE}/ko`, { method: 'HEAD', headers: { cookie: 'wg_internal=1', 'user-agent': UA }, signal: AbortSignal.timeout(20_000) })).headers.get('x-wg-build') ?? '';
