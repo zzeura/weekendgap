@@ -79,12 +79,18 @@ document.addEventListener('keydown', (e) => {
 
 // ── 종목 링크 미리 구독: 누르기 시작(모바일)·마우스 올림(데스크톱) 순간 헤드라인 거래소를 구독해 두면
 //    도착한 페이지가 같은 소켓에서 받은 실시간 값을 바로 보여 준다. 쓰지 않으면 10초 뒤 해제.
-//    거래소 REST: 마우스 올림·마우스 누르기 시작은 부르지 않는다(pre). 터치 누르기 시작은 지금처럼 값이 없을 때만(detail → store refresh):
-//    손을 떼기(click)까지 기다리면 첫 가격이 늦어지므로. 실제로 누르면(click) 진입 REST를 바로(warm)
+//    거래소 REST: 마우스 올림은 같은 링크 위에 80ms 이상 머물 때만 진입 REST(warm: 스치듯 지나가면 없음), 마우스 누르기 시작은 없음(pre).
+//    터치 누르기 시작은 지금처럼 값이 없을 때만(detail → store refresh): 손을 떼기(click)까지 기다리면 첫 가격이 늦어지므로.
+//    실제로 누르면(click) 진입 REST를 바로(warm). 같은 종목은 5초(aggTrades)·60초(ticker/24hr) 규칙으로 하나
 const pre = new Set<string>();
+let hovH: string | undefined, hovT = 0;
 function prefetch(e: Event) {
   const a = (e.target as Element).closest?.<HTMLElement>('[data-h]');
   const h = a?.dataset.h;
+  if (e.type === 'mouseover' && h !== hovH) {
+    clearTimeout(hovT); hovH = h;
+    if (h?.[0] === 'b') hovT = window.setTimeout(() => warm(h.slice(3)), 80);
+  }
   const touch = e.type === 'pointerdown' && (e as PointerEvent).pointerType !== 'mouse';
   const id = `${touch ? 'd' : 'p'}${h}`;
   if (!h || pre.has(id)) return;

@@ -11,7 +11,7 @@ export function stockFaq(s: StockVM, lang: Lang): QA[] {
   const name = lang === 'ko' ? s.ko : s.en;
   if (lang === 'en') {
     return [
-      { q: `How can I see the ${name} weekend price?`, a: `This page shows, live, the mark price of the ${s.t} perpetual future on the offshore venue with the largest 24h volume. It is a reference price, not an official exchange quote.${kr ? ` ${WHY_OFFSHORE.en}` : ''}` },
+      { q: `How can I see the ${name} weekend price?`, a: `This page shows, live, the price of the ${s.t} perpetual future on the offshore venue (Binance or Hyperliquid) with the largest 24h volume: the latest trade price on Binance, or the current Mark price on Hyperliquid. Futures trade around the clock, including weekends and holidays. It is a reference price, not an official exchange quote.${kr ? ` ${WHY_OFFSHORE.en}` : ''}` },
       { q: 'How different is it from the actual stock price?', a: `The base price is estimated from futures at the regular-session close, and futures can drift from the stock while the market is closed. See the <a href="/en/accuracy">accuracy record</a>.` },
       { q: 'When can I trade on Monday?', a: mondayOpenSentence(kr ? 'KR' : 'US') },
       { q: 'What is the funding rate?', a: 'A rate exchanged between longs and shorts each funding interval to keep the perpetual close to the index price.' },

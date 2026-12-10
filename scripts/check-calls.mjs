@@ -257,45 +257,30 @@ if (ONLY.includes('c')) for (const seen of [false, true]) {
   });
 }
 
-// d) 데스크톱: 홈 행 5개 마우스 올림 + 검색 결과 5개 마우스 올림
+// d) 데스크톱 마우스 올림: 스치듯(각 50ms, 예열 기준 80ms 미만) / 머묾(각 200ms)
 if (ONLY.includes('d')) await scenario('d 데스크톱 마우스 올림', { desktop: true }, async (p, snap, out) => {
+  // 좌표를 먼저 구해 두고 mouse.move로 옮긴다(hover()는 확인 절차로 머무는 시간이 길어진다). 실제 머문 시간(브라우저 기준)도 기록
+  const hov = async (els, ms) => {
+    const bx = [];
+    for (const r of els) { if (bx.length >= 5) break; const b = await r.boundingBox(); if (b && b.width && b.y >= 0 && b.y + b.height <= (p.viewportSize()?.height ?? 0)) bx.push(b); }
+    for (const b of bx) { await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.waitForTimeout(ms); }
+    await p.mouse.move(5, 5); await p.waitForTimeout(1500); return bx.length;
+  };
+  const search = async (q = 'a') => { await p.click('#q'); await p.fill('#q', q); await p.waitForSelector('.dd-i[data-h]'); await p.waitForTimeout(500); return p.$$('.dd-i[data-h]'); };
+  const step = async (label, els, ms) => { const a = await snap(); const n = await hov(els, ms); out.rows.push([`${label} ${n}개 ${ms}ms씩`, diff(a, await snap())]); };
   await p.goto(`${URL0}/ko`);
   await p.waitForTimeout(4000);
   await p.evaluate(() => document.querySelector('[data-tab="p"]')?.click());
   await p.waitForTimeout(1500);
-  let a = await snap();
-  const rows = await p.$$('.wl .wr-a[data-h]');
-  let n = 0;
-  for (const r of rows) { if (n >= 5) break; if (!(await r.isVisible())) continue; await r.hover(); await p.waitForTimeout(200); n++; }
-  await p.mouse.move(5, 5);
-  await p.waitForTimeout(1500);
-  let z = await snap();
-  out.rows.push([`홈 행 ${n}개 올림`, diff(a, z)]);
-  a = z;
-  await p.click('#q');
-  await p.fill('#q', 'a');
-  await p.waitForSelector('.dd-i[data-h]');
-  await p.waitForTimeout(500);
-  a = await snap();
-  const items = await p.$$('.dd-i[data-h]');
-  n = 0;
-  for (const it of items.slice(0, 5)) { await it.hover(); await p.waitForTimeout(200); n++; }
-  await p.waitForTimeout(1500);
-  z = await snap();
-  out.rows.push([`검색 결과 ${n}개 올림`, diff(a, z)]);
-  // 종목 페이지에서(상세 REST 함수가 등록된 뒤) 검색 결과 5개 올림
+  await step('홈 행', await p.$$('.wl .wr-a[data-h]'), 50);
+  await step('홈 행', await p.$$('.wl .wr-a[data-h]'), 200);
+  await step('홈 검색 결과', await search(), 50);
+  // 종목 페이지에서(상세 REST 함수가 등록된 뒤) 검색 결과
   await p.goto(`${URL0}/ko/stock/IONQ`);
   await p.waitForTimeout(4000);
-  await p.click('#q');
-  await p.fill('#q', 'a');
-  await p.waitForSelector('.dd-i[data-h]');
-  await p.waitForTimeout(500);
-  a = await snap();
-  n = 0;
-  for (const it of (await p.$$('.dd-i[data-h]')).slice(0, 5)) { await it.hover(); await p.waitForTimeout(200); n++; }
-  await p.waitForTimeout(1500);
-  z = await snap();
-  out.rows.push([`종목 페이지 검색 결과 ${n}개 올림`, diff(a, z)]);
+  await step('종목 페이지 검색 결과', await search(), 50);
+  await p.keyboard.press('Escape');
+  await step('종목 페이지 검색 결과(다른 검색어)', await search('m'), 200);
 });
 
 // e) 홈 → 검색 → A → 검색 → B

@@ -17,7 +17,7 @@ export const TERMS: Record<'ko' | 'en', Record<TermKey, T>> = {
   en: {
     gap: { label: 'vs Index', orig: 'Mark vs Index', desc: 'How far the mark price is above or below the index price (mark ÷ index − 1).' },
     spread: { label: 'Spread', orig: 'Bid-ask spread', desc: 'Gap between the best ask and best bid as a % of mid. Wider means thinner trading.' },
-    mark: { label: 'Mark', orig: 'Mark price', desc: 'The perpetual futures price the venue uses for PnL and liquidation. Prices here are the main venue’s mark.' },
+    mark: { label: 'Mark', orig: 'Mark price', desc: 'The perpetual futures price the venue uses for PnL and liquidation. Prices here are the main venue’s latest trade (Binance) or current Mark price (Hyperliquid).' },
     index: { label: 'Index', orig: 'Index price', desc: 'The venue’s spot-based reference price (oracle on Hyperliquid).' },
     vol: { label: '24h volume', orig: '24h volume', desc: 'USD traded on this venue in the last 24 hours. The largest venue is the main one.' },
     vsmain: { label: 'vs main', orig: 'vs main venue', desc: 'How far this venue’s mark is from the main venue’s mark.' },
