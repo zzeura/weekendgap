@@ -1,5 +1,6 @@
 {
  "baseline": "2026-12-06",
+ "bnChecked": "2026-12-10T21:32:48.007Z",
  "stocks": [
   {
    "t": "EWY",
@@ -3418,7 +3419,7 @@
      "fi": 8
     }
    ],
-   "head": "xyz:RIVN",
+   "head": "RIVNUSDT",
    "bm": "hl"
   },
   {
@@ -3925,7 +3926,7 @@
     {
      "ex": "bn",
      "sym": "STRCUSDT",
-     "fi": 8
+     "fi": 1
     }
    ],
    "head": "STRCUSDT",
@@ -4478,7 +4479,7 @@
     {
      "ex": "bn",
      "sym": "WMTUSDT",
-     "fi": 8
+     "fi": 1
     }
    ],
    "head": "WMTUSDT",
