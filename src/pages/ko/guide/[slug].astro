@@ -1,0 +1,25 @@
+---
+// 안내 글 초안(공개 전 검토용): noindex, sitemap 제외, 사이트 어디에서도 링크하지 않음. 내용은 src/lib/guides.ts(문장마다 근거)
+import Base from '../../../layouts/Base.astro';
+import { guides, type Guide } from '../../../lib/guides';
+export function getStaticPaths() { return guides().map((g) => ({ params: { slug: g.slug }, props: { g } })); }
+interface Props { g: Guide }
+const { g } = Astro.props;
+---
+<Base lang="ko" title={`${g.title} | 주말갭`} path={`/guide/${g.slug}`} noindex oneLang description={g.lead.map((x) => x[0]).join(' ')}>
+  <article class="doc">
+    <h1>{g.title}</h1>
+    <p>{g.lead.map((x) => x[0]).join(' ')}</p>
+    {g.sections.map((x) => (
+      <Fragment>
+        <h2>{x.h}</h2>
+        <p>{x.s.map((y) => y[0]).join(' ')}</p>
+        {x.table && (
+          <table class="hrs"><thead><tr>{x.table.head.map((c) => <th scope="col">{c}</th>)}</tr></thead>
+            <tbody>{x.table.rows.map((rw) => <tr>{rw.map((c, i) => (i === 0 ? <th scope="row">{c}</th> : <td class="num">{c}</td>))}</tr>)}</tbody></table>
+        )}
+      </Fragment>
+    ))}
+    <p class="disc">해외 거래소의 24시간 선물 가격을 다루는 글이에요. 실제 주가와 다를 수 있고, 투자 권유가 아니에요.</p>
+  </article>
+</Base>

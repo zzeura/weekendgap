@@ -70,12 +70,16 @@ rows.push(['영문 페이지', enNoindex === enAll ? '참고' : '✓', `영문 $
 // ── robots
 const rb = rd('robots.txt');
 rows.push(['robots.txt: sitemap 주소', ok(rb.includes(`Sitemap: ${SITE}/sitemap.xml`)), '']);
+// 안내 글 초안: noindex·sitemap 없음·사이트 어디에서도 링크 없음(검토 뒤 공개)
+const guideUrls = pub.filter((p) => p.url.startsWith(`${SITE}/ko/guide/`));
+const guideLinked = pub.filter((p) => !p.url.startsWith(`${SITE}/ko/guide/`) && /href="\/ko\/guide\//.test(p.h)).map((p) => p.f);
+rows.push([`안내 글 초안 ${guideUrls.length}편: noindex·sitemap 제외·링크 없음`, ok(guideUrls.every((p) => p.noindex && !inSm.has(p.url)) && !guideLinked.length), guideLinked.slice(0, 3).join(', ') || '모두 숨김']);
 rows.push(['robots.txt: /api/·/admin/ 막힘', ok(/Disallow: \/api\//.test(rb) && /Disallow: \/admin\//.test(rb)), rb.split('\n').filter((l) => l.startsWith('Disallow')).join(' · ')]);
 
 // ── canonical·hreflang(짝: ko ↔ en, x-default = ko)
 const badCan = pub.filter((p) => p.canonical !== p.url).map((p) => p.f);
 // 한 언어에만 있는 페이지(src/layouts/Base.astro oneLang, 예: /ko/samsung-skhynix): hreflang 없음이 정상
-const ONE_LANG = new Set([`${SITE}/ko/samsung-skhynix`]);
+const ONE_LANG = { has: (u) => u === `${SITE}/ko/samsung-skhynix` || u.startsWith(`${SITE}/ko/guide/`) }; // 안내 글 초안(noindex)도 한국어만
 const badAlt = pub.filter((p) => !ONE_LANG.has(p.url)).filter((p) => {
   const sub = p.url.replace(/^https:\/\/weekendgap\.com\/(ko|en)/, '');
   return p.alt.ko !== `${SITE}/ko${sub}` || p.alt.en !== `${SITE}/en${sub}` || p.alt['x-default'] !== `${SITE}/ko${sub}`;
