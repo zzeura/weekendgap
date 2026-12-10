@@ -8,7 +8,7 @@
 //  - 한국: OpenDART 고유번호 파일 + 기업개황 corp_cls(Y·K)로 현재 상장사만(아래 kr() 참고). KIND는 쓰지 않는다.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { fetchRetry, getJson, SEC_UA } from './lib/net.ts';
+import { fetchRead, getJson, SEC_UA } from './lib/net.ts';
 
 const DATA = new URL('../data/', import.meta.url);
 const OUT = new URL('all-symbols.json', DATA);
@@ -36,7 +36,7 @@ type Row = [string, string, string, 'US' | 'KR'];
 
 async function us(): Promise<Row[]> {
   const r = await getJson<{ data: [number, string, string, string | null][] }>(
-    'https://www.sec.gov/files/company_tickers_exchange.json', { headers: { 'User-Agent': SEC_UA } });
+    'https://www.sec.gov/files/company_tickers_exchange.json', { headers: { 'User-Agent': SEC_UA } }, { timeoutMs: 90_000 });
   const LISTED = new Set(['Nasdaq', 'NYSE', 'CBOE', 'TXSE']);
   const seen = new Set<string>();
   const rows: Row[] = [];
@@ -58,7 +58,10 @@ async function us(): Promise<Row[]> {
 const redact = (e: unknown, key: string) => String((e as Error)?.message ?? e).split(key).join('***').replace(/crtfc_key=[^&\s]+/g, 'crtfc_key=***');
 
 async function dartCorpCodes(key: string): Promise<{ code: string; corp: string; name: string; en: string }[]> {
-  const zip = Buffer.from(await (await fetchRetry(`https://opendart.fss.or.kr/api/corpCode.xml?crtfc_key=${encodeURIComponent(key)}`)).arrayBuffer());
+  // 고유번호 파일은 수 MB zip: 해외(GitHub Actions 미국 러너)에서는 받는 데 30초가 넘을 수 있어 본문까지 2분
+  const t0 = Date.now();
+  const zip = Buffer.from(await fetchRead(`https://opendart.fss.or.kr/api/corpCode.xml?crtfc_key=${encodeURIComponent(key)}`, (r) => r.arrayBuffer(), {}, { timeoutMs: 120_000 }));
+  console.log(`DART corpCode.xml: ${(zip.length / 1e6).toFixed(1)}MB, ${((Date.now() - t0) / 1000).toFixed(1)}초`);
   // zip 안의 단일 파일(CORPCODE.xml)을 의존성 없이 푼다
   if (zip.readUInt32LE(0) !== 0x04034b50) throw new Error(`DART 응답이 zip이 아님(키·한도 확인): ${zip.subarray(0, 120).toString().replace(/[^\x20-\x7e가-힣]/g, '')}`);
   const method = zip.readUInt16LE(8), nameLen = zip.readUInt16LE(26), extraLen = zip.readUInt16LE(28);
@@ -88,17 +91,20 @@ async function kr(): Promise<{ rows: Row[]; dropped: number }> {
     const all = await dartCorpCodes(key);
     if (all.length < 2000) throw new Error(`DART 종목코드 보유 회사가 너무 적음: ${all.length}`);
     const rows: Row[] = [];
-    let i = 0, dropped = 0;
+    let i = 0, dropped = 0, errs = 0;
+    const t0 = Date.now();
     const worker = async () => {
       while (i < all.length) {
         const c = all[i++];
-        const j = await getJson<{ status: string; corp_cls?: string }>(`https://opendart.fss.or.kr/api/company.json?crtfc_key=${encodeURIComponent(key)}&corp_code=${c.corp}`).catch(() => null);
+        const j = await getJson<{ status: string; corp_cls?: string }>(`https://opendart.fss.or.kr/api/company.json?crtfc_key=${encodeURIComponent(key)}&corp_code=${c.corp}`).catch(() => { errs++; return null; });
         if (j?.status === '020') throw new Error('DART 일일 호출 한도 초과');
         if (j?.status === '000' && (j.corp_cls === 'Y' || j.corp_cls === 'K')) rows.push([c.code, c.name, prettyName(c.en), 'KR']);
         else dropped++;
       }
     };
     await Promise.all(Array.from({ length: 4 }, worker));
+    console.log(`DART company.json: ${all.length}회, ${((Date.now() - t0) / 1000).toFixed(0)}초, 오류 ${errs}`);
+    if (errs > all.length * 0.05) throw new Error(`DART 기업개황 조회 오류가 많음: ${errs}/${all.length}`);
     rows.sort((a, z) => a[0].localeCompare(z[0]));
     return { rows, dropped };
   } catch (e) {
