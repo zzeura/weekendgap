@@ -111,13 +111,14 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 
 ### 기준가 근사(선물 기준 추정)
 `data/base-experiment.json`: 2026-12-01~04 실험(로컬 PC, 공식 종가는 비교용으로만 Nasdaq 공개 데이터 조회). 채택: 미국 16:00·한국 15:30(2026-12 변경, 아래 참고)의 HL xyz 1분봉, xyz가 없으면 Binance 인덱스 1분봉(브라우저 계산). 화면에 "선물 기준 추정, 공식 종가와 ±x.xx% 이내"(실측 최대 오차, `src/config.ts`의 `BASE_ERR_MAX`).
-지금 Binance 방식은 체결가 1분봉(`src/lib/base.ts`). 지수 가격(`indexPriceKlines`)으로 바꿀지 2026-12-10에 10거래일 재검증했으나 뚜렷한 개선이 없고 한국 환산 오차가 커서 유지(`docs/close-source-check.md`). 주 1회 수동 점검: `npm run check:close`(검증 출력에만 공식 종가 사용, 응답은 `.cache/close-check/`에 캐시).
+지금 Binance 방식은 체결가 1분봉(`src/lib/base.ts`). 지수 가격(`indexPriceKlines`)으로 바꿀지 2026-12-10에 10거래일 재검증했으나 뚜렷한 개선이 없고 한국 환산 오차가 커서 유지(`docs/close-source-check.md`). 주 1회 수동 점검: `npm run check:close`(검증 출력에만 공식 종가 사용, 응답은 `.cache/close-check/`에 캐시). 이 점검이 `data/close-check.json`(지금 방식의 평균 오차, 종가 값 없음)을 갱신하면 종목 페이지 기준가 ⓘ의 "최근 N거래일 실제 종가와 평균 ±x%"가 다음 빌드부터 바뀝니다(`src/lib/base-err.ts`). 한국 환율 출처 비교(ECB·매매기준율·15:30 종가·업비트)도 같은 문서에 있습니다.
 
 ### 기준가(정규장 종가) 원칙과 공급자
 기준가는 **공식 정규장 종가**, 주말·야간 가격만 무기한선물에서 가져옵니다. 선물 값(HL 오라클·1분봉, Binance 인덱스)은 공식 종가와 평균 0.1~0.2%, 최대 1.1% 달랐습니다(2026-12-04, 미국 21종목 비교). 그래서:
 
 - Worker가 16:30 ET 이후 EOD 공급자(`EOD_PROVIDER`, 기본 `tiingo`)에서 공식 종가를 받아 D1에 `kind='official'`로 저장하고, 실패하면 다음 개장 전까지 5분마다 재시도합니다(실행당 40종목). 다 모이면 Deploy Hook으로 1회 재배포합니다.
 - 공식 값을 못 받은 종목(지수·한국 포함)은 폐장 시점 선물 값을 쓰고 화면에 **"임시 기준가(선물 기준)"**로 표시합니다.
+- **현재 상태(2026-12): `EOD_API_KEY`가 없어 이 경로는 동작하지 않습니다**(코드는 그대로, D1에 `official` 기준가 없음). 키를 넣으면 다시 동작합니다.
 - 키: `.env`의 `EOD_API_KEY`(스크립트), Worker secret `EOD_API_KEY`(`npx wrangler secret put EOD_API_KEY -c workers/cron/wrangler.toml`).
 - 검증·백필: `node scripts/official-closes.ts --date 2026-12-04 --only IONQ --verify IONQ=30.99` → 통과하면 `--apply`로 해당 일 D1 값을 공식 종가로 교체.
 - **라이선스**: 조사한 무료 플랜(Tiingo, Massive/Polygon, Alpha Vantage, FMP, Twelve Data, EODHD) 중 공개 웹사이트 표시를 허용하는 곳은 없었습니다. 운영 표시에는 공급자의 재배포/상업 라이선스가 필요합니다. 한국(KRX) 종가도 KRX 정보이용계약 없이는 게시할 수 없어 현재는 임시 기준가로 둡니다.

@@ -45,13 +45,12 @@ const baseDate = s.baseTs ? (() => { const p = localParts(marketTz(lst), s.baseT
 const now = Date.now();
 // 확정(공식) 종가가 아니면 미국·한국 모두 "· 추정". 한국 종목은 공식 종가 수집이 없어 항상 추정
 const est = s.baseKind !== 'official';
+const errNote = s.baseErr ? d.baseErr(s.baseErr, isKR) : d.baseErrNone;
 const basisNote = isKR
-  ? d.baseNoteKR
+  ? `${d.baseNoteKR} ${errNote} ${d.baseNoteKRTail}`
   : s.baseKind === 'official'
     ? (ko ? `정규장 실제 종가예요 · 출처 ${sourceLabel(s.baseSrc, lang)}` : `Official close · ${sourceLabel(s.baseSrc, lang)}`)
-    : s.baseErr !== null
-      ? (ko ? `정규장이 끝난 순간의 선물 가격으로 정한 값이에요. 실제 종가와 ±${s.baseErr.toFixed(2)}% 안에서 달랐어요(실측).` : `Estimated from futures at the close; within ±${s.baseErr.toFixed(2)}% of the official close (measured).`)
-      : (ko ? '정규장이 끝난 순간의 선물 가격으로 정한 값이에요(오차는 아직 재지 못했어요).' : 'Futures-based estimate (error not measured).');
+    : `${d.baseLead} ${errNote}`;
 const st = marketStatus(lst, now, lang);
 const segs = segLabels(lst, st.day);
 const faq = stockFaq(s, lang);

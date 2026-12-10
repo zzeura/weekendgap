@@ -28,7 +28,14 @@ const ko = {
   open: '정규장 중', closed: '휴장',
   untilOpen: '개장까지', untilClose: '폐장까지',
   vsClose: (wd: string) => `${wd} 종가 대비`,
-  baseNoteKR: '한국 정규장이 끝난 15:30의 선물 가격으로 추정한 종가예요. 공식 종가와 조금 다를 수 있어요. 원화 가격은 한국거래소 호가 단위로 반올림하고, 등락률은 그 원화 가격 기준이에요. 그래서 달러 가격이 움직여도 원화·등락률은 한 단위씩 바뀌어요.',
+  baseNoteKR: '한국 정규장이 끝난 15:30의 선물 가격으로 추정한 종가예요.',
+  baseNoteKRTail: '원화 가격은 한국거래소 호가 단위로 반올림하고, 등락률은 그 원화 가격 기준이에요. 그래서 달러 가격이 움직여도 원화·등락률은 한 단위씩 바뀌어요.',
+  /** 기준가 ⓘ: 정규장 마감 순간 선물가 설명(미국) */
+  baseLead: '정규장이 끝난 순간의 선물 가격으로 정한 값이에요.',
+  /** 실측 오차 한 줄(data/close-check.json). group = 검증하지 않은 종목(같은 방식 묶음 평균), kr = 원화 환산 기준 */
+  baseErr: (e: { mean: number; days: number; scope: 'ticker' | 'group' }, kr: boolean) =>
+    `${e.scope === 'group' ? '같은 방식으로 정한 종목들은 ' : ''}최근 ${e.days}거래일 실제 종가와 평균 ±${e.mean.toFixed(2)}% 차이였어요${kr ? '(원화 환산 기준)' : ''}.`,
+  baseErrNone: '오차는 아직 재지 못했어요.',
   weekendRef: '주말 참고가',
   updated: (a: string) => `${a} 갱신`,
   staleAgo: (a: string) => `${a} 가격`,
@@ -84,7 +91,12 @@ const en: Dict = {
   open: 'Open', closed: 'Closed',
   untilOpen: 'opens in', untilClose: 'closes in',
   vsClose: (wd: string) => `vs ${wd} close`,
-  baseNoteKR: 'Estimated close from the futures price at 15:30 KST, when the Korean regular session ends. It may differ slightly from the official close. KRW prices are rounded to the KRX tick size and the change % is based on that KRW price, so they move one tick at a time even when the USD price moves.',
+  baseNoteKR: 'Estimated close from the futures price at 15:30 KST, when the Korean regular session ends.',
+  baseNoteKRTail: 'KRW prices are rounded to the KRX tick size and the change % is based on that KRW price, so they move one tick at a time even when the USD price moves.',
+  baseLead: 'Set from the futures price at the moment the regular session ended.',
+  baseErr: (e: { mean: number; days: number; scope: 'ticker' | 'group' }, kr: boolean) =>
+    `${e.scope === 'group' ? 'Stocks priced the same way differed' : 'It differed'} from the official close by ±${e.mean.toFixed(2)}% on average over the last ${e.days} trading days${kr ? ' (after KRW conversion)' : ''}.`,
+  baseErrNone: 'Its error has not been measured yet.',
   weekendRef: 'weekend reference',
   updated: (a: string) => `updated ${a}`,
   staleAgo: (a: string) => `price from ${a}`,

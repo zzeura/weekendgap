@@ -8,7 +8,8 @@ import exchangesJson from '../../data/exchanges.json';
 import relatedJson from '../../data/related.json';
 import { change, liquidity, headline, divergentFromHead, type Liquidity } from './price';
 import type { BaseMethod } from './base';
-import { NEW_LISTING_DAYS, RETIRED_NOINDEX_DAYS, THIN_SPREAD, BASE_ERR_MAX, LEVERAGED_RE, LEVERAGED_EXTRA } from '../config';
+import { NEW_LISTING_DAYS, RETIRED_NOINDEX_DAYS, THIN_SPREAD, LEVERAGED_RE, LEVERAGED_EXTRA } from '../config';
+import { baseErrOf, type BaseErr } from './base-err';
 import type { Market } from './market';
 
 export type Exchange = 'hl' | 'bn';
@@ -29,8 +30,8 @@ export interface StockVM extends Stock {
   /** 헤드라인 거래소(24h 거래대금 1위)와 그 마크가 */
   headSym: string | null; headVenue: VenueQuote | null;
   rep: number | null; chg: number | null; vol: number;
-  /** 기준가 근사 방식과 표시용 실측 최대 오차(%). hlx는 미측정(null) */
-  bm: BaseMethod; baseErr: number | null;
+  /** 기준가 근사 방식과 표시용 실측 평균 오차(data/close-check.json, src/lib/base-err.ts). hlx는 미측정(null) */
+  bm: BaseMethod; baseErr: BaseErr | null;
   spread: number | null; thin: boolean;
   base: number | null; baseTs: number | null; baseSrc: string | null;
   /** 기준 시점 고정 환율(한국 상장 FX 중립, src/lib/format.ts rateFor). 없으면 null → 지금 환율 */
@@ -77,7 +78,7 @@ function vm(s: Stock): StockVM {
     vol,
     spread: h?.sp ?? null,
     thin: h?.sp != null && h.sp > THIN_SPREAD,
-    bm, baseErr: bm === 'hlx' ? null : BASE_ERR_MAX[lst][bm][LEVERAGED_EXTRA.includes(s.t) || LEVERAGED_RE.test(s.en) ? 'lev' : 'reg'],
+    bm, baseErr: baseErrOf(s.t, lst, bm),
     base, baseTs: q?.baseTs ?? null, baseSrc: q?.baseSrc ?? null, baseFx: q?.baseFx ?? null,
     baseKind: q?.base == null ? null : q.baseKind === 'official' || q.baseKind === 'fallback' ? q.baseKind : 'provisional',
     liq: liquidity(vol),
@@ -123,7 +124,7 @@ export function clientQuote(s: StockVM) {
   return {
     t: s.t, mkt: s.mkt, lst: listing(s), kind: s.kind, head: s.head ?? s.headSym, bm: s.bm,
     venues: s.quotes.map(({ ex, dex, sym, fi, px, ox, f, sp, vol }) => ({ ex, dex, sym, fi, px, ox, f, sp, vol })),
-    base: s.base, baseTs: s.baseTs, baseKind: s.baseKind, baseSrc: s.baseSrc, baseErr: s.baseErr, baseFx: s.baseFx, ts: snapshot.ts,
+    base: s.base, baseTs: s.baseTs, baseKind: s.baseKind, baseSrc: s.baseSrc, baseFx: s.baseFx, ts: snapshot.ts,
     fx: snapshot.fx,
   };
 }

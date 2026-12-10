@@ -1,7 +1,7 @@
 // 검증 전용(수동, 주 1회 정도): 기준 종가 산출 방식별로 공식 종가와 얼마나 다른지.
-//   npm run check:close            → docs/close-source-check.md 끝의 자동 구역(<!-- check:close 아래)만 다시 쓴다
+//   npm run check:close            → docs/close-source-check.md 끝의 자동 구역(<!-- check:close 아래) + data/close-check.json(ⓘ 실측 오차)
 //   npm run check:close -- --days 10
-// 운영 코드에서 import 금지. 자동 실행·화면 노출 없음.
+// 운영 코드에서 import 금지. 자동 실행 없음. 화면에는 data/close-check.json의 평균 오차만(종가 값은 없음).
 //
 // 비교 방식(마감 = market.ts 세션 close: 미국 16:00 ET·조기 폐장 13:00·서머타임 자동, 한국 15:30 KST)
 //   cur   지금 방식: 종목의 bm(hl = HL xyz 체결 1분봉, bn = 바이낸스 체결 1분봉)의 마감 직전 캔들 종가
@@ -12,6 +12,8 @@
 //   rec   실제 기록 기준가: 원격 D1 closes(읽기 전용, 서버 기록·크라우드 확정). 기록이 있는 날만
 // HL 1분봉은 최근 약 5000개(≈3.5일)만 받을 수 있어 bm=hl 종목의 "지금 방식"은 최근 며칠만 있다 → "같은 표본 비교" 표로 맞댄다.
 // 한국 종목 원화 환산 환율: ecbP = 전 영업일 ECB 기준환율(운영 환율과 같음: HL xyz:KRW 상장폐지 → ECB 대체, 마감 시각엔 전날 값. D1 기록 fx로 확인),
+//   mar = 당일 매매기준율(한국은행 ECOS 731Y001 — 수출입은행 환율 API deal_bas_r와 같은 서울외국환중개 고시값 계열, 그날 아침 고시·전 영업일 거래 기준),
+//   c1530 = 원/달러 종가 15:30(ECOS 731Y003 0000003, 한국 마감과 같은 시각. 장 마감 뒤 공표),
 //   ecb = 당일 ECB(한국 마감 뒤 발표), upbit = 업비트 KRW-USDT 마감 직전 1분봉(김프 포함), imp = 그날 한국 주식들의 "공식 종가 ÷ 달러 값" 중앙값(환율 영향 제거용).
 // 호출 규칙: 바이낸스 350ms·HL 300ms·기타 500ms 간격, 418/429면 즉시 중단. 응답은 .cache/close-check/에 저장해 다시 돌릴 때 재사용(같은 요청 반복 없음).
 import fs from 'node:fs';
@@ -161,18 +163,35 @@ async function collect(mkt: Market, list: string[]): Promise<{ rows: Row[]; ss: 
 }
 
 // ── 환율(한국 마감 시각) ──────────────────────────────────────────
-type FxSrc = 'ecbP' | 'ecb' | 'upbit' | 'imp';
-const FXS: FxSrc[] = ['ecbP', 'ecb', 'upbit', 'imp'];
-const FXL: Record<FxSrc, string> = { ecbP: '전 영업일 ECB(운영과 같음)', ecb: '당일 ECB', upbit: '업비트 USDT 1분봉', imp: '공식÷달러 값 중앙값(환율 영향 제거)' };
+type FxSrc = 'ecbP' | 'mar' | 'c1530' | 'ecb' | 'upbit' | 'imp';
+const FXS: FxSrc[] = ['ecbP', 'mar', 'c1530', 'ecb', 'upbit', 'imp'];
+const FXL: Record<FxSrc, string> = { ecbP: '전 영업일 ECB(운영과 같음)', mar: '당일 매매기준율(ECOS·수출입은행 계열)', c1530: '원/달러 종가 15:30(ECOS)', ecb: '당일 ECB', upbit: '업비트 USDT 1분봉', imp: '공식÷달러 값 중앙값(환율 영향 제거)' };
 async function fxFor(ss: Session[]): Promise<Record<string, Partial<Record<FxSrc, number>>>> {
   const out: Record<string, Partial<Record<FxSrc, number>>> = {};
   const from = new Date(Date.parse(ss.at(-1)!.date) - 7 * 86_400_000).toISOString().slice(0, 10);
   const ecb = await cached<{ rates: Record<string, { KRW: number }> }>(`ecb-${from}-${today}`, 'other', () => fetch(`https://api.frankfurter.dev/v1/${from}..${today}?base=USD&symbols=KRW`));
   const ecbDays = Object.keys(ecb?.rates ?? {}).sort();
+  // ECOS: 키가 없으면 공개 sample 키(한 번에 10행까지) → 10행씩 나눠 받는다
+  const ecosKey = process.env.ECOS_API_KEY || 'sample';
+  const d0 = ss.at(-1)!.date.replaceAll('-', ''), d1 = ss[0].date.replaceAll('-', '');
+  const ecos = async (stat: string, item: string) => {
+    const out: Record<string, number> = {};
+    for (let a = 1; a <= ss.length + 5; a += 10) {
+      const j = await cached<{ StatisticSearch?: { row: { TIME: string; DATA_VALUE: string }[] } }>(`ecos-${stat}-${item}-${d0}-${d1}-${a}`, 'other', () =>
+        fetch(`https://ecos.bok.or.kr/api/StatisticSearch/${ecosKey}/json/kr/${a}/${a + 9}/${stat}/D/${d0}/${d1}/${item}`));
+      const rows = j?.StatisticSearch?.row ?? [];
+      for (const r of rows) out[`${r.TIME.slice(0, 4)}-${r.TIME.slice(4, 6)}-${r.TIME.slice(6)}`] = Number(r.DATA_VALUE);
+      if (rows.length < 10) break;
+    }
+    return out;
+  };
+  const mar = await ecos('731Y001', '0000001'), c1530 = await ecos('731Y003', '0000003');
   for (const s of ss) {
     const o: Partial<Record<FxSrc, number>> = {};
     const pd = ecbDays.filter((d) => d < s.date).at(-1);
     if (pd) o.ecbP = ecb!.rates[pd].KRW;
+    if (mar[s.date]) o.mar = mar[s.date];
+    if (c1530[s.date]) o.c1530 = c1530[s.date];
     const u = await cached<{ candle_date_time_utc: string; trade_price: number }[]>(`upbit-usdt-${s.close}`, 'other', () =>
       fetch(`https://api.upbit.com/v1/candles/minutes/1?market=KRW-USDT&to=${new Date(s.close).toISOString().slice(0, 19)}Z&count=2`));
     const uc = u?.find((x) => Date.parse(`${x.candle_date_time_utc}Z`) === s.close - MIN);
@@ -259,8 +278,8 @@ L.push('', '### 한국 — 환율 출처별 전체(원화 환산)', '', `| 환�
 for (const src of FXS) L.push(`| ${FXL[src]} | ${METHODS.map((m) => fmt(krStat(kr.rows, m, src))).join(' | ')} |`);
 L.push('', '### 한국 — 종목별(환율 = 전 영업일 ECB(운영과 같음) / 괄호 = 환율 영향 제거)', '', `| 종목 | 종류·bm | ${METHODS.map((m) => LABEL[m]).join(' | ')} |`, `|---|---|${METHODS.map(() => '---|').join('')}`);
 for (const t of KR) { const rs = kr.rows.filter((r) => r.t === t); L.push(`| ${t} | ${byT.get(t)!.kind}·${byT.get(t)!.bm} | ${METHODS.map((m) => `${fmt(krStat(rs, m, 'ecbP'))} (${fmt(krStat(rs, m, 'imp'))})`).join(' | ')} |`); }
-L.push('', '### 한국 — 날짜별 환율(원/달러, 마감 직전 1분)', '', `| 날짜 | 전 영업일 ECB | 업비트 USDT | 당일 ECB | 공식÷지수가 직후 종가(중앙값) |`, '|---|---|---|---|---|');
-for (const s of kr.ss) { const f = fx[s.date] ?? {}; L.push(`| ${s.date} | ${f.ecbP?.toFixed(2) ?? '—'} | ${f.upbit?.toFixed(2) ?? '—'} | ${f.ecb?.toFixed(2) ?? '—'} | ${impBy[s.date].iPoC?.toFixed(2) ?? '—'} |`); }
+L.push('', '### 한국 — 날짜별 환율(원/달러, 마감 직전 1분)', '', `| 날짜 | 전 영업일 ECB | 매매기준율 | 종가 15:30 | 업비트 USDT | 당일 ECB | 공식÷지수가 직후 종가(중앙값) |`, '|---|---|---|---|---|---|---|');
+for (const s of kr.ss) { const f = fx[s.date] ?? {}; L.push(`| ${s.date} | ${f.ecbP?.toFixed(2) ?? '—'} | ${f.mar?.toFixed(2) ?? '—'} | ${f.c1530?.toFixed(2) ?? '—'} | ${f.upbit?.toFixed(2) ?? '—'} | ${f.ecb?.toFixed(2) ?? '—'} | ${impBy[s.date].iPoC?.toFixed(2) ?? '—'} |`); }
 
 L.push('', '### 특수일 표본', '');
 const flagged = [...us.rows, ...kr.rows].filter((r) => r.flags.length);
@@ -281,9 +300,28 @@ L.push('', '### 표본 원자료', '', '<details><summary>종목·날짜별 값(
 for (const r of [...us.rows, ...kr.rows]) L.push(`| ${r.t} | ${r.date} | ${r.off ?? '—'} | ${METHODS.map((m) => r.v[m] ?? '—').join(' | ')} | ${r.flags.join(', ')} |`);
 L.push('', '</details>', '');
 
+// ⓘ "실측 오차" 데이터(src/lib/base-err.ts가 빌드 때 읽음): 지금 방식(cur)의 공식 종가 대비 평균 |오차|.
+// 한국은 운영 환율(전 영업일 ECB)로 원화 환산 후. 공식 종가 값 자체는 저장하지 않는다
+{
+  const errs = [
+    ...us.rows.map((r) => ({ r, e: usErr(r, 'cur') })),
+    ...kr.rows.map((r) => ({ r, e: krErr(r, 'cur', fxOf(r, 'ecbP', 'cur')) })),
+  ].filter((x): x is { r: Row; e: { err: number; exact: boolean } } => !!x.e);
+  const groupOf = (r: Row) => (r.mkt === 'KR' ? 'KR' : `US:${byT.get(r.t)!.bm}`);
+  const agg = (xs: typeof errs) => ({ n: xs.length, days: new Set(xs.map((x) => x.r.date)).size, mean: +(xs.reduce((p, x) => p + Math.abs(x.e.err), 0) / xs.length).toFixed(4) });
+  const groups: Record<string, ReturnType<typeof agg>> = {};
+  for (const g of [...new Set(errs.map((x) => groupOf(x.r)))].sort()) groups[g] = agg(errs.filter((x) => groupOf(x.r) === g));
+  const tickers: Record<string, ReturnType<typeof agg>> = {};
+  for (const t of [...US, ...KR]) { const xs = errs.filter((x) => x.r.t === t); if (xs.length) tickers[t] = agg(xs); }
+  fs.writeFileSync('data/close-check.json', `${JSON.stringify({
+    _note: 'npm run check:close가 만든 기준가 실측 오차(지금 방식, 공식 종가 대비 평균 |오차|%, 한국은 운영 환율 환산). 공식 종가 값은 저장하지 않는다',
+    date: today, groups, tickers,
+  }, null, 1)}\n`);
+}
+
 const DOC = 'docs/close-source-check.md';
 const prev = fs.existsSync(DOC) ? fs.readFileSync(DOC, 'utf8') : '';
 const cut = prev.indexOf('<!-- check:close');
 fs.writeFileSync(DOC, `${(cut >= 0 ? prev.slice(0, cut) : `${prev.trimEnd()}\n\n`)}${L.join('\n')}`);
 console.log(L.slice(0, L.indexOf('### 표본 원자료')).join('\n'));
-console.log(`\n호출 ${calls}회, 캐시 ${hits}회 → ${DOC}`);
+console.log(`\n호출 ${calls}회, 캐시 ${hits}회 → ${DOC}, data/close-check.json`);

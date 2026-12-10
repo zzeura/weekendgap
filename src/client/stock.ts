@@ -29,7 +29,7 @@ import { liveChg, lang as getLang } from './state';
 interface V { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number; vol: number }
 interface Q {
   t: string; mkt: Market; lst: Market; kind: 'stock' | 'etf' | 'index'; head: string | null; bm: BaseMethod;
-  base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | 'fallback' | null; baseErr: number | null; baseFx?: number | null;
+  base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | 'fallback' | null; baseFx?: number | null;
   venues: V[]; fx: FxInfo; name: string; baseDate: string | null;
 }
 
