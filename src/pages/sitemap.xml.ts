@@ -1,14 +1,31 @@
-// sitemap.xml: /ko 전 페이지 + 종목 페이지(거래 중단 30일 경과 종목·미지원 페이지 제외). /en은 EN_INDEXABLE일 때만.
-import { stocks } from '../lib/data';
+// sitemap.xml: /ko 전 페이지(시장 묶음 /us·/kr 포함) + 종목 페이지(거래 중단 30일 경과 종목·미지원 페이지 제외). /en은 EN_INDEXABLE일 때만.
+// lastmod: 시세·기준가가 바뀌는 페이지(홈·목록·묶음·종목)는 빌드에 쓴 스냅샷 시각, 설명 페이지는 그 페이지 파일의 마지막 커밋 날짜
+// (얕은 클론 등으로 git 기록을 못 읽으면 lastmod를 생략한다 — 틀린 날짜보다 없는 편이 낫다)
+import { execFileSync } from 'node:child_process';
+import { stocks, snapshot } from '../lib/data';
 import { SITE, EN_INDEXABLE } from '../config';
+
+const DOCS: Record<string, string[]> = {
+  '/accuracy': ['src/components/pages/Accuracy.astro'],
+  '/methodology': ['src/components/pages/Methodology.astro', 'data/close-check.json'],
+  '/privacy': ['src/components/pages/Privacy.astro'],
+  '/terms': ['src/components/pages/Terms.astro'],
+};
+function gitDate(files: string[]): string | null {
+  try {
+    const out = execFileSync('git', ['log', '-1', '--format=%cs', '--', ...files], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(out) ? out : null;
+  } catch { return null; }
+}
 
 export function GET() {
   const langs = EN_INDEXABLE ? ['ko', 'en'] : ['ko'];
-  const paths = ['', '/stocks', '/accuracy', '/methodology', '/privacy', '/terms', ...stocks.filter((s) => !s.retiredNoindex).map((s) => `/stock/${s.t}`)];
-  const today = new Date().toISOString().slice(0, 10);
-  const urls = paths.flatMap((p) => langs.map((l) => {
+  const data = new Date(snapshot.ts).toISOString().slice(0, 10);
+  const live = ['', '/stocks', '/us', '/kr', ...stocks.filter((s) => !s.retiredNoindex).map((s) => `/stock/${s.t}`)];
+  const pages: [string, string | null][] = [...live.map((p) => [p, data] as [string, string]), ...Object.entries(DOCS).map(([p, f]) => [p, gitDate(f)] as [string, string | null])];
+  const urls = pages.flatMap(([p, mod]) => langs.map((l) => {
     const alt = ['ko', 'en'].map((x) => `<xhtml:link rel="alternate" hreflang="${x}" href="${SITE}/${x}${p}"/>`).join('');
-    return `<url><loc>${SITE}/${l}${p}</loc><lastmod>${today}</lastmod>${EN_INDEXABLE ? alt : ''}</url>`;
+    return `<url><loc>${SITE}/${l}${p}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}${EN_INDEXABLE ? alt : ''}</url>`;
   }));
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join('')}</urlset>\n`;
   return new Response(xml, { headers: { 'content-type': 'application/xml' } });

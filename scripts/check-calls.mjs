@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = process.env.WG_DIST || 'dist', PORT = +(process.env.WG_PORT || 4401);
-const ONLY = (process.argv.find((a) => /^[a-h]+$/.test(a)) ?? 'abcdefgh').split('');
+const ONLY = (process.argv.find((a) => /^[a-i]+$/.test(a)) ?? 'abcdefghi').split('');
 const JSON_OUT = process.argv.find((a) => a.startsWith('--json='))?.slice(7);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png' };
 const srv = http.createServer((q, r) => {
@@ -131,6 +131,7 @@ const stub = (BNS) => {
     if (ba && !ba.classList.contains('sk') && /\d/.test(ba.textContent)) mark('book');
     const wl = document.querySelectorAll('.wl .wr .wr-p .px:not(.sk)');
     if (wl.length) mark('rowpx');
+    if (document.querySelector('.row .row-p .px:not(.sk)')) mark('listpx'); // 목록 페이지(/stocks·/us·/kr) 첫 행 가격
   };
   W.__check = check;
   // 사이트 내 이동: 새 문서로 바뀐 뒤부터 잰다(이전 페이지의 채워진 가격을 세지 않게)
@@ -339,6 +340,18 @@ if (ONLY.includes('g')) await scenario('g 홈 10분(16:00 KST)', { clock: new Da
 });
 
 // h) 상세에서 카드를 화면 밖으로 → 20초 뒤 복귀
+// i) 시장 묶음 페이지(/ko/us, /ko/kr)와 전체 종목(/ko/stocks) 60초: 홈과 같은 수준(REST 1회대·화면 근처 행만 구독)인지
+if (ONLY.includes('i')) for (const [path, k] of [['/ko/us', '미국주식 묶음'], ['/ko/kr', '한국주식 묶음'], ['/ko/stocks', '전체 종목(비교)']]) {
+  await scenario(`i ${k} 60초`, { clock: true }, async (p, snap, out) => {
+    await p.goto(`${URL0}${path}`);
+    await p.waitForTimeout(5000);
+    await p.clock.runFor(55_000);
+    const z = await snap();
+    out.rows.push([`${path} 60초`, diff(null, z, { 첫행가격: ms(z, 'listpx') })]);
+    out.streams = z.streams;
+  });
+}
+
 if (ONLY.includes('h')) await scenario('h IONQ 카드 이탈 20초 → 복귀', { clock: true }, async (p, snap, out) => {
   await p.setViewportSize({ width: 390, height: 250 }); // 카드 위치 ≈ 595px: 감시 여유 300px 밖으로 벗어나게
   await p.goto(`${URL0}/ko/stock/IONQ`);

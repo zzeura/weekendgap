@@ -1,0 +1,37 @@
+---
+// 시장 묶음 페이지(/ko/us, /ko/kr): 시장 소개 두세 문장 + 그 시장 종목 실시간 목록(전체 종목 페이지와 같은 행·구독: 화면 근처 행만).
+// 전체 종목(/stocks)과 역할을 나눈다: 미국은 거래대금 상위 US_TOP개, 한국은 한국 관련 종목 전부 + 전체 목록 링크.
+import Base from '../../layouts/Base.astro';
+import StockRow from '../StockRow.astro';
+import { liveStocks, krStocks, usStocks, snapshot, hvRow } from '../../lib/data';
+import { hasIcon } from '../../lib/icons';
+import { bundleHead, bundleTitle, bundleDesc, bundleIntro, type Bundle } from '../../lib/seo';
+import type { Lang } from '../../lib/format';
+interface Props { lang: Lang; b: Bundle }
+const { lang, b } = Astro.props;
+const ko = lang === 'ko';
+const US_TOP = 30;
+const list = b === 'us' ? usStocks.slice(0, US_TOP) : krStocks;
+const total = b === 'us' ? usStocks.length : krStocks.length;
+// 설명에 넣는 대표 종목: 개별 주식만(ETF·레버리지·미국 상장 한국 ADS 제외), 거래대금 순
+const top = list.filter((s) => s.kind === 'stock' && (s.lst ?? s.mkt) === (b === 'us' ? 'US' : 'KR')).slice(0, 3).map((s) => (ko ? s.ko : s.en));
+const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(list.map((s) => { const r = [...hvRow(s, lang)]; r[7] = hasIcon(s.t) ? 1 : 0; return [s.t, r]; })) };
+const other: Bundle = b === 'us' ? 'kr' : 'us';
+---
+<Base lang={lang} title={bundleTitle(b, lang)} path={`/${b}`} description={bundleDesc(b, lang, top, total)}>
+  <div id="mkt">
+    <h1 class="sec-h" id="h-mkt">{bundleHead(b, lang)}</h1>
+    <div class="about card">{bundleIntro(b, lang, liveStocks.length).map((x) => <p>{x}</p>)}</div>
+    <section class="sec" aria-labelledby="h-ml">
+      <h2 class="sec-h" id="h-ml">{b === 'us' ? (ko ? `거래대금 상위 ${list.length}종목` : `Top ${list.length} by volume`) : (ko ? `한국 관련 ${list.length}종목` : `${list.length} Korea-related tickers`)}</h2>
+      <ul class="list card">{list.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
+    </section>
+    <a class="more" href={`/${lang}/stocks`}>{ko ? `전체 ${liveStocks.length}종목 보기 →` : `All ${liveStocks.length} tickers →`}</a>
+    <nav class="mk-l" aria-label={ko ? '시장별로 보기' : 'By market'}><a href={`/${lang}/${other}`}>{bundleHead(other, lang)}</a></nav>
+  </div>
+  <script type="application/json" id="hv" set:html={JSON.stringify(hv)} />
+  <script>
+    import { initRowsPage } from '../../client/rows-page';
+    initRowsPage('mkt');
+  </script>
+</Base>

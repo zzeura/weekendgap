@@ -1,4 +1,4 @@
-// 웹 앱 매니페스트(홈 화면에 추가). 홈 화면 이름은 '위켄드갭'(영문 페이지는 'WeekendGap').
+// 웹 앱 매니페스트(홈 화면에 추가). 홈 화면 이름은 '주말갭'(영문 페이지는 'WeekendGap').
 // 종목 페이지는 그 종목 전용 매니페스트를 연결한다: start_url = 그 종목 페이지 →
 //   안드로이드 크롬에서 종목 페이지에서 설치하면 그 종목 페이지로 열린다. id도 종목마다 달라 종목별로 따로 설치된다.
 //   iOS 사파리는 '홈 화면에 추가'할 때 보고 있던 페이지 주소를 쓴다(매니페스트와 무관하게 이미 그 종목으로 열림).
@@ -8,9 +8,9 @@ export function manifest(lang: Lang, start: string, id: string) {
   const ko = lang === 'ko';
   return {
     id,
-    name: ko ? '위켄드갭' : 'WeekendGap',
-    short_name: ko ? '위켄드갭' : 'WeekendGap',
-    description: ko ? '주말에도 미국·한국 주식 선물 가격을 실시간으로' : 'Live weekend & overnight stock futures prices',
+    name: ko ? '주말갭' : 'WeekendGap',
+    short_name: ko ? '주말갭' : 'WeekendGap',
+    description: ko ? '주말·야간 24시간 실시간 주식 시세' : 'Live stock prices, nights and weekends',
     lang,
     start_url: start,
     scope: '/',

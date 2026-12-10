@@ -109,7 +109,7 @@ async function main() {
     else {
       const bm = s.bm ?? 'hl';
       // 마감 1분 안에는 마감 직전 1분봉이 확정되지 않았을 수 있다(그 순간 값 ≈ 현재가가 기준가로 굳는 것 방지) → 브라우저·Worker가 채운다
-      if ((bm !== 'bn' || binanceOk) && now - close >= 60_000) { // Binance 인덱스는 빌드 서버에서 막힌다(로컬 빌드만 가능)
+      if ((bm !== 'bn' || binanceOk) && now - close >= 60_000) { // Binance 1분봉은 빌드 서버에서 막힌다(로컬 빌드만 가능)
         try {
           const vs = s.venues.map((x) => ({ ...x, vol: v[x.sym]?.vol ?? 0 }));
           const r = await fetchBaseApprox(lst, bm, vs, close, bm === 'bn' ? undefined : (body) => hlCandle(body));

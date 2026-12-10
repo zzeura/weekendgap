@@ -7,7 +7,8 @@ import { liveStocks, byTicker, snapshot, hvRow, headOf, INDEX_TILES, DEFAULT_WAT
 import { pts, mask, moveOf, rateFor } from '../lib/format';
 import { hasIcon } from '../lib/icons';
 import { rowData, rowHtml } from '../lib/home-row';
-import { copy } from '../lib/copy';
+import { copy, t } from '../lib/copy';
+import { homeTitle, homeDesc, BRAND } from '../lib/seo';
 import { SITE } from '../config';
 import { ICON_V, IC_LOAD, IC_ERR } from '../lib/icon-color';
 import type { Lang } from '../lib/format';
@@ -15,9 +16,9 @@ interface Props { lang: Lang }
 const { lang } = Astro.props;
 const c = copy(lang);
 const ko = lang === 'ko';
-const title = c.home.title;
-// 사이트 이름(한글 이름은 alternateName으로 검색에 잡히게)
-const jsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'WeekendGap', alternateName: '위켄드갭', url: `${SITE}/${lang}`, inLanguage: lang };
+const title = homeTitle(lang);
+// 사이트 이름: 언어별 이름 + 다른 표기(예전 한글 이름 위켄드갭도 검색에 잡히게 일부러 남김)
+const jsonLd = { '@context': 'https://schema.org', '@type': 'WebSite', name: BRAND[lang], alternateName: ['WeekendGap', '주말갭', '위켄드갭'], url: `${SITE}/${lang}`, inLanguage: lang };
 const rate = snapshot.fx.rate;
 const hv = { fx: rate, q: Object.fromEntries(liveStocks.map((s) => { const r = [...hvRow(s, lang)]; r[7] = hasIcon(s.t) ? 1 : 0; return [s.t, r]; })) };
 // 행 그리기용(표시 전용): 티커 → [이름, 상장시장, 기준 USD, 기준 KRW, 로고, 헤드라인, 자리 USD, 자리 KRW]
@@ -34,9 +35,10 @@ const H = Object.fromEntries(liveStocks.filter((s) => s.headVenue).map((s) => [s
 const early = { plan: tiles.filter((s) => s!.headVenue).map((s) => [s!.headVenue!.ex, s!.headVenue!.sym, 0] as [string, string, number]), home: { H, D: DEFAULT_WATCH } };
 const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥100' : 'Nasdaq 100', KR200: ko ? '코스피200' : 'KOSPI 200' };
 ---
-<Base lang={lang} title={title} description={c.home.desc} path="/" jsonLd={jsonLd} early={early}>
+<Base lang={lang} title={title} description={homeDesc(lang, liveStocks.length)} path="/" jsonLd={jsonLd} early={early}>
   <div class="home" id="home" data-rate={rate}>
-    <p class="intro" id="intro" hidden><span>{c.home.intro}</span><button type="button" class="intro-x" id="introx" aria-label={c.common.close}>×</button></p>
+    <h1 class="vh">{BRAND[lang]} · {t(lang).slogan}</h1>
+    <p class="intro" id="intro" hidden><span>{c.home.intro(liveStocks.length)}</span><button type="button" class="intro-x" id="introx" aria-label={c.common.close}>×</button></p>
     <script is:inline data-astro-rerun>try{if(!localStorage.getItem('wg:intro'))document.getElementById('intro').hidden=false}catch(e){}</script>
     <section aria-label={c.home.status}>
       <p class="mst"><span class="mst-i" id="mb-US"><i class="mb-d"></i><span class="mb-s">{c.home.us}</span></span><span class="mst-sep" aria-hidden="true">·</span><span class="mst-i" id="mb-KR"><i class="mb-d"></i><span class="mb-s">{c.home.kr}</span></span></p>
@@ -110,6 +112,7 @@ window.__wgRenderWL=R;window.__wgTab=R()})();
     <div class="sec"><AdSlot lang={lang} slot="home-1" /></div>
 
     <a class="more" href={`/${lang}/stocks`}>{c.home.all}</a>
+    <nav class="mk-l" aria-label={c.home.byMarket}><a href={`/${lang}/us`}>{c.home.usLink}</a><a href={`/${lang}/kr`}>{c.home.krLink}</a></nav>
     <p class="disc">{c.common.disclaimer}</p>
   </div>
   <script type="application/json" id="hv" set:html={JSON.stringify(hv)} />

@@ -5,13 +5,13 @@ interface Props { lang: Lang }
 const { lang } = Astro.props;
 const ko = lang === 'ko';
 ---
-<Base lang={lang} title={ko ? '이용약관 | WeekendGap' : 'Terms | WeekendGap'} path="/terms">
+<Base lang={lang} title={ko ? '이용약관 | 주말갭' : 'Terms | WeekendGap'} path="/terms">
   <article class="doc">
   {ko ? (
     <Fragment>
       <h1>이용약관</h1>
       <h2>1. 서비스 성격</h2>
-      <p>WeekendGap은 해외 무기한선물 가격으로 계산한 참고 정보를 제공합니다. 공식 거래소 시세가 아니며, 투자 권유나 자문이 아닙니다.</p>
+      <p>주말갭(WeekendGap)은 해외 무기한선물 가격으로 계산한 참고 정보를 제공합니다. 공식 거래소 시세가 아니며, 투자 권유나 자문이 아닙니다.</p>
       <h2>2. 정확성</h2>
       <p>출처·계산식·기준가를 공개하고 정확하게 표시하려고 노력하지만, 거래소 장애·지연·오류 등으로 값이 틀리거나 늦을 수 있으며 이를 보장하지 않습니다.</p>
       <h2>3. 책임의 제한</h2>

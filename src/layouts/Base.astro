@@ -5,7 +5,7 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { INTERNAL_HEAD_JS } from '../lib/internal';
 import EarlyWs from '../components/EarlyWs.astro';
-import { SITE, EN_INDEXABLE, CF_ANALYTICS_TOKEN } from '../config';
+import { SITE, EN_INDEXABLE, CF_ANALYTICS_TOKEN, NAVER_SITE_VERIFICATION, BING_SITE_VERIFICATION } from '../config';
 import { t } from '../lib/i18n';
 import { manifestHref } from '../lib/manifest';
 import type { Lang } from '../lib/format';
@@ -74,7 +74,9 @@ var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d.dataset.
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="manifest" href={manifestHref(lang, stock?.t)} />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content={lang === 'ko' ? '위켄드갭' : 'WeekendGap'} />
+<meta name="apple-mobile-web-app-title" content={t(lang).siteName} />
+{NAVER_SITE_VERIFICATION && <meta name="naver-site-verification" content={NAVER_SITE_VERIFICATION} />}
+{BING_SITE_VERIFICATION && <meta name="msvalidate.01" content={BING_SITE_VERIFICATION} />}
 <link rel="preconnect" href="https://api.hyperliquid.xyz" crossorigin />
 <link rel="preconnect" href="https://fstream.binance.com" crossorigin />
 {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}

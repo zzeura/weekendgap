@@ -2,10 +2,12 @@
 import Base from '../../layouts/Base.astro';
 import dexes from '../../../data/dexes.json';
 import { liveStocks } from '../../lib/data';
-import { DIVERGENCE_THRESHOLD, LIQ_LOW_USD, BASE_ERR_MAX } from '../../config';
-import exp from '../../../data/base-experiment.json';
-const E = exp as any;
-const f3 = (x: number) => `${x.toFixed(3)}%`;
+import { DIVERGENCE_THRESHOLD, LIQ_LOW_USD } from '../../config';
+import { baseErrGroups } from '../../lib/base-err';
+// 기준가 실측 오차: 종목 페이지 ⓘ와 같은 데이터(data/close-check.json, npm run check:close). 하드코딩 금지
+const G = baseErrGroups();
+const pct = (x: { mean: number } | null) => (x ? `±${x.mean.toFixed(2)}%` : '—');
+const days = Math.max(G.usBn?.days ?? 0, G.kr?.days ?? 0);
 import type { Lang } from '../../lib/format';
 import { WHY_OFFSHORE } from '../../lib/copy';
 interface Props { lang: Lang }
@@ -15,13 +17,18 @@ const usedDex = [...new Set(liveStocks.flatMap((s) => s.venues.filter((v) => v.e
 const dexList = usedDex.map((d) => `${d}(${(dexes as Record<string, string>)[d] ?? d})`).join(', ');
 const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.filter((s) => s.mkt === 'KR').length;
 ---
-<Base lang={lang} title={ko ? '가격 안내: 주말 가격은 어디서 어떻게 계산하나요 | WeekendGap' : 'How prices work | WeekendGap'} path="/methodology"
-  description={ko ? 'WeekendGap 주말·야간 참고가의 출처, 계산식, 기준가, 환율, 정확도 기록 방법과 한계.' : 'Sources, formulas, base price, FX and limitations of WeekendGap reference prices.'}>
+<Base lang={lang} title={ko ? '가격 안내: 주말 가격은 어디서 어떻게 계산하나요 | 주말갭' : 'How prices work | WeekendGap'} path="/methodology"
+  description={ko ? '주말갭 주말·야간 가격의 출처, 등락률 계산, 추정 종가와 실측 오차, 체결 줄, 환율, 정확도 기록과 한계.' : 'Sources, change %, estimated close and its measured error, trade lines, FX and limitations of WeekendGap prices.'}>
   <article class="doc">
   {ko ? (
     <Fragment>
       <h1>가격 안내</h1>
-      <p>위켄드갭(WeekendGap, 주말갭)의 가격은 <b>해외 무기한선물 기반 참고가</b>예요. 공식 거래소 시세가 아니며, 아래 방식으로 계산하고 출처·시각·기준가를 항상 함께 표시해요.</p>
+      <p>주말갭(WeekendGap, 예전 이름 위켄드갭)의 가격은 <b>해외 거래소 무기한선물 가격</b>이에요. 공식 거래소 시세가 아니며, 아래 방식으로 보여 주고 출처·시각·기준가를 항상 함께 표시해요.</p>
+      <ul>
+        <li><b>실시간 가격과 체결 내역은 거래소 기록 그대로예요.</b> 메인 거래소가 내보내는 가격(바이낸스는 최근 체결가, 하이퍼리퀴드는 화면 상단의 Mark 가격)과 체결 기록을 가공하지 않고 보여 줘요.</li>
+        <li><b>등락률은 정규장이 끝난 순간의 선물 가격과 지금 선물 가격을 비교한 값이에요.</b></li>
+        <li><b>화면의 "종가"는 공식 종가가 아니라 추정이에요.</b> 오차는 종목마다 달라요. 거래가 적은 종목일수록 커요(아래 <a href="#base">기준가</a>).</li>
+      </ul>
 
       <h2 id="sources">출처</h2>
       <p>{WHY_OFFSHORE.ko}</p>
@@ -46,35 +53,28 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
         <li><b>가격 = 각 거래소 최근 체결가</b>예요. 그 종목의 <b>24시간 거래대금 1위 거래소</b>(메인 거래소) 앱·웹 화면에 크게 보이는 값과 같은 종류를 가공 없이 그대로 보여 줘요: Binance는 최근 체결가, Hyperliquid는 화면 상단의 Mark 가격(체결가·호가·오라클로 정해지는 값). 화면에 "바이낸스 기준"처럼 거래소를 적어요. 헤드라인은 종목 목록을 만들 때 정해요.</li>
         <li>헤드라인 거래소 연결이 끊기면 다음 순위 거래소로 잠시 바꾸고 "(임시)"를 붙여요.</li>
         <li>다른 거래소 가격은 거래소별 표에 "헤드라인 대비 %"로 보여 주고, 어느 한 곳이라도 {(DIVERGENCE_THRESHOLD * 100).toFixed(1)}% 넘게 차이 나면 "거래소 간 가격 차이 큼" 배지를 달아요.</li>
-        <li><b>등락률 = 전 거래일 종가(추정) 대비</b>예요(메인 거래소 가격 ÷ 기준가 − 1). 거래소 앱의 24시간 변동률과 다를 수 있어요. 차트·목록·관심종목·검색·정확도 기록 모두 같은 헤드라인 기준이에요.</li>
+        <li><b>등락률 = 정규장이 끝난 순간의 선물 가격(종가 · 추정) 대비</b>예요(메인 거래소 지금 가격 ÷ 기준가 − 1). 거래소 앱의 24시간 변동률과 다를 수 있어요. 차트·목록·관심종목·검색·정확도 기록 모두 같은 헤드라인 기준이에요.</li>
         <li>지수(나스닥100·S&amp;P 500·코스피200)는 통화가 아니므로 환산하지 않고 포인트로 표시해요.</li>
       </ul>
 
-      <h2 id="base">기준가</h2>
-      <p><b>공식 종가 데이터는 거래소 정보이용계약이 필요해, 현재는 선물 기준 추정치를 써요.</b> 정확한 공식 종가는 이용하시는 증권사 앱에서 확인하세요.</p>
-      <p>기준가는 <b>직전 정규장 종가</b>예요(미국 16:00 ET, 한국 15:30 KST). 무료로 게시할 수 있는 공식 종가 데이터가 없어, 공식 종가를 받기 전까지는 <b>선물 가격으로 추정</b>하고 "선물 기준 추정, 공식 종가와 ±x.xx% 이내"로 표시해요. 이 오차 범위는 아래 실험의 실측 최대값이에요. 공식 종가 공급자를 연결하면 그 값이 우선하고 "출처 ○○"로 표시해요.</p>
-      <p>추정 방식은 실험으로 고른 "소스 + 시각"이에요. 미국은 정규장 마감(16:00 ET), 한국은 15:30:00 정각(종가 동시호가 종료, 2026-12 비교로 15:35에서 변경)의 1분봉 종가(체결가)이며, Hyperliquid xyz가 있으면 그 값을, 없으면 Binance 체결가 1분봉을 써요(Binance는 서버에서 막혀 방문자 브라우저가 계산해요). Binance는 2026-12에 인덱스 1분봉에서 체결가 1분봉으로 바꿨고, 아래 Binance 오차 범위는 인덱스로 잰 값이에요(체결가 기준 재측정 전).</p>
+      <h2 id="base">기준가(종가 · 추정)</h2>
+      <p>기준가는 <b>정규장이 끝난 순간의 선물 가격</b>이에요. 미국 종목은 미국 정규장, 한국 종목은 한국 정규장이 끝난 그 1분의 선물 체결가로 정하고, 화면에 "종가 · 추정"으로 표시해요. 서머타임·양국 휴장일·조기 폐장을 반영해 시각을 계산해요.</p>
+      <p><b>공식 종가는 쓰지 않아요.</b> 공식 시세는 이용 허가(정보이용계약)가 필요한 데이터라 사용하지 않아요. 정확한 공식 종가는 이용하시는 증권사 앱에서 확인하세요.</p>
+      <p>얼마나 맞는지는 주기적으로 실제 종가와 비교해 확인해요({G.date} 기준 최근 {days}거래일, 평균 차이):</p>
       <ul>
-        <li>미국 일반 종목: 하이퍼리퀴드(xyz) 최대 ±{BASE_ERR_MAX.US.hl.reg}%, Binance 인덱스 최대 ±{BASE_ERR_MAX.US.bn.reg}%</li>
-        <li>미국 레버리지·인버스 ETF: 하이퍼리퀴드(xyz) 최대 ±{BASE_ERR_MAX.US.hl.lev}%, Binance 인덱스 최대 ±{BASE_ERR_MAX.US.bn.lev}% (레버리지 ETF는 기초자산 변동이 배수로 커져 오차도 커요)</li>
-        <li>한국(KRX 상장 종목): 기준가는 정규장이 끝난 15:30의 선물 가격으로 추정한 종가라, 미국 종목과 같이 <b>“종가 · 추정”</b>(예: “금요일 종가 ₩x 대비 · 추정”)으로 표시해요. 화면의 원화 기준가와 KRX 공식 종가의 실측 최대 차이는 하이퍼리퀴드(xyz) ±{BASE_ERR_MAX.KR.hl.reg}%, Binance 인덱스 ±{BASE_ERR_MAX.KR.bn.reg}%예요. SKHY·EWY·KORU처럼 미국에 상장된 한국 관련 상품도 같은 형식이에요. 등락률은 달러 선물 가격끼리 계산해요(환율을 쓰지 않음). 원화 기준가는 기준가를 정할 때의 환율로 한 번 환산해 고정하고, 원화 가격 = 원화 기준가 × (1 + 등락률)을 KRX 호가 단위로 반올림해요. 그래서 그 뒤 환율이 바뀌어도 원화 가격·등락률은 그대로예요(달러 병기는 지금 달러 체결가). trade[XYZ] 오라클은 15:20~16:05 KST에 외부 가격을 받지 않아 장 마감 동시호가 결과가 반영되지 않으므로 한국 종목 오차가 커요.</li>
+        <li>미국 종목(바이낸스 체결가로 정하는 종목): 평균 {pct(G.usBn)}{G.usBn && ` (${G.usBn.days}거래일)`}</li>
+        <li>미국 종목(하이퍼리퀴드 체결가로 정하는 종목): 평균 {pct(G.usHl)}{G.usHl && ` (${G.usHl.days}거래일, 하이퍼리퀴드는 최근 기록만 받을 수 있어 표본이 짧아요)`}</li>
+        <li>한국 종목(원화로 바꾼 값 기준): 평균 {pct(G.kr)}{G.kr && ` (${G.kr.days}거래일)`}</li>
       </ul>
+      <p>종목마다 오차가 달라요. 거래가 적은 종목일수록 크고, 한국 종목은 해외 선물이 장 마감 동시호가 결과를 바로 반영하지 못해 더 커요. 종목별 값은 각 종목 페이지 기준가 ⓘ에서 볼 수 있어요. 비교할 때만 공개된 일별 종가를 조회하고, 그 값은 저장하거나 화면에 쓰지 않아요.</p>
+      <p>한국 종목의 원화 기준가는 기준가를 정할 때의 환율로 한 번 환산해 고정하고, 원화 가격 = 원화 기준가 × (1 + 등락률)을 한국거래소 호가 단위로 반올림해요. 그래서 그 뒤 환율이 바뀌어도 원화 가격·등락률은 그대로예요(달러 병기는 지금 달러 체결가). 등락률은 달러 선물 가격끼리 계산해요. SKHY·EWY·KORU처럼 미국에 상장된 한국 관련 상품은 미국 종목과 같은 방식이에요.</p>
 
-      <h3>실험: 정규장 종가 근사 오차 (2026-12-01~04)</h3>
-      <p>미국 거래대금 상위 30종목·4거래일. 각 분 1분봉 값과 공식 종가(비교용으로만 Nasdaq 공개 데이터를 조회했고 저장·표시하지 않음)의 차이 절댓값이에요. Hyperliquid는 과거 오라클가를 제공하지 않아 xyz 1분봉(체결가)으로 비교했어요.</p>
-      <div class="ex-w card" style="display:block"><table class="ex num"><thead><tr><th>시각(ET)</th><th>Binance 인덱스 평균</th><th>최대</th><th>HL xyz 평균</th><th>최대</th></tr></thead><tbody>
-        {E.us.map((r: any) => <tr><td>16:{String(r.min).padStart(2, '0')}</td><td>{f3(r.bn.mean)}</td><td>{f3(r.bn.max)}</td><td>{f3(r.hl.mean)}</td><td>{f3(r.hl.max)}</td></tr>)}
-      </tbody></table></div>
-      <p>16:00 기준 미국을 일반 종목과 레버리지·인버스 ETF로 나누면: Binance 인덱스 일반 평균 {f3(E.us_split.bn_reg.mean)}·p95 {f3(E.us_split.bn_reg.p95)}·최대 {f3(E.us_split.bn_reg.max)}(n={E.us_split.bn_reg.n}), 레버리지 최대 {f3(E.us_split.bn_lev.max)}(n={E.us_split.bn_lev.n}) / HL xyz 일반 평균 {f3(E.us_split.hl_reg.mean)}·p95 {f3(E.us_split.hl_reg.p95)}·최대 {f3(E.us_split.hl_reg.max)}(n={E.us_split.hl_reg.n}), 레버리지 최대 {f3(E.us_split.hl_lev.max)}(n={E.us_split.hl_lev.n}).</p>
-      <p>한국 8종목·4거래일. 왼쪽은 ECB 환율로 원화 환산한 오차(화면 표시 기준), 오른쪽은 그날 종목들의 내재 환율 중앙값을 써서 환율 효과를 뺀 오차예요.</p>
-      <div class="ex-w card" style="display:block"><table class="ex num"><thead><tr><th>시각(KST)</th><th>소스</th><th>ECB 환율 평균/최대</th><th>환율 효과 제거 평균/최대</th></tr></thead><tbody>
-        {E.kr.flatMap((r: any) => [['bn', 'Binance 인덱스'], ['hl', '하이퍼리퀴드(xyz)']].map(([k, n]) => <tr><td>15:{String(30 + r.min).padStart(2, '0')}</td><td>{n}</td><td>{f3(r[k].ecb.mean)} / {f3(r[k].ecb.max)}</td><td>{f3(r[k].fxfree.mean)} / {f3(r[k].fxfree.max)}</td></tr>))}
-      </tbody></table></div>
-      <p>한국 원화 기준가: 하이퍼리퀴드(xyz) 가격 × 환율 후보로 원화 종가를 역산해 KRX 종가와 비교했어요(삼성전자·SK하이닉스·현대차, 12/1~4, 평균/최대). 어떤 환율로도 오차가 줄지 않아, 원인이 환율이 아니라 동시호가 미반영임을 확인했어요.</p>
-      <div class="ex-w card" style="display:block"><table class="ex num"><thead><tr><th>시각(KST)</th><th>ECOS 15:30 종가</th><th>ECOS 매매기준율</th><th>ECB</th><th>Upbit USDT</th></tr></thead><tbody>
-        {E.kr_fx.rows.map((r: any) => <tr><td>{r.at}</td>{['ECOS 15:30 종가', 'ECOS 매매기준율', 'ECB', 'Upbit USDT'].map((k) => <td>{r[k][0].toFixed(2)}% / {r[k][1].toFixed(2)}%</td>)}</tr>)}
-      </tbody></table></div>
-      <p>결론: 16:00 이후 시간이 지나도 선물·인덱스 값은 공식 종가(클로징 옥션)로 수렴하지 않았고, 정규장 종료 시각의 값이 가장 가까웠어요. 서머타임·양국 휴장일·조기 폐장·지연 개장(2026~2027년, 직접 작성)을 반영해 시각을 계산해요.</p>
+      <h2 id="tape">실시간 거래(체결 줄)</h2>
+      <ul>
+        <li>체결 한 줄은 <b>시각·가격·방향·수량</b>이에요. 가격 색은 기준 종가보다 높으면 빨강, 낮으면 파랑이고, 수량 색은 사는 쪽이 체결시키면 빨강, 파는 쪽이면 파랑이에요. 수량은 선물 계약 단위라 주식 수와 같지 않을 수 있어요.</li>
+        <li>거래소가 공식으로 내보내는 체결 기록(바이낸스 집계 체결, 하이퍼리퀴드 체결)을 그대로 보여 줘요. <b>같은 순간·같은 가격·같은 방향의 체결만</b> 한 줄로 묶어 수량을 더해요. 방향이나 가격이 다른 체결을 합치면 사실과 달라지기 때문이에요.</li>
+        <li>거래소 웹 화면은 여러 체결을 한 줄로 묶어 보여 줘서, 줄 수와 수량, 시각이 조금 다르게 보일 수 있어요.</li>
+      </ul>
 
       <h3 id="sources-review">공식 종가 소스 검토(2026-12 약관 조사)</h3>
       <p>아래 소스는 모두 받은 시세를 광고가 있는 공개 웹사이트에 그대로 표시하기 어려웠어요.</p>
@@ -89,7 +89,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
         <tr><td>Massive(구 Polygon)·Twelve Data·EODHD</td><td>무료·개인 플랜은 개인·내부용, 표시는 Business 플랜</td></tr>
         <tr><td>Financial Modeling Prep</td><td>무료 플랜도 표시하려면 Data Display and Licensing Agreement 필요</td></tr>
         <tr><td>Alpha Vantage</td><td>개인·비상업 라이선스, 무료 하루 25회</td></tr>
-        <tr><td>Nasdaq·Yahoo 공개 페이지</td><td>비공식 API로 약관상 자동 수집·재게시 불가(실험 비교용으로만 조회, 저장·표시하지 않음)</td></tr>
+        <tr><td>Nasdaq·Yahoo·네이버 공개 페이지</td><td>비공식 API로 약관상 자동 수집·재게시 불가(오차 확인 비교용으로만 조회, 저장·표시하지 않음)</td></tr>
       </tbody></table></div>
 
       <h2 id="metrics">거래소별 가격: 거래대금·메인 대비</h2>
@@ -119,15 +119,24 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
   ) : (
     <Fragment>
       <h1>How prices work</h1>
-      <p>Prices are <b>reference prices derived from offshore perpetual futures</b>, not official quotes.</p>
+      <p>WeekendGap (주말갭) shows <b>offshore perpetual futures prices</b>, not official quotes.</p>
+      <ul>
+        <li><b>Live prices and trades are the exchange's own data</b> (Binance: last trade; Hyperliquid: the header Mark price), shown without changes.</li>
+        <li><b>Change % compares the futures price at the moment the regular session ended with the futures price now.</b></li>
+        <li><b>The "close" on screen is an estimate, not the official close.</b> The error differs by ticker and is larger for thinly traded ones.</li>
+      </ul>
       <h2 id="sources">Sources</h2>
       <p>{WHY_OFFSHORE.en}</p>
       <p>Hyperliquid HIP-3 dexes ({dexList}) and Binance USDⓈ-M contracts with <code>contractType = TRADIFI_PERPETUAL</code> and <code>underlyingType</code> EQUITY or KR_EQUITY. {nUS} US and {nKR} Korean tickers.</p>
       <p>Ticker logos are provided by <a href="https://logo.dev" rel="noopener" target="_blank">Logo.dev</a>. Each logo belongs to its company and is used only to identify the ticker. We remove any logo at the rights holder's request; please open an issue on our <a href="https://github.com/zzeura/weekendgap/issues" rel="noopener" target="_blank">GitHub repository</a>.</p>
       <h2 id="formula">Formula</h2>
-      <p>Price = each exchange's latest trade, the same number its app shows in the header (Binance: last trade; Hyperliquid: the header Mark price), from the top-24h-volume exchange. Change = price / base − 1, where base is the estimated last regular-session close (DST and holidays applied); it can differ from the exchange app's 24h change. Indices are shown in points.</p>
+      <p>Price = each exchange's latest trade, the same number its app shows in the header (Binance: last trade; Hyperliquid: the header Mark price), from the top-24h-volume exchange. Change = price now / base − 1, where base is the futures price at the moment the last regular session ended; it can differ from the exchange app's 24h change. Indices are shown in points.</p>
       <h2 id="metrics">Exchange table</h2>
       <p>The exchange table on each stock page shows each venue separately (not combined): 24h volume, and vs main = that venue's futures price ÷ the main venue's futures price − 1.</p>
+      <h2 id="base">Base price (estimated close)</h2>
+      <p>The base is the futures price at the moment the regular session ended (DST, holidays and early closes applied). We do not use official closes: official market data requires a license. Measured against actual closes over the last {days} trading days (as of {G.date}), the average difference was {pct(G.usBn)} for US tickers priced from Binance, {pct(G.usHl)} for US tickers priced from Hyperliquid ({G.usHl?.days ?? 0} trading days, Hyperliquid keeps only recent history) and {pct(G.kr)} for Korean tickers after KRW conversion. Each stock page shows its own number in the base-price ⓘ. Public daily closes are fetched only for this comparison and never stored or shown.</p>
+      <h2 id="tape">Live trades</h2>
+      <p>Each line is one trade: time, price, direction and size. Lines are the exchange's official trade records (Binance aggregate trades, Hyperliquid trades); only trades with the same timestamp, price and direction are combined into one line with their sizes added, because merging trades with different prices or directions would misstate what happened. Exchange websites group several trades into one line, so line counts, sizes and times can look slightly different.</p>
       <h2 id="realtime">Realtime</h2>
       <p>Your browser connects directly to the exchanges; no server relay. If Binance is unreachable, its prices are dropped silently.</p>
       <h2 id="limits">Limitations</h2>

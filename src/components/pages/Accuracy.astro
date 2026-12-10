@@ -18,7 +18,7 @@ const day = (y: number, m: number, d: number) => tradingDay('US', y, m, d)!.segs
 const w = day(2026, 12, 7), s = day(2027, 6, 7);
 const at = (t: number, plus: number) => kstHM(t + plus * 60_000);
 ---
-<Base lang={lang} title={ko ? '정확도 기록: 주말 선물가는 월요일 정규장 개장 직후와 얼마나 맞았나 | WeekendGap' : 'Accuracy record | WeekendGap'} path="/accuracy"
+<Base lang={lang} title={ko ? '정확도 기록: 주말 선물가는 월요일 정규장 개장 직후와 얼마나 맞았나 | 주말갭' : 'Accuracy record | WeekendGap'} path="/accuracy"
   description={ko ? '휴장 후 첫 거래일마다 기록한 주말 선물가와 월요일 정규장 개장 직후 가격의 차이, 평균 절대오차, 방향 일치율을 종목별·주차별로 공개해요.' : 'Weekend futures vs Monday first trade, per ticker and week.'}>
   <article class="doc" style="max-width:none" id="accpage">
     <h1>{ko ? '정확도 기록' : 'Accuracy record'}</h1>

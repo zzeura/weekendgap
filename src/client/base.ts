@@ -25,7 +25,7 @@ async function fetchBase0(): Promise<BaseResp | null> {
 }
 
 /**
- * 브라우저 기준가 추정: Binance 인덱스 방식(bm='bn')은 서버가 Binance에 막혀 여기서만 계산할 수 있다.
+ * 브라우저 기준가 추정: Binance 체결가 1분봉 방식(bm='bn')은 서버가 Binance에 막혀 여기서만 계산할 수 있다.
  * 같은 종가 시점 값은 바뀌지 않으므로 localStorage에 캐시한다.
  */
 /** 이 브라우저가 이미 계산해 둔 기준가(요청 없음). 홈·목록은 이것만 쓴다 */

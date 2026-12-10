@@ -121,6 +121,7 @@ html[data-theme=light] .ht button[aria-selected=true]{color:var(--badge-tx)}
 .wsp .up{color:var(--up)}.wsp .down{color:var(--down)}.wsp .flat{color:var(--mu)}
 .more{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:12px;color:var(--link);font-weight:600}
 .more:hover{color:var(--link-h)}
+.mk-l{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:14px}.mk-l a{color:var(--link);min-height:44px;display:inline-flex;align-items:center}
 
 /* 칩·세그먼트 */
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -276,6 +277,7 @@ html[data-theme=light] .tabs button[aria-pressed=true]{color:var(--badge-tx)}
 .accl b{color:var(--link);font-weight:600}
 .accl[hidden]{display:none}
 .retired{padding:16px;font-weight:600}
+.about{padding:12px 16px}.about p{margin:0 0 8px;line-height:1.6;color:var(--mu)}.about p:last-child{margin:0}
 .faq details{border-top:1px solid var(--line)}
 .faq details:first-of-type{border-top:0}
 .faq summary{list-style:none;min-height:48px;display:flex;align-items:center;padding:10px 16px;font-weight:600;cursor:pointer}

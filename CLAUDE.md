@@ -1,4 +1,4 @@
-# WeekendGap — 작업 규칙
+# WeekendGap(주말갭) — 작업 규칙
 
 주말·야간 해외 무기한선물 가격으로 미국·한국 주식/ETF/지수의 참고가를 보여 주는 사이트(Astro 정적 + Cloudflare Pages Functions + cron Worker + D1/KV). 자세한 구조·출처는 README.md.
 
@@ -6,6 +6,8 @@
 - **원칙 순서: 정확 > 빠름 > 쾌적 > 효율**. 효율(호출·구독·코드 줄이기)이 앞의 셋을 해치면 적용하지 않는다(`npm run check:calls`로 전후 비교).
 - **무료 구조**: 브라우저 → 거래소 WebSocket 직결. 중계 서버 도입 금지.
 - **가격은 WebSocket만**: REST로 가격 조회 금지(유일한 예외: Binance 첫 값용 페이지 진입 1회·탭당 60초 캐시 — 목록은 `/fapi/v1/ticker/price` 전 종목(`store.ts` seedBn), 종목 상세는 `/fapi/v1/ticker/24hr?symbol=` 1개(`seed24.ts`, 거래대금 포함) + 최근 집계 체결 100건 `/fapi/v1/aggTrades?symbol=&limit=100`(weight 20, 최신 1건 = 가격·체결 시각·마지막 체결 ID, 전체 = "실시간 거래" 카드 체결 8줄·최근 5분 집계, `seed24.ts` seedLast, 진입마다 캐시 없이 1회·같은 종목 5초 중복 합치기. `ticker/price`의 time은 실측 평균 2.8초·최대 7초 늦어 쓰지 않음; aggTrades는 메인 거래소만, 메인이 아닌 Binance 거래소는 ticker/24hr만 = 첫 값 lastPrice·체결 시각 없음). 숨김 복귀(아래 짧은 숨김 규칙)·체결 스트림 고장 보정도 이 호출. 체결 스트림은 체결이 있어야 오기 때문; "실시간 거래" 카드 호가 첫 값 `/fapi/v1/ticker/bookTicker?symbol=` 1개(weight 2, 응답 time = 거래소 시각, `src/client/book-seed.ts`, 카드 동적 청크) — 카드가 화면 근처에서 호가 구독을 시작할 때(진입·이탈 후 복귀·숨김 복귀·재연결)·호가가 비어 있을 때만 1회, 같은 종목 5초 중복 합치기, 타임아웃 3초, 스트림 값과 거래소 시각이 더 늦은 것만 표시. bookTicker 스트림은 호가가 바뀔 때만 오기 때문). Hyperliquid는 REST 없음(카드도 trades·l2Book 구독만, l2Book은 최우선 호가 첫 값·갱신용). 오래된 값·localStorage 값·서버 저장값을 가격으로 표시 금지. 첫 실시간 값 전에는 스켈레톤.
+- **이름**: 한국어 "주말갭", 영문·도메인 "WeekendGap"(예전 한글 이름 "위켄드갭"은 가격 안내 소개 한 곳과 홈 JSON-LD alternateName에만). 제목·설명·종목 소개 문장은 `src/lib/seo.ts` 한 곳에서.
+- **체결 줄은 거래소 원본 기록 기준**. 거래소 웹 화면의 묶음 표시와 맞추지 않음(방향·가격이 다른 체결을 합치면 사실과 달라짐). 같은 순간·같은 가격·같은 방향만 한 줄(`src/lib/tape.ts` mergeRows).
 - **대표 가격 = 메인 거래소(24h 거래대금 1위)의 마지막 체결가**, 체결 시각과 같은 체결 한 쌍. 마크 가격은 화면에 쓰지 않음(예외: Hyperliquid는 구독 직후 최근 체결을 준다는 공식 문서 근거가 없어 아직 activeAssetCtx 마크가 — `src/lib/feedplan.ts`). 차트·"실시간 거래" 카드도 같은 거래소. 거래소 혼합 금지. 메인은 빌드 때만 정하고(직전 메인보다 거래대금 20% 이상 앞설 때만 교체, `scripts/build-universe.ts`) 방문 중엔 값이 없을 때만 다음 순위로.
 - **바이낸스 웹소켓 한도는 공식 문서(USDⓈ-M Websocket Market Streams) 기준으로 분기마다 확인**. 2026-12 기준: 연결 1개 24시간 유효(만료 시 끊김), 서버 ping 3분마다·10분 안에 pong 없으면 끊김, 연결당 들어오는 메시지 초당 10개(ping·pong·구독 메시지 포함, 넘으면 끊김·반복 시 IP 차단), 연결당 스트림 최대 1024개, 경로는 /market·/public·/private(bookTicker·depth는 /public, aggTrade·ticker·markPrice는 /market). IP당 연결 수 한도는 선물 문서에서 확인 못 함(현물은 IP당 5분 300회 연결 시도). 스토어는 구독 변경을 250ms로 묶고 앱 ping은 5초마다 1건.
 - **구독 스트림(`src/lib/feedplan.ts`)**: 종목 메인 = `<sym>@aggTrade` + `<sym>@ticker`(거래대금·고장 감시), 메인이 아닌 Binance 거래소 = 같은 두 스트림만(REST aggTrades·카드 체결 없음, 메인으로 바뀌면 메인 수준으로 올림), 목록 행 = 화면 근처만 `<sym>@miniTicker`, 카드 호가 = /public `<sym>@bookTicker`. `@markPrice`(마크·펀딩)는 구독하지 않는다(펀딩비는 화면에 없음). HL = activeAssetCtx(markPx·거래대금만 씀) + 카드 trades·l2Book→bbo.

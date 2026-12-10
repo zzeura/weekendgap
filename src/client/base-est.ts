@@ -1,4 +1,4 @@
-// 브라우저 기준가 추정(Binance 인덱스 1분봉 등)과 크라우드 제출. 종목 페이지에서 기준가가 없을 때만 동적 import
+// 브라우저 기준가 추정(정규장이 끝난 순간의 Binance 체결가 1분봉 등)과 크라우드 제출. 종목 페이지에서 기준가가 없을 때만 동적 import
 import { fetchBaseApprox, type BaseMethod, type BaseVenue } from '../lib/base';
 import type { Market } from '../lib/market';
 import { get, set } from './prefs';

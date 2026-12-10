@@ -25,7 +25,7 @@ interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number }
 // mkt = 화면 섹션(한국/미국), lst = 상장 시장(기준가·거래 시간). lst가 없으면 mkt와 같다
 // head = 헤드라인 거래소 심볼(빌드 시점 24h 거래대금 1위). bm = 기준가 근사 방식(data/base-experiment.json 실험으로 채택)
 //   'hl'  HL xyz 1분봉(미국 16:00, 한국 15:35) — 서버·브라우저 모두 조회 가능
-//   'bn'  Binance 인덱스 1분봉(미국 16:00, 한국 15:30) — Binance가 서버를 막아 브라우저에서만 조회
+//   'bn'  Binance 체결가 1분봉(정규장이 끝난 순간: 미국 16:00 ET, 한국 15:30) — Binance가 서버를 막아 브라우저에서만 조회
 //   'hlx' xyz도 Binance도 없는 종목: 다른 HL dex 1분봉(오차 미측정)
 interface Stock { t: string; en: string; mkt: Market; lst?: Market; kind: 'stock' | 'etf' | 'index'; theme: string; added: string; code?: string; head?: string; bm?: 'hl' | 'bn' | 'hlx'; venues: Venue[] }
 

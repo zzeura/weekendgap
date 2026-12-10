@@ -9,12 +9,15 @@
 import type { Lang } from './format';
 
 const ko = {
-  /** 푸터 첫 줄·og:site_name(한글 이름이 검색·폰 화면에 보이게) */
-  brand: '위켄드갭 · WeekendGap',
-  /** 제목·푸터에서 이름 옆에 붙는 설명(한 가지로 통일) */
-  tagline: '주말·야간 주식 시세',
-  siteName: '위켄드갭 WeekendGap',
-  siteDesc: '미국 개별주와 한국 주요 종목의 주말·야간 참고 시세를 가장 빠르고 정직하게.',
+  /** 푸터 첫 줄(한글 이름 · 영문 이름). 한국어 이름 "주말갭", 영문·도메인 "WeekendGap" */
+  brand: '주말갭 · WeekendGap',
+  /** 한 줄 문구(홈 제목 h1·기본 메타 설명) */
+  slogan: '장이 닫혀도 주식은 움직인다',
+  /** 이름 옆 설명(푸터·홈 소개·메타 설명에서 같은 말) */
+  tagline: '주말·야간 24시간 실시간 주식 시세',
+  /** og:site_name·홈 화면 이름 */
+  siteName: '주말갭',
+  siteDesc: '장이 닫혀도 주식은 움직인다. 주말갭은 주말·야간 24시간 실시간 주식 시세를 보여줘요. 미국주식·한국주식의 해외 거래소 선물 가격을 체결되는 순간 확인하세요.',
   search: '종목 이름이나 티커로 검색',
   searchLabel: '종목 검색',
   themeToggle: '테마 전환',
@@ -75,9 +78,10 @@ type Dict = typeof ko;
 
 const en: Dict = {
   brand: 'WeekendGap',
-  tagline: 'Weekend & overnight stock prices',
+  slogan: "Markets close. Prices don't.",
+  tagline: 'Live stock prices, nights and weekends',
   siteName: 'WeekendGap',
-  siteDesc: 'The fastest, most honest weekend & overnight reference prices for US stocks and major Korean names.',
+  siteDesc: "Markets close. Prices don't. WeekendGap shows live stock prices, nights and weekends: offshore futures prices for US and Korean stocks, the moment a trade fills.",
   search: 'Search by name or ticker',
   searchLabel: 'Search',
   themeToggle: 'Toggle theme',
@@ -141,9 +145,9 @@ const extra = {
   ko: {
     common: { close: '닫기', disclaimer: ko.disclaimer },
     home: {
-      intro: '위켄드갭은 장이 닫힌 시간에도 주식 선물 가격을 실시간으로 보여줘요.',
-      title: '주말·야간 미국주식·한국주식 시세 실시간 | 위켄드갭',
-      desc: '위켄드갭(WeekendGap)은 장이 닫힌 주말·야간에도 미국주식·한국주식의 해외 선물 가격을 실시간으로 보여줘요. 참고 시세를 가장 빠르고 정직하게 확인할 수 있어요.',
+      /** 첫 방문 소개 한 줄(n = 지원 종목 수, 데이터에서) */
+      intro: (n: number) => `주말갭은 장이 닫힌 시간에도 ${n}종목의 가격을 체결되는 순간 보여줘요.`,
+      byMarket: '시장별로 보기', usLink: '미국주식 주말 시세', krLink: '한국주식 주말 시세',
       status: '장 상태', us: '미국', kr: '한국',
       summary: (n: number, up: number, down: number) => `주식 선물 ${n}개 · 상승 ${up} · 하락 ${down}`,
       listTitle: '종목', tabW: '관심', tabR: '최근', tabP: '인기', edit: '편집', done: '완료',
@@ -154,9 +158,8 @@ const extra = {
   en: {
     common: { close: 'Close', disclaimer: en.disclaimer },
     home: {
-      intro: 'WeekendGap shows live stock futures prices, even when the market is closed.',
-      title: 'Weekend & overnight stock prices, live | WeekendGap',
-      desc: en.siteDesc,
+      intro: (n: number) => `WeekendGap shows prices for ${n} tickers the moment a trade fills, even when the market is closed.`,
+      byMarket: 'By market', usLink: 'US stocks on weekends', krLink: 'Korean stocks on weekends',
       status: 'Market status', us: 'US', kr: 'Korea',
       summary: (n: number, up: number, down: number) => `${n} stock futures · ${up} up · ${down} down`,
       listTitle: 'Tickers', tabW: 'Watchlist', tabR: 'Recent', tabP: 'Popular', edit: 'Edit', done: 'Done',
@@ -215,7 +218,7 @@ export const INTERNAL_COPY = {
 };
 
 export const ADMIN_COPY = {
-  title: '실시간 접속', appName: '위켄드갭 관리',
+  title: '실시간 접속', appName: '주말갭 관리',
   now: '지금 접속 중', peak: '오늘 최고 동시 접속', pages: '지금 보고 있는 페이지', refs: '오늘 유입 경로', hist: '최근 24시간 동시 접속(5분 단위)',
   unit: '명', none: '아직 기록 없음', err: '불러오지 못했어요', authFail: '로그인 확인 실패(새로고침 또는 다시 로그인)',
   recent: '최근 5분 추이(이 화면을 연 뒤부터)',

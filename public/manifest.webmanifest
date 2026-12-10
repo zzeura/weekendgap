@@ -1,7 +1,7 @@
 {
- "name": "위켄드갭",
- "short_name": "위켄드갭",
- "description": "주말에도 미국·한국 주식 선물 가격을 실시간으로",
+ "name": "주말갭",
+ "short_name": "주말갭",
+ "description": "주말·야간 24시간 실시간 주식 시세",
  "lang": "ko",
  "start_url": "/ko",
  "scope": "/",

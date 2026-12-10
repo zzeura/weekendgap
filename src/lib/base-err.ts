@@ -19,3 +19,9 @@ export function baseErrOf(t: string, lst: Market, bm: BaseMethod, data: CloseChe
   const g = data.groups[lst === 'KR' ? 'KR' : `US:${bm}`];
   return g ? { mean: g.mean, days: g.days, scope: 'group' } : null;
 }
+
+/** 묶음별 실측 평균(가격 안내 페이지): 미국 바이낸스 방식 / 미국 하이퍼리퀴드 방식 / 한국. 기간 = 검증 날짜·거래일 수 */
+export function baseErrGroups(data: CloseCheck & { date?: string } = closeCheck as CloseCheck & { date?: string }) {
+  const g = (k: string) => data.groups[k] ?? null;
+  return { date: data.date ?? '', usBn: g('US:bn'), usHl: g('US:hl'), kr: g('KR') };
+}
