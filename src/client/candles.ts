@@ -1,14 +1,35 @@
 // 차트(부가 정보) 캔들: 헤드라인 거래소 한 곳의 캔들 종가(거래소를 섞지 않음). 종목당 1회 요청.
-//  - Binance: klines(체결가, 화면 대표가 = 최근 체결가와 같은 종류), limit ≤ 99(weight 1). 기간이 길면 봉 간격을 늘려 99개 안에 맞춘다
-//  - Hyperliquid: candleSnapshot(기준가 시점부터 지금까지 필요한 구간만)
-//  - localStorage 15분 캐시. 같은 탭의 동시 요청은 하나로 합치고, 다른 탭이 요청 중이면 BroadcastChannel로 결과를 받는다
+//  - 봉 간격은 구간(기준 시각 → 지금) 길이에 맞춘다(pickStep): 1m·5m·15m·30m·1h… 중 점이 98개 이하가 되는 가장 촘촘한 것
+//    (≈97분 미만 1분, ≈8시간 미만 5분, ≈24시간 미만 15분, 그 뒤 30분…). 점은 대략 20~98개
+//  - Binance: klines(체결가, 화면 대표가 = 최근 체결가와 같은 종류), limit ≤ 99(weight 1)
+//  - Hyperliquid: candleSnapshot(같은 간격 규칙, 기준가 시점부터 지금까지 필요한 구간만)
+//  - localStorage 캐시(키에 간격 포함, 유효 시간은 간격별 cacheTtl: 1m 2분 · 5m 5분 · 그 이상 15분).
+//    같은 탭의 동시 요청은 하나로 합치고, 다른 탭이 요청 중이면 BroadcastChannel로 결과를 받는다
 //  - 이후 움직임은 같은 거래소 WebSocket 틱으로 이어 그린다(spark.push)
 // 실패(차단·HTTP 오류·빈 응답·네트워크)는 예외로 던진다.
 import type { SparkData } from './spark';
 import { exFetch } from '../lib/exrest';
 
-const STEPS: [string, number][] = [['5m', 5], ['15m', 15], ['30m', 30], ['1h', 60], ['2h', 120], ['4h', 240], ['8h', 480]];
+const STEPS: [string, number][] = [['1m', 1], ['5m', 5], ['15m', 15], ['30m', 30], ['1h', 60], ['2h', 120], ['4h', 240], ['8h', 480]];
 const TTL = 15 * 60_000;
+const MAX_PTS = 98; // limit = 점 + 1 ≤ 99(Binance weight 1)
+/** 스파크라인에 선을 그리는 최소 캔들 점 개수(이보다 적으면 기준선만) */
+export const MIN_PTS = 5;
+
+/** 구간(baseTs → now)에 맞는 봉 간격: 점(t0 내림 기준)이 MAX_PTS 이하인 가장 촘촘한 간격 */
+export function pickStep(baseTs: number, now: number): { iv: string; step: number; t0: number; n: number } {
+  for (let k = 0; ; k++) {
+    const [iv, min] = STEPS[k], step = min * 60_000;
+    const t0 = Math.floor(baseTs / step) * step;
+    const n = Math.floor((now - t0) / step) + 1;
+    if (n <= MAX_PTS || k === STEPS.length - 1) return { iv, step, t0, n };
+  }
+}
+/** 캐시 유효 시간: 촘촘한 간격일수록 짧게(1m 2분, 5m 5분, 15m 이상 15분) */
+export const cacheTtl = (step: number) => step <= 60_000 ? 2 * 60_000 : step <= 5 * 60_000 ? 5 * 60_000 : TTL;
+const ckey = (sym: string, baseTs: number, iv: string) => `wg:c3:${sym}:${baseTs}:${iv}`;
+type Entry = { at: number; ttl: number; data: Candles };
+const fresh = (c: Entry | null) => !!c && Date.now() - c.at < (c.ttl ?? TTL);
 const LOCK_MS = 6000;
 export type Candles = SparkData & { src: string };
 
@@ -21,20 +42,18 @@ bc?.addEventListener('message', (e) => {
 });
 const inflight = new Map<string, Promise<Candles>>();
 
-/** 캐시에 있는 캔들(요청 없음). 없거나 15분 지났으면 null */
+const readC = (key: string): Entry | null => { try { return JSON.parse(ls()?.getItem(key) ?? 'null'); } catch { return null; } };
+
+/** 캐시에 있는 캔들(요청 없음). 지금 구간에 맞는 간격의 것만, 없거나 유효 시간이 지났으면 null */
 export function cachedCandles(sym: string, baseTs: number): Candles | null {
-  try {
-    const c = JSON.parse(ls()?.getItem(`wg:c2:${sym}:${baseTs}`) ?? 'null') as { at: number; data: Candles } | null;
-    return c && Date.now() - c.at < TTL ? c.data : null;
-  } catch { return null; }
+  const c = readC(ckey(sym, baseTs, pickStep(baseTs, Date.now()).iv));
+  return fresh(c) ? c!.data : null;
 }
 
 export function getCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number, base: number | null): Promise<Candles> {
-  const key = `wg:c2:${v.sym}:${baseTs}`;
-  try {
-    const c = JSON.parse(ls()?.getItem(key) ?? 'null') as { at: number; data: Candles } | null;
-    if (c && Date.now() - c.at < TTL) return Promise.resolve(c.data);
-  } catch { /* 캐시 무시 */ }
+  const key = ckey(v.sym, baseTs, pickStep(baseTs, Date.now()).iv);
+  const c = readC(key);
+  if (fresh(c)) return Promise.resolve(c!.data);
   let p = inflight.get(key);
   if (p) return p;
   p = (async () => {
@@ -51,15 +70,15 @@ export function getCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number, 
     try {
       const d = await fetchCandles(v, baseTs, base);
       try {
-        // 15분 지난 캔들 캐시만 정리 후 저장(관심종목 여러 개가 서로 지우지 않게)
+        // 유효 시간이 지난 캔들 캐시만 정리 후 저장(관심종목 여러 개가 서로 지우지 않게)
         const s = ls();
         if (s) for (let i = s.length - 1; i >= 0; i--) {
           const k = s.key(i);
-          if (k?.startsWith('wg:c:') || k?.startsWith('wg:r:')) { s.removeItem(k); continue; } // 옛 마크가 캔들 캐시
-          if (!k?.startsWith('wg:c2:') || k.endsWith(':lock')) continue;
-          try { if (Date.now() - (JSON.parse(s.getItem(k) ?? '{}').at ?? 0) >= TTL) s.removeItem(k); } catch { s.removeItem(k); }
+          if (k?.startsWith('wg:c:') || k?.startsWith('wg:c2:') || k?.startsWith('wg:r:')) { s.removeItem(k); continue; } // 옛 캔들 캐시(간격 없는 키)
+          if (!k?.startsWith('wg:c3:') || k.endsWith(':lock')) continue;
+          if (!fresh(readC(k))) s.removeItem(k);
         }
-        s?.setItem(key, JSON.stringify({ at: Date.now(), data: d }));
+        s?.setItem(key, JSON.stringify({ at: Date.now(), ttl: cacheTtl(d.step), data: d } satisfies Entry));
       } catch { /* 저장 공간 부족 등은 무시 */ }
       bc?.postMessage({ key, data: d });
       return d;
@@ -73,14 +92,8 @@ export function getCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number, 
 
 async function fetchCandles(v: { ex: 'hl' | 'bn'; sym: string }, baseTs: number, base: number | null): Promise<Candles> {
   const now = Date.now();
-  const span = (now - baseTs) / 60_000;
-  // Binance: 99개 이하(weight 1), 15분봉부터. HL: 300개 이하, 5분봉부터
-  const max = v.ex === 'bn' ? 98 : 300;
-  const steps = v.ex === 'bn' ? STEPS.slice(1) : STEPS;
-  const [iv, min] = steps.find(([, m]) => span / m <= max) ?? steps[steps.length - 1];
-  const step = min * 60_000;
-  const t0 = Math.floor(baseTs / step) * step;
-  const n = Math.floor((now - t0) / step) + 1;
+  // 두 거래소 같은 규칙: 점 98개 이하(Binance limit ≤ 99 = weight 1)
+  const { iv, step, t0, n } = pickStep(baseTs, now);
   let raw: [number, number][];
   let src: string;
   if (v.ex === 'hl') {

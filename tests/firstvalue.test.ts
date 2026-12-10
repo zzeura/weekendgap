@@ -1,7 +1,8 @@
 // 체결이 전혀 없는 종목: 첫 값은 REST ticker/price(전 종목 1회)로 채워지고, 스파크라인 캔들이 실패해도 빈 회색 박스 대신 기준선만
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
-vi.mock('../src/client/candles', () => ({
+vi.mock('../src/client/candles', async (orig) => ({
+  ...(await orig<typeof import('../src/client/candles')>()),
   getCandles: () => Promise.reject(new Error('network')),
   cachedCandles: () => null,
 }));
