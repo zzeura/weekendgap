@@ -252,6 +252,23 @@ export const CRUMB_COPY = {
   en: { home: 'Home', us: 'US stocks', kr: 'Korean stocks', label: 'Breadcrumb' },
 } as const;
 
+/** 안내 글(/ko/guide, 한국어만): 이동 경로 이름, 글 아래 링크, 들어오는 링크 글자 */
+export const GUIDE_COPY = {
+  crumb: '안내',
+  footer: '안내',
+  more: '다른 안내 글',
+  see: '함께 보기',
+  disc: '이 글은 투자 권유가 아니에요. 가격은 공식 시세가 아닌 해외 거래소 선물 가격이에요.',
+  methodLink: '주말·야간 주식 시세 안내 글 보기 →',
+  /** 글 주제에 맞는 페이지 링크 */
+  links: (slug: string): { href: string; text: string }[] =>
+    slug === 'us-stock-hours' ? [{ href: '/ko/us', text: '미국주식 24시간 시세' }]
+    : slug === 'kr-stock-hours' ? [{ href: '/ko/kr', text: '한국주식 24시간 시세' }, { href: '/ko/samsung-skhynix', text: '삼전닉스 시세' }]
+    : [{ href: '/ko', text: '주말갭 홈' }, { href: '/ko/methodology', text: '가격 안내' }],
+  /** 종목 페이지 "거래 시간" 표 아래 한 줄(그 종목이 상장된 시장의 거래 시간 글) */
+  hoursSlug: (lst: 'US' | 'KR') => (lst === 'KR' ? 'kr-stock-hours' : 'us-stock-hours'),
+} as const;
+
 /** 종목 페이지 아래쪽 "거래 시간" 표·"이 가격의 출처"(정적 HTML). 시간 값은 market-session.ts sessionRanges에서만 */
 export const HOURS_COPY = {
   ko: {

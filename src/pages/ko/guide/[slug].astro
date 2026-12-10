@@ -1,12 +1,36 @@
 ---
-// 안내 글 초안(공개 전 검토용): noindex, sitemap 제외, 사이트 어디에서도 링크하지 않음. 내용은 src/lib/guides.ts(문장마다 근거)
+// 안내 글(한국어만, 색인 대상). 문장은 src/lib/guides.ts(문장마다 근거, 여기서 바꾸지 않음)
 import Base from '../../../layouts/Base.astro';
+import Crumbs from '../../../components/Crumbs.astro';
 import { guides, type Guide } from '../../../lib/guides';
+import { GUIDE_PATH, guideTitle, guideDesc, BRAND } from '../../../lib/seo';
+import { GUIDE_COPY } from '../../../lib/copy';
+import { crumbs, crumbJsonLd } from '../../../lib/crumbs';
+import { gitModified, GUIDE_FILES } from '../../../lib/build-date';
+import { SITE } from '../../../config';
 export function getStaticPaths() { return guides().map((g) => ({ params: { slug: g.slug }, props: { g } })); }
 interface Props { g: Guide }
 const { g } = Astro.props;
+const all = guides();
+const i = all.findIndex((x) => x.slug === g.slug);
+const others = [all[(i + 1) % all.length], all[(i + 2) % all.length]];
+const path = `${GUIDE_PATH}/${g.slug}`;
+const crumb = crumbs('ko', null, { name: GUIDE_COPY.crumb, path: `/ko${GUIDE_PATH}` });
+crumb.push({ name: g.title, path: `/ko${path}` });
+const mod = gitModified(GUIDE_FILES);
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    crumbJsonLd(crumb),
+    {
+      '@type': 'Article', headline: g.title, inLanguage: 'ko', mainEntityOfPage: `${SITE}/ko${path}`,
+      ...(mod ? { dateModified: mod } : {}),
+      publisher: { '@type': 'Organization', name: BRAND.ko, url: SITE },
+    },
+  ],
+};
 ---
-<Base lang="ko" title={`${g.title} | 주말갭`} path={`/guide/${g.slug}`} noindex oneLang description={g.lead.map((x) => x[0]).join(' ')}>
+<Base lang="ko" title={guideTitle(g.title)} path={path} oneLang description={guideDesc(g.lead)} jsonLd={jsonLd}>
   <article class="doc">
     <h1>{g.title}</h1>
     <p>{g.lead.map((x) => x[0]).join(' ')}</p>
@@ -20,6 +44,11 @@ const { g } = Astro.props;
         )}
       </Fragment>
     ))}
-    <p class="disc">해외 거래소의 24시간 선물 가격을 다루는 글이에요. 실제 주가와 다를 수 있고, 투자 권유가 아니에요.</p>
+    <h2>{GUIDE_COPY.more}</h2>
+    <ul>{others.map((o) => <li><a href={`/ko${GUIDE_PATH}/${o.slug}`}>{o.title}</a></li>)}</ul>
+    <h2>{GUIDE_COPY.see}</h2>
+    <ul>{GUIDE_COPY.links(g.slug).map((l) => <li><a href={l.href}>{l.text}</a></li>)}</ul>
+    <p class="disc">{GUIDE_COPY.disc}</p>
+    <Crumbs lang="ko" xs={crumb} />
   </article>
 </Base>

@@ -10,6 +10,7 @@ import { change, liquidity, headline, divergentFromHead, type Liquidity } from '
 import type { BaseMethod } from './base';
 import { NEW_LISTING_DAYS, RETIRED_NOINDEX_DAYS, THIN_SPREAD, LEVERAGED_RE, LEVERAGED_EXTRA } from '../config';
 import { baseErrOf, type BaseErr } from './base-err';
+import { pickRelated, type Rel } from './related';
 import type { Market } from './market';
 
 export type Exchange = 'hl' | 'bn';
@@ -107,11 +108,10 @@ export const krStocks = liveStocks
 export const usStocks = liveStocks.filter((s) => s.mkt === 'US').sort((a, b) => b.vol - a.vol);
 export const newStocks = liveStocks.filter((s) => s.isNew).sort((a, b) => b.added.localeCompare(a.added));
 
-/** 같이 보는 종목: data/related.json 수동 매핑(지원 중인 종목만, 최대 5개). 없으면 빈 배열 → 섹션 숨김 */
-export function related(s: StockVM, n = 5): StockVM[] {
+/** 같이 보는 종목 5개: data/related.json 수동 매핑(auto=false, 등락% 칩) 먼저, 모자라면 빌드 때 자동 선택(auto=true, 글자 링크만). 규칙은 src/lib/related.ts */
+export function related(s: StockVM, n = 5): Rel[] {
   const xs = (relatedJson as Record<string, string[] | string>)[s.t];
-  if (!Array.isArray(xs)) return [];
-  return xs.map((t) => byTicker.get(t)).filter((x): x is StockVM => !!x && !x.retired && x.t !== s.t).slice(0, n);
+  return pickRelated(s, stocks, Array.isArray(xs) ? xs : undefined, n);
 }
 
 /** 홈 지수 타일(가격 + 등락%) */

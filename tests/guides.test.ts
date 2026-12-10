@@ -1,8 +1,51 @@
-// 안내 글 초안: 글자 수·소제목·표·근거, 금지 표현(투자 권유·수익 암시), 날짜에 묶인 숫자 없음
+// 안내 글(공개): 공개 상태·sitemap·목록 페이지·메타 설명, 글자 수·소제목·표·근거, 금지 표현(투자 권유·수익 암시), 날짜에 묶인 숫자 없음
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
 import { guides, guideLen, SRC } from '../src/lib/guides';
+import { guideDesc, guideTitle, guideIndexTitle, guideIndexDesc, guideIndexH1 } from '../src/lib/seo';
+import { GUIDE_COPY } from '../src/lib/copy';
+import { GET as sitemap } from '../src/pages/sitemap.xml';
 
-describe('안내 글 초안', () => {
+describe('안내 글 공개 상태', () => {
+  const gs = guides();
+  const page = fs.readFileSync('src/pages/ko/guide/[slug].astro', 'utf8');
+  const index = fs.readFileSync('src/pages/ko/guide/index.astro', 'utf8');
+  it('글·목록 페이지에 noindex 없음, 한국어만(oneLang), Article·BreadcrumbList', () => {
+    for (const src of [page, index]) { expect(src).not.toMatch(/\bnoindex\b/); expect(src).toMatch(/\boneLang\b/); expect(src).toContain('crumbJsonLd'); }
+    expect(page).toContain("'@type': 'Article'");
+  });
+  it('sitemap에 목록 + 글 5편(ko만)', async () => {
+    const xml = await sitemap().text();
+    expect(xml).toContain('<loc>https://weekendgap.com/ko/guide</loc>');
+    for (const g of gs) expect(xml).toContain(`<loc>https://weekendgap.com/ko/guide/${g.slug}</loc>`);
+    expect(xml).not.toContain('/en/guide');
+  });
+  it('목록 페이지 제목·h1·설명', () => {
+    expect(guideIndexH1).toBe('주말·야간 주식 시세 안내');
+    expect(guideIndexTitle).toBe('주말·야간 주식 시세 안내 | 주말갭');
+    expect([...guideIndexDesc].length).toBeGreaterThanOrEqual(80);
+    expect([...guideIndexDesc].length).toBeLessThanOrEqual(110);
+  });
+  it('글 제목 "{글 제목} | 주말갭", 메타 설명 = 첫 두 문장 80~110자, 서로 다름', () => {
+    const ds = gs.map((g) => guideDesc(g.lead));
+    gs.forEach((g, i) => {
+      expect(guideTitle(g.title)).toBe(`${g.title} | 주말갭`);
+      expect(ds[i]).toBe(`${g.lead[0][0]} ${g.lead[1][0]}`);
+      expect([...ds[i]].length, g.slug).toBeGreaterThanOrEqual(80);
+      expect([...ds[i]].length, g.slug).toBeLessThanOrEqual(110);
+    });
+    expect(new Set(ds).size).toBe(gs.length);
+  });
+  it('글 아래 링크: 거래 시간 글은 해당 시장 페이지, 나머지는 홈·가격 안내, 맨 아래 안내 한 줄', () => {
+    expect(GUIDE_COPY.links('us-stock-hours').map((x) => x.href)).toEqual(['/ko/us']);
+    expect(GUIDE_COPY.links('kr-stock-hours').map((x) => x.href)).toEqual(['/ko/kr', '/ko/samsung-skhynix']);
+    expect(GUIDE_COPY.links('perpetual-futures').map((x) => x.href)).toEqual(['/ko', '/ko/methodology']);
+    expect(gs.map((g) => g.slug)).toEqual(expect.arrayContaining([GUIDE_COPY.hoursSlug('US'), GUIDE_COPY.hoursSlug('KR')]));
+    expect(GUIDE_COPY.disc).toBe('이 글은 투자 권유가 아니에요. 가격은 공식 시세가 아닌 해외 거래소 선물 가격이에요.');
+  });
+});
+
+describe('안내 글', () => {
   const gs = guides();
   it('5편, 각 600~1,000자, 소제목 3~4개, 표 1개 이내', () => {
     expect(gs).toHaveLength(5);
@@ -31,7 +74,7 @@ describe('안내 글 초안', () => {
 // 근거 목록 문서 생성: WG_GUIDE_SOURCES=1 npx vitest run tests/guides.test.ts → docs/guide-sources.md
 it.runIf(process.env.WG_GUIDE_SOURCES === '1')('docs/guide-sources.md 쓰기', async () => {
   const fs = await import('node:fs');
-  const out = ['# 안내 글 근거 목록', '', '초안 5편(`src/lib/guides.ts`, 주소 `/ko/guide/…`, noindex·sitemap 제외·사이트 링크 없음)의 문장마다 근거. 이 파일은 `WG_GUIDE_SOURCES=1 npx vitest run tests/guides.test.ts`로 다시 만든다.', ''];
+  const out = ['# 안내 글 근거 목록', '', '공개 5편(`src/lib/guides.ts`, 목록 `/ko/guide`, 글 `/ko/guide/…`, 색인 대상·sitemap 포함)의 문장마다 근거. 이 파일은 `WG_GUIDE_SOURCES=1 npx vitest run tests/guides.test.ts`로 다시 만든다.', ''];
   for (const g of guides()) {
     out.push(`## ${g.title}`, '', `주소: /ko/guide/${g.slug} · ${guideLen(g)}자`, '', '| 문장 | 근거 |', '|---|---|');
     const rows = [...g.lead, ...g.sections.flatMap((x) => [...x.s, ...(x.table ? [[`(표) ${x.table.head.join(' · ')}: ${x.table.rows.map((r) => r.join(' ')).join(' / ')}`, x.table.src] as const] : [])])];

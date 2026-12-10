@@ -9,7 +9,7 @@ const G = baseErrGroups();
 const pct = (x: { mean: number } | null) => (x ? `±${x.mean.toFixed(2)}%` : '—');
 const days = Math.max(G.usBn?.days ?? 0, G.kr?.days ?? 0);
 import type { Lang } from '../../lib/format';
-import { WHY_OFFSHORE } from '../../lib/copy';
+import { WHY_OFFSHORE, GUIDE_COPY } from '../../lib/copy';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const ko = lang === 'ko';
@@ -115,6 +115,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
         <li>거래소 장애, 지수가 지연, 상장폐지 등으로 값이 멈추거나 빠질 수 있어요.</li>
         <li>투자 판단의 근거로 쓰지 마세요. 이 사이트는 투자 권유가 아니에요.</li>
       </ul>
+      <p><a href="/ko/guide">{GUIDE_COPY.methodLink}</a></p>
     </Fragment>
   ) : (
     <Fragment>

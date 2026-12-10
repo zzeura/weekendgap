@@ -1,6 +1,6 @@
 # 안내 글 근거 목록
 
-초안 5편(`src/lib/guides.ts`, 주소 `/ko/guide/…`, noindex·sitemap 제외·사이트 링크 없음)의 문장마다 근거. 이 파일은 `WG_GUIDE_SOURCES=1 npx vitest run tests/guides.test.ts`로 다시 만든다.
+공개 5편(`src/lib/guides.ts`, 목록 `/ko/guide`, 글 `/ko/guide/…`, 색인 대상·sitemap 포함)의 문장마다 근거. 이 파일은 `WG_GUIDE_SOURCES=1 npx vitest run tests/guides.test.ts`로 다시 만든다.
 
 ## 주말에 주식 시세를 보는 방법
 

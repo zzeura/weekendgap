@@ -10,7 +10,8 @@ import { pricePair, rateFor, pts, mask, compactUsd, type Lang } from '../lib/for
 import { localParts, marketTz } from '../lib/market';
 import { marketStatus, segLabels, usDayNote, basisWord, tradeCard, sessionSummary } from '../lib/market-session';
 import { venueShort, dupEx } from '../lib/venues';
-import { copy, STOCK_COPY, TAPE_COPY, HOURS_COPY } from '../lib/copy';
+import { copy, STOCK_COPY, TAPE_COPY, HOURS_COPY, GUIDE_COPY } from '../lib/copy';
+import { guides } from '../lib/guides';
 import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
 import { sourceLabel } from '../lib/eod';
@@ -71,8 +72,12 @@ const rel = related(s);
 const hc = HOURS_COPY[lang];
 const hrs = isIdx ? [] : sessionRanges(lst).filter((x) => !(isKR && s.kind !== 'stock' && x.name !== 'regular'));
 const src = stockSource(s, lang);
+// 거래 시간 표 아래: 그 종목이 상장된 시장의 거래 시간 안내 글(한국어만)
+const guideHours = guides().find((g) => g.slug === GUIDE_COPY.hoursSlug(lst));
 const etf = etfLine(s, lang, liveStocks);
-const relHv = { fx: rate, q: Object.fromEntries(rel.map((r) => [r.t, [...hvRow(r, lang)]])) };
+// 사람이 정한 종목만 등락% 칩(보일 때만 구독), 자동으로 고른 종목은 글자 링크만(구독·거래소 호출 없음)
+const relLive = rel.filter((r) => !r.auto).map((r) => r.s);
+const relHv = { fx: rate, q: Object.fromEntries(relLive.map((r) => [r.t, [...hvRow(r, lang)]])) };
 type Q = StockVM['quotes'][number];
 const rows = [...s.quotes].sort((a, b) => (a.sym === s.headSym ? -1 : b.sym === s.headSym ? 1 : b.vol - a.vol));
 const head = s.headVenue;
@@ -214,11 +219,12 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
     <section class="sec" aria-labelledby="h-rel" id="rel">
       <h2 class="sec-h" id="h-rel">{ko ? '같이 보는 종목' : 'People also view'}</h2>
       <div class="chips">
-        {rel.map((r) => (
-          <a class="chip" href={`/${lang}/stock/${r.t}`} data-t={r.t} data-h={headOf(r)}>{ko ? r.ko : r.en}<span class="chg num sk">▲0.00%</span></a>
+        {rel.map(({ s: r, auto }) => (auto
+          ? <a class="chip" href={`/${lang}/stock/${r.t}`}>{ko ? r.ko : r.en}</a>
+          : <a class="chip" href={`/${lang}/stock/${r.t}`} data-t={r.t} data-h={headOf(r)}>{ko ? r.ko : r.en}<span class="chg num sk">▲0.00%</span></a>
         ))}
       </div>
-      <script type="application/json" id="hv" set:html={JSON.stringify(relHv)} />
+      {relLive.length > 0 && <script type="application/json" id="hv" set:html={JSON.stringify(relHv)} />}
     </section>
   )}
 
@@ -237,6 +243,7 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
           <tbody>{hrs.map((x) => <tr><th scope="row">{(isKR ? hc.krName : hc.name)[x.name]}</th><td class="num">{x.start}~{x.end}</td>{!isKR && <td class="num">{x.startS}~{x.endS}</td>}</tr>)}</tbody>
         </table>
         <p>{hc.note}</p>
+        {ko && guideHours && <p><a href={`/ko/guide/${guideHours.slug}`}>{guideHours.title} →</a></p>}
       </div>
     </section>
   )}

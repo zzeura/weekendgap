@@ -21,3 +21,13 @@ export function liveModified(): number {
 }
 /** 같은 값의 날짜(UTC YYYY-MM-DD, sitemap lastmod) */
 export const liveModifiedDate = () => new Date(liveModified()).toISOString().slice(0, 10);
+
+/** 글 페이지 "마지막 수정": 그 페이지 내용 파일의 마지막 커밋 시각(ISO). git을 못 읽으면(얕은 클론 등) null — 틀린 날짜보다 없는 편이 낫다 */
+export function gitModified(files: string[]): string | null {
+  try {
+    const out = execFileSync('git', ['log', '-1', '--format=%cI', '--', ...files], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return Number.isFinite(Date.parse(out)) ? out : null;
+  } catch { return null; }
+}
+/** 안내 글 내용 파일(문장 src/lib/guides.ts, 시간 표 값 src/lib/market-session.ts) */
+export const GUIDE_FILES = ['src/lib/guides.ts', 'src/lib/market-session.ts'];

@@ -166,6 +166,16 @@ export const skIntro = [
 /** 삼성전자·SK하이닉스 종목 소개 아래 한 줄 링크 글자 */
 export const skLinkText = '삼성전자·SK하이닉스를 한 화면에서 보기(삼전닉스 시세) →';
 
+// ── 안내 글(/ko/guide, 한국어만). 글 문장은 src/lib/guides.ts — 여기서는 제목·설명만 만든다 ─────
+export const GUIDE_PATH = '/guide';
+export const guideIndexH1 = '주말·야간 주식 시세 안내';
+export const guideIndexTitle = pageTitle('ko', guideIndexH1);
+export const guideIndexDesc = '주말에 주식 시세를 보는 방법, 무기한 선물이 무엇인지, 미국·한국 주식 거래 시간(한국 시간), 주말 선물 가격과 월요일 시가가 다른 이유를 정리한 안내 글이에요.';
+/** 글 <title> = "{글 제목} | 주말갭" */
+export const guideTitle = (title: string) => pageTitle('ko', title);
+/** 글 메타 설명 = 글의 첫 두 문장(80~110자, tests/guides.test.ts가 확인) */
+export const guideDesc = (lead: readonly (readonly [string, unknown])[]) => lead.slice(0, 2).map((x) => x[0]).join(' ');
+
 // ── 글 페이지 메타 설명(사이트 기본 설명과 겹치지 않게) ───────────────
 export const termsDesc = (lang: Lang) => (lang === 'ko'
   ? '주말갭 이용약관이에요. 주말갭이 보여 주는 가격은 공식 시세가 아니라 해외 거래소 선물 가격을 참고용으로 보여 주는 것이라는 점과 서비스 이용 조건을 담았어요.'

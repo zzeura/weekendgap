@@ -71,16 +71,22 @@ rows.push(['영문 페이지', enNoindex === enAll ? '참고' : '✓', `영문 $
 // ── robots
 const rb = rd('robots.txt');
 rows.push(['robots.txt: sitemap 주소', ok(rb.includes(`Sitemap: ${SITE}/sitemap.xml`)), '']);
-// 안내 글 초안: noindex·sitemap 없음·사이트 어디에서도 링크 없음(검토 뒤 공개)
-const guideUrls = pub.filter((p) => p.url.startsWith(`${SITE}/ko/guide/`));
-const guideLinked = pub.filter((p) => !p.url.startsWith(`${SITE}/ko/guide/`) && /href="\/ko\/guide\//.test(p.h)).map((p) => p.f);
-rows.push([`안내 글 초안 ${guideUrls.length}편: noindex·sitemap 제외·링크 없음`, ok(guideUrls.every((p) => p.noindex && !inSm.has(p.url)) && !guideLinked.length), guideLinked.slice(0, 3).join(', ') || '모두 숨김']);
+// 안내 글(/ko/guide 목록 + 글): 색인 대상(noindex 없음)·sitemap 포함·canonical 자기 주소·글마다 Article(headline·publisher)
+const guideUrls = pub.filter((p) => p.url === `${SITE}/ko/guide` || p.url.startsWith(`${SITE}/ko/guide/`));
+const ldOf = (p) => [...p.h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1])).flatMap((x) => x['@graph'] ?? [x]);
+const guideBad = guideUrls.filter((p) => p.noindex || !inSm.has(p.url) || p.canonical !== p.url
+  || (p.url !== `${SITE}/ko/guide` && !ldOf(p).some((x) => x['@type'] === 'Article' && x.headline && x.publisher?.name))).map((p) => p.f);
+rows.push([`안내 글 공개: 목록 + ${guideUrls.length - 1}편(색인·sitemap·canonical·Article)`, ok(guideUrls.length >= 2 && !guideBad.length), guideBad.slice(0, 3).join(', ') || '모두 정상']);
+const guideIn = [['ko.html', 'href="/ko/guide"'], ['ko/methodology.html', '<p><a href="/ko/guide">'], ['ko/stock/NVDA.html', 'href="/ko/guide/us-stock-hours"'], ['ko/stock/SMSN.html', 'href="/ko/guide/kr-stock-hours"'], ['ko/stock/EWY.html', 'href="/ko/guide/us-stock-hours"']]
+  .filter(([f, want]) => !fs.existsSync(path.join(DIST, f)) || !rd(f).includes(want)).map(([f]) => f)
+  .concat(pub.filter((p) => p.url.startsWith(`${SITE}/en`) && /href="\/ko\/guide/.test(p.h)).slice(0, 3).map((p) => `${p.f}(영문에 링크)`));
+rows.push(['안내 글로 들어오는 링크(푸터·가격 안내·종목 거래 시간 표)', ok(!guideIn.length), guideIn.join(', ') || '푸터(한국어)·가격 안내 끝·종목 거래 시간 표(상장 시장 기준, EWY=미국) 모두 있음, 영문 없음']);
 rows.push(['robots.txt: /api/·/admin/ 막힘', ok(/Disallow: \/api\//.test(rb) && /Disallow: \/admin\//.test(rb)), rb.split('\n').filter((l) => l.startsWith('Disallow')).join(' · ')]);
 
 // ── canonical·hreflang(짝: ko ↔ en, x-default = ko)
 const badCan = pub.filter((p) => p.canonical !== p.url).map((p) => p.f);
 // 한 언어에만 있는 페이지(src/layouts/Base.astro oneLang, 예: /ko/samsung-skhynix): hreflang 없음이 정상
-const ONE_LANG = { has: (u) => u === `${SITE}/ko/samsung-skhynix` || u.startsWith(`${SITE}/ko/guide/`) }; // 안내 글 초안(noindex)도 한국어만
+const ONE_LANG = { has: (u) => u === `${SITE}/ko/samsung-skhynix` || u === `${SITE}/ko/guide` || u.startsWith(`${SITE}/ko/guide/`) }; // 안내 글도 한국어만
 const badAlt = pub.filter((p) => !ONE_LANG.has(p.url)).filter((p) => {
   const sub = p.url.replace(/^https:\/\/weekendgap\.com\/(ko|en)/, '');
   return p.alt.ko !== `${SITE}/ko${sub}` || p.alt.en !== `${SITE}/en${sub}` || p.alt['x-default'] !== `${SITE}/ko${sub}`;
@@ -115,9 +121,17 @@ for (const p of pub) {
 }
 rows.push([`공유 미리보기 og·twitter(${pub.length}쪽)`, ok(!ogErr.length), ogErr.slice(0, 5).join(', ') || '모두 맞음(종목 = 종목별 이미지, 그 밖 = 기본 이미지, 이미지에 가격 없음: scripts/build-og.ts)']);
 
+// ── 같이 보는 종목: 모든 종목 페이지에 링크 5개(사람이 정한 칩 + 자동으로 고른 글자 링크, src/lib/related.ts)
+const relPages = pub.filter((p) => /\/stock\/[^/]+$/.test(p.url));
+const relBad = relPages.filter((p) => {
+  const sec = p.h.match(/<section[^>]*id="rel"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? '';
+  return [...sec.matchAll(/<a class="chip" href="\/(ko|en)\/stock\/[^"]+"/g)].length !== 5;
+}).map((p) => p.f);
+rows.push([`같이 보는 종목 링크 5개(종목 ${relPages.length}쪽)`, ok(!relBad.length), relBad.length ? `${relBad.length}쪽: ${relBad.slice(0, 5).join(', ')}` : '모두 5개']);
+
 // ── 이동 경로(홈 > 미국주식/한국주식 > 종목): 화면 nav.crumb와 BreadcrumbList가 같은 칸 수·글자
 const crumbErr = [];
-const crumbPages = pub.filter((p) => /\/stock\/|\/(us|kr|samsung-skhynix)$/.test(p.url));
+const crumbPages = pub.filter((p) => /\/stock\/|\/(us|kr|samsung-skhynix)$|\/ko\/guide(\/|$)/.test(p.url));
 for (const p of crumbPages) {
   const nav = p.h.match(/<nav class="crumb"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
   const names = nav ? [...nav.matchAll(/<li>(?:<a [^>]*>|<span [^>]*>)([^<]*)</g)].map((m) => ent(m[1])) : [];

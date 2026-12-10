@@ -4,9 +4,10 @@
 // (얕은 클론 등으로 git 기록을 못 읽으면 lastmod를 생략한다 — 틀린 날짜보다 없는 편이 낫다)
 import { execFileSync } from 'node:child_process';
 import { stocks } from '../lib/data';
-import { liveModifiedDate } from '../lib/build-date';
+import { liveModifiedDate, gitModified, GUIDE_FILES } from '../lib/build-date';
+import { guides } from '../lib/guides';
 import { SITE, EN_INDEXABLE } from '../config';
-import { SK_PATH } from '../lib/seo';
+import { SK_PATH, GUIDE_PATH } from '../lib/seo';
 
 const DOCS: Record<string, string[]> = {
   '/accuracy': ['src/components/pages/Accuracy.astro'],
@@ -26,8 +27,11 @@ export function GET() {
   const data = liveModifiedDate();
   const live = ['', '/stocks', '/us', '/kr', ...stocks.filter((s) => !s.retiredNoindex).map((s) => `/stock/${s.t}`)];
   const pages: [string, string | null][] = [...live.map((p) => [p, data] as [string, string]), ...Object.entries(DOCS).map(([p, f]) => [p, gitDate(f)] as [string, string | null])];
-  // 한국어에만 있는 페이지(삼전닉스): ko 주소만, hreflang 대체 링크 없음
-  const koOnly = [SK_PATH].map((p) => `<url><loc>${SITE}/ko${p}</loc>${data ? `<lastmod>${data}</lastmod>` : ''}</url>`);
+  // 한국어에만 있는 페이지(삼전닉스·안내 글): ko 주소만, hreflang 대체 링크 없음
+  // 안내 글(/ko/guide 목록 + 글 5편): lastmod = 글 내용 파일의 마지막 커밋 날짜(글 JSON-LD dateModified와 같은 값)
+  const gmod = gitModified(GUIDE_FILES)?.slice(0, 10) ?? null;
+  const koOnly = ([[SK_PATH, data], [GUIDE_PATH, gmod], ...guides().map((g) => [`${GUIDE_PATH}/${g.slug}`, gmod])] as [string, string | null][])
+    .map(([p, mod]) => `<url><loc>${SITE}/ko${p}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}</url>`);
   const urls = pages.flatMap(([p, mod]) => langs.map((l) => {
     const alt = ['ko', 'en'].map((x) => `<xhtml:link rel="alternate" hreflang="${x}" href="${SITE}/${x}${p}"/>`).join('');
     return `<url><loc>${SITE}/${l}${p}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}${EN_INDEXABLE ? alt : ''}</url>`;

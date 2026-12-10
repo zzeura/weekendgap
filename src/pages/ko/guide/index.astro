@@ -1,0 +1,31 @@
+---
+// 안내 글 목록(한국어만): 글 5편의 제목·첫 문장·링크. 글 내용은 src/lib/guides.ts
+import Base from '../../../layouts/Base.astro';
+import Crumbs from '../../../components/Crumbs.astro';
+import { guides } from '../../../lib/guides';
+import { GUIDE_PATH, guideIndexH1, guideIndexTitle, guideIndexDesc } from '../../../lib/seo';
+import { GUIDE_COPY } from '../../../lib/copy';
+import { crumbs, crumbJsonLd } from '../../../lib/crumbs';
+import { SITE } from '../../../config';
+const gs = guides();
+const crumb = crumbs('ko', null, { name: GUIDE_COPY.crumb, path: `/ko${GUIDE_PATH}` });
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    crumbJsonLd(crumb),
+    { '@type': 'ItemList', name: guideIndexH1, itemListElement: gs.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.title, url: `${SITE}/ko${GUIDE_PATH}/${g.slug}` })) },
+  ],
+};
+---
+<Base lang="ko" title={guideIndexTitle} path={GUIDE_PATH} description={guideIndexDesc} oneLang jsonLd={jsonLd}>
+  <article class="doc">
+    <h1>{guideIndexH1}</h1>
+    <ul class="glist">
+      {gs.map((g) => (
+        <li><h2><a href={`/ko${GUIDE_PATH}/${g.slug}`}>{g.title}</a></h2><p>{g.lead[0][0]}</p></li>
+      ))}
+    </ul>
+    <p class="disc">{GUIDE_COPY.disc}</p>
+    <Crumbs lang="ko" xs={crumb} />
+  </article>
+</Base>
