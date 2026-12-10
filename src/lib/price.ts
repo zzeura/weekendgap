@@ -61,8 +61,6 @@ export interface VenueState { px: number; vol: number; ox?: number | null; f?: n
 
 export interface Aggregate {
   rep: number | null; vol: number;
-  gap: number | null; // 마크/오라클 - 1 (거래대금 가중 평균)
-  funding: number | null; // 연환산 펀딩(거래대금 가중 평균)
   spread: number | null; // 스프레드(거래대금 가중 평균)
   diverge: boolean; thin: boolean;
 }
@@ -80,11 +78,9 @@ export function aggregate(venues: VenueState[], thinSpread: number): Aggregate {
   const rep = weightedMedian(live);
   const vol = live.reduce((a, b) => a + (b.vol > 0 ? b.vol : 0), 0);
   const w = (v: VenueState) => (v.vol > 0 ? v.vol : 0);
-  const gap = wavg(live.filter((v) => v.ox && v.ox > 0).map((v) => ({ v: v.px / v.ox! - 1, w: w(v) })));
-  const funding = wavg(live.filter((v) => v.f != null).map((v) => ({ v: v.f!, w: w(v) })));
   const spread = wavg(live.filter((v) => v.sp != null && v.sp >= 0).map((v) => ({ v: v.sp!, w: w(v) })));
   return {
-    rep, vol, gap, funding, spread,
+    rep, vol, spread,
     diverge: rep !== null && isDivergent(live, rep),
     thin: spread !== null && spread > thinSpread,
   };

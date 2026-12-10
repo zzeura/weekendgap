@@ -3,10 +3,14 @@
 주말·야간 해외 무기한선물 가격으로 미국·한국 주식/ETF/지수의 참고가를 보여 주는 사이트(Astro 정적 + Cloudflare Pages Functions + cron Worker + D1/KV). 자세한 구조·출처는 README.md.
 
 ## 절대 원칙
+- **원칙 순서: 정확 > 빠름 > 쾌적 > 효율**. 효율(호출·구독·코드 줄이기)이 앞의 셋을 해치면 적용하지 않는다(`npm run check:calls`로 전후 비교).
 - **무료 구조**: 브라우저 → 거래소 WebSocket 직결. 중계 서버 도입 금지.
-- **가격은 WebSocket만**: REST로 가격 조회 금지(유일한 예외: Binance 첫 값용 페이지 진입 1회·탭당 60초 캐시 — 목록은 `/fapi/v1/ticker/price` 전 종목(`store.ts` seedBn), 종목 상세는 `/fapi/v1/ticker/24hr?symbol=` 1개(`seed24.ts`, 거래대금 포함) + 최근 집계 체결 100건 `/fapi/v1/aggTrades?symbol=&limit=100`(weight 20, 최신 1건 = 가격·체결 시각·마지막 체결 ID, 전체 = "실시간 거래" 카드 체결 8줄·최근 5분 집계, `seed24.ts` seedLast, 진입마다 캐시 없이 1회·같은 종목 5초 중복 합치기. `ticker/price`의 time은 실측 평균 2.8초·최대 7초 늦어 쓰지 않음). 숨김 복귀·체결 스트림 고장 보정도 이 호출. 체결 스트림은 체결이 있어야 오기 때문; "실시간 거래" 카드 호가 첫 값 `/fapi/v1/ticker/bookTicker?symbol=` 1개(weight 2, 응답 time = 거래소 시각, `src/client/book-seed.ts`, 카드 동적 청크) — 카드가 화면 근처에서 호가 구독을 시작할 때(진입·이탈 후 복귀·숨김 복귀·재연결)·호가가 비어 있을 때만 1회, 같은 종목 5초 중복 합치기, 타임아웃 3초, 스트림 값과 거래소 시각이 더 늦은 것만 표시. bookTicker 스트림은 호가가 바뀔 때만 오기 때문). Hyperliquid는 REST 없음(카드도 trades·l2Book 구독만, l2Book은 최우선 호가 첫 값·갱신용). 오래된 값·localStorage 값·서버 저장값을 가격으로 표시 금지. 첫 실시간 값 전에는 스켈레톤.
+- **가격은 WebSocket만**: REST로 가격 조회 금지(유일한 예외: Binance 첫 값용 페이지 진입 1회·탭당 60초 캐시 — 목록은 `/fapi/v1/ticker/price` 전 종목(`store.ts` seedBn), 종목 상세는 `/fapi/v1/ticker/24hr?symbol=` 1개(`seed24.ts`, 거래대금 포함) + 최근 집계 체결 100건 `/fapi/v1/aggTrades?symbol=&limit=100`(weight 20, 최신 1건 = 가격·체결 시각·마지막 체결 ID, 전체 = "실시간 거래" 카드 체결 8줄·최근 5분 집계, `seed24.ts` seedLast, 진입마다 캐시 없이 1회·같은 종목 5초 중복 합치기. `ticker/price`의 time은 실측 평균 2.8초·최대 7초 늦어 쓰지 않음; aggTrades는 메인 거래소만, 메인이 아닌 Binance 거래소는 ticker/24hr만 = 첫 값 lastPrice·체결 시각 없음). 숨김 복귀(아래 짧은 숨김 규칙)·체결 스트림 고장 보정도 이 호출. 체결 스트림은 체결이 있어야 오기 때문; "실시간 거래" 카드 호가 첫 값 `/fapi/v1/ticker/bookTicker?symbol=` 1개(weight 2, 응답 time = 거래소 시각, `src/client/book-seed.ts`, 카드 동적 청크) — 카드가 화면 근처에서 호가 구독을 시작할 때(진입·이탈 후 복귀·숨김 복귀·재연결)·호가가 비어 있을 때만 1회, 같은 종목 5초 중복 합치기, 타임아웃 3초, 스트림 값과 거래소 시각이 더 늦은 것만 표시. bookTicker 스트림은 호가가 바뀔 때만 오기 때문). Hyperliquid는 REST 없음(카드도 trades·l2Book 구독만, l2Book은 최우선 호가 첫 값·갱신용). 오래된 값·localStorage 값·서버 저장값을 가격으로 표시 금지. 첫 실시간 값 전에는 스켈레톤.
 - **대표 가격 = 메인 거래소(24h 거래대금 1위)의 마지막 체결가**, 체결 시각과 같은 체결 한 쌍. 마크 가격은 화면에 쓰지 않음(예외: Hyperliquid는 구독 직후 최근 체결을 준다는 공식 문서 근거가 없어 아직 activeAssetCtx 마크가 — `src/lib/feedplan.ts`). 차트·"실시간 거래" 카드도 같은 거래소. 거래소 혼합 금지. 메인은 빌드 때만 정하고(직전 메인보다 거래대금 20% 이상 앞설 때만 교체, `scripts/build-universe.ts`) 방문 중엔 값이 없을 때만 다음 순위로.
-- **바이낸스 웹소켓 한도는 공식 문서(USDⓈ-M Websocket Market Streams) 기준으로 분기마다 확인**. 2026-12 기준: 연결 1개 24시간 유효(만료 시 끊김), 서버 ping 3분마다·10분 안에 pong 없으면 끊김, 연결당 들어오는 메시지 초당 10개(ping·pong·구독 메시지 포함, 넘으면 끊김·반복 시 IP 차단), 연결당 스트림 최대 1024개, 경로는 /market·/public·/private(bookTicker·depth는 /public, aggTrade·ticker·markPrice는 /market). IP당 연결 수 한도는 선물 문서에서 확인 못 함(현물은 IP당 5분 300회 연결 시도). 스토어는 구독 변경을 250ms로 묶고 앱 ping은 5초마다 1건
+- **바이낸스 웹소켓 한도는 공식 문서(USDⓈ-M Websocket Market Streams) 기준으로 분기마다 확인**. 2026-12 기준: 연결 1개 24시간 유효(만료 시 끊김), 서버 ping 3분마다·10분 안에 pong 없으면 끊김, 연결당 들어오는 메시지 초당 10개(ping·pong·구독 메시지 포함, 넘으면 끊김·반복 시 IP 차단), 연결당 스트림 최대 1024개, 경로는 /market·/public·/private(bookTicker·depth는 /public, aggTrade·ticker·markPrice는 /market). IP당 연결 수 한도는 선물 문서에서 확인 못 함(현물은 IP당 5분 300회 연결 시도). 스토어는 구독 변경을 250ms로 묶고 앱 ping은 5초마다 1건.
+- **구독 스트림(`src/lib/feedplan.ts`)**: 종목 메인 = `<sym>@aggTrade` + `<sym>@ticker`(거래대금·고장 감시), 메인이 아닌 Binance 거래소 = 같은 두 스트림만(REST aggTrades·카드 체결 없음, 메인으로 바뀌면 메인 수준으로 올림), 목록 행 = 화면 근처만 `<sym>@miniTicker`, 카드 호가 = /public `<sym>@bookTicker`. `@markPrice`(마크·펀딩)는 구독하지 않는다(펀딩비는 화면에 없음). HL = activeAssetCtx(markPx·거래대금만 씀) + 카드 trades·l2Book→bbo.
+- **미리 구독(`src/client/common.ts`)**: 종목 링크 마우스 올림·마우스 누르기 시작은 웹소켓 구독만(level `pre`, 거래소 REST 없음). 터치 누르기 시작은 값이 없을 때만 REST(손 떼기까지 기다리면 첫 가격이 늦어짐). 실제 이동(라우터가 가로챈 클릭)이면 도착 페이지를 기다리지 않고 진입 REST(`store.ts` warm, 도착 페이지 호출과 5초 중복 합치기).
+- **짧은 숨김(`store.ts`, `src/lib/bn-subs.ts` hideContinuous)**: 15초 안에 돌아오면 구독 유지(메시지는 저장소에 받고 화면 갱신만 멈춤), 복귀 때 재구독·REST 없음. 단 그 사이 수신이 정말 이어졌을 때만(재연결 없음·수신 공백 8초 이하 — iOS처럼 숨김 중 얼면 공백). 아니면, 또 15초가 넘으면 지금처럼 구독 해제·복귀 때 REST 보정. HL 카드 구독(trades·호가)도 같은 규칙
 - **바이낸스 REST 최소화**(IP 밴 위험): 개발 중 반복 호출·새로고침 테스트 금지. 418/429 차단 상태(`src/lib/exrest.ts`)를 지킨다. 로컬 빌드 확인은 `WG_SKIP_REFRESH=1 npm run build:pages`(거래소 REST 안 부름).
 - 공식 시세(KRX·NXT·미국 거래소) 표시 금지. Nasdaq/Yahoo/Naver/증권사 비공식 API 금지. 데이터 출처는 이용 약관(상업적 이용) 먼저 확인.
 - **종목 로고는 Logo.dev API로만 수집**(`scripts/build-icons.ts`: `GET api.logo.dev/v2/brands/logo` + 비밀 키 `LOGO_DEV_SECRET_KEY`, etag는 `data/icon-etags.json`). 이미지 CDN(`img.logo.dev`)에서 받아 보관 금지(fair use 위반). 조회 1회 2크레딧·무료 플랜 월 500크레딧이라 `--refresh`·`--force`는 사람이 결정. 푸터 "Logos provided by Logo.dev" 링크 유지.
@@ -17,15 +21,15 @@
 ## 코드 규칙
 - **등락·병기 통화는 화면 표시값 기준 공용 함수**: `src/lib/format.ts`의 `move` / `moveOf` / `pricePair`. 등락률·금액·색·화살표를 따로 계산하지 않는다. 한국 원화는 KRX 호가 단위 반올림.
 - **장 시간·개장 문구는 `src/lib/market-session.ts` 함수만**(하드코딩된 KST 시각 금지). 휴장·특수일은 `src/lib/holidays.ts` 한 곳. 확인 못 한 값은 추측하지 말고 TODO 주석.
-- **화면 문구는 `src/lib/copy.ts`**: 일상어, 해요체(약관·개인정보처리방침 본문 예외). 전문 용어는 ⓘ 설명·가격 안내 페이지 안에서만.
+- **화면 문구는 `src/lib/copy.ts`**: 일상어, 해요체(약관·개인정보처리방침 본문 예외). 전문 용어는 ⓘ 설명·가격 안내 페이지 안에서만. ⓘ 설명 문구는 `src/lib/terms.ts`(팝업과 함께 지연 로드).
 - 기준가는 "지금 기준 직전 정규장 마감"의 값만(미국 16:00 ET, 한국 15:30 추정 종가 · "종가 · 추정").
-- 가격 스토어(`src/client/store.ts`): 엔드포인트당 소켓 1개, 첫 값 즉시·이후 rAF당 1회, 숨김 탭에선 처리 정지. 주기 작업은 `src/client/clock.ts`(숨김 시 정지).
+- 가격 스토어(`src/client/store.ts`): 엔드포인트당 소켓 1개, 첫 값 즉시·이후 rAF당 1회, 숨김 탭에선 화면 갱신 정지(15초 넘으면 구독·수신도 정지, 위 짧은 숨김 규칙). 주기 작업은 `src/client/clock.ts`(숨김 시 정지).
 - 사이트 내 이동(Astro ClientRouter, `src/components/LazyRouter.astro`가 첫 가격 뒤 지연 로딩 — 첫 페이지 초기화를 라우터의 첫 `astro:page-load`에 기대지 말 것): 페이지 초기화는 `onPage`(`src/client/page.ts`), 정리 함수 반환.
 - **Astro 업그레이드 시 `src/client/router.ts`를 Astro 원본 ClientRouter(`node_modules/astro/components/ClientRouter.astro`의 스크립트)와 동기화**한다(지연 로딩용으로 옮겨 둔 사본).
 - **JS 예산 26KB**(gzip, 페이지별, `scripts/check-budget.mjs`가 빌드에서 검사). 첫 가격과 무관한 코드는 동적 import. 데이터는 인라인 JS가 아니라 `application/json` 태그로.
 
 ## 테스트
-- 필수: `npm test`(장 상태·문구, 관심종목 상태 등), `npm run typecheck`, `npm run build:pages`. 장 시간 로직을 바꾸면 `tests/market-session.test.ts`에 경계 시각 테스트 추가.
+- 필수: `npm test`(장 상태·문구, 관심종목 상태 등), `npm run typecheck`, `npm run build:pages`. 호출·구독·속도를 바꾸면 `npm run check:calls`(가짜 거래소로 시나리오별 REST·구독·콜백·첫 가격 시각, 전후 비교). 장 시간 로직을 바꾸면 `tests/market-session.test.ts`에 경계 시각 테스트 추가.
 - 불필요한 테스트·스크린샷은 하지 않는다. 화면 검사는 Playwright 수치(넘침·겹침 등)만.
 
 ## 배포

@@ -14,6 +14,7 @@ class FakeWS {
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
 
 let S: typeof import('../src/client/store');
+let G: typeof import('../src/client/gap-watch');
 beforeAll(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.parse('2026-12-09T12:56:00Z'));
@@ -27,6 +28,9 @@ beforeAll(async () => {
   g.requestAnimationFrame = (f: Function) => setTimeout(() => f(), 0);
   g.MessageEvent = class { data: string; constructor(_t: string, o: any) { this.data = o.data; } };
   S = await import('../src/client/store');
+  G = await import('../src/client/gap-watch'); // 종목 페이지가 첫 가격 뒤 불러오는 고장 감시
+  const seed = await import('../src/client/seed24');
+  G.startGapWatch({ main: seed.seedLast, venue: seed.seed24 });
 });
 
 describe('종목 상세 대표 가격·체결 시각', () => {
@@ -49,9 +53,10 @@ describe('종목 상세 대표 가격·체결 시각', () => {
     expect(S.get('IONQUSDT')).toMatchObject({ px: 30.70, tt: T + 500 });
   });
 
-  it('티커 L 앞섬 + 5초 무수신 → aggTrade 재구독, 10초 더 무수신 → REST 보정', () => {
-    const rest = vi.fn();
-    S.onGapRest(rest);
+  it('티커 L 앞섬 + 5초 무수신 → aggTrade 재구독, 10초 더 무수신 → REST 보정(메인: 최근 체결 aggTrades)', () => {
+    const urls: string[] = [];
+    (globalThis as any).fetch = vi.fn(async (u: string) => { urls.push(String(u)); return new Response('[]', { status: 200 }); });
+    const rest = () => urls.filter((u) => u.includes('aggTrades?symbol=IONQUSDT')).length;
     const ws = FakeWS.all.find((w) => w.url.includes('binance'))!;
     ws.sent.length = 0;
     ws.msg('ionqusdt@ticker', { e: '24hrTicker', s: 'IONQUSDT', c: '30.80', E: Date.now(), q: '1000', L: 510 });
@@ -62,10 +67,10 @@ describe('종목 상세 대표 가격·체결 시각', () => {
     expect(all.find((m) => m.method === 'UNSUBSCRIBE')?.params).toEqual(['ionqusdt@aggTrade']);
     expect(all.find((m) => m.method === 'SUBSCRIBE')?.params).toContain('ionqusdt@aggTrade');
     expect(subs.length).toBeGreaterThan(0);
-    expect(rest).not.toHaveBeenCalled();
+    expect(rest()).toBe(0);
     vi.advanceTimersByTime(10_100);
-    expect(rest).toHaveBeenCalledWith('IONQUSDT');
-    expect(S.debugGaps()).toEqual({ resub: 1, rest: 1 });
+    expect(rest()).toBe(1);
+    expect(G.debugGaps()).toEqual({ resub: 1, rest: 1 });
     expect(S.get('IONQUSDT')?.px).toBe(30.70); // 티커 c(30.80)는 여전히 대표 가격이 아니다
   });
 });
@@ -77,23 +82,23 @@ describe('재진입: 진입마다 REST 최근 체결, 응답 전 이전 값은 �
     (globalThis as any).fetch = vi.fn(async (u: string) => { calls.push(String(u)); return new Response(JSON.stringify([{ a: 800, p: price, q: '1', f: 900, l: 900, T: time, m: false }]), { status: 200 }); });
     const seed = await import('../src/client/seed24');
     // 첫 방문: 상세 구독 + 진입 REST
-    const rel = S.watch({ ex: 'bn', sym: 'IONQUSDT' }, 'detail', () => {});
-    await seed.seedLast('IONQUSDT');
-    expect(S.get('IONQUSDT')).toMatchObject({ px: 31, tt: time });
-    expect(S.isFresh(S.get('IONQUSDT'))).toBe(true);
+    const rel = S.watch({ ex: 'bn', sym: 'REENTUSDT' }, 'detail', () => {});
+    await seed.seedLast('REENTUSDT');
+    expect(S.get('REENTUSDT')).toMatchObject({ px: 31, tt: time });
+    expect(S.isFresh(S.get('REENTUSDT'))).toBe(true);
     // 이탈 → 10초 뒤 실제 해제 → 30초 안 재진입
     rel();
     vi.advanceTimersByTime(20_000);
-    S.watch({ ex: 'bn', sym: 'IONQUSDT' }, 'detail', () => {});
-    expect(S.isFresh(S.get('IONQUSDT'))).toBe(false); // 응답 전: 이전 방문의 값 → 시각 숨김·흐리게
+    S.watch({ ex: 'bn', sym: 'REENTUSDT' }, 'detail', () => {});
+    expect(S.isFresh(S.get('REENTUSDT'))).toBe(false); // 응답 전: 이전 방문의 값 → 시각 숨김·흐리게
     price = '30.70'; time = Date.now() + 2_000;
-    await seed.seedLast('IONQUSDT');
-    expect(calls.filter((u) => u.includes('aggTrades?symbol=IONQUSDT&limit=100')).length).toBe(2); // 캐시 없이 다시 호출
-    expect(S.get('IONQUSDT')).toMatchObject({ px: 30.7, tt: time });
-    expect(S.isFresh(S.get('IONQUSDT'))).toBe(true);
+    await seed.seedLast('REENTUSDT');
+    expect(calls.filter((u) => u.includes('aggTrades?symbol=REENTUSDT&limit=100')).length).toBe(2); // 캐시 없이 다시 호출
+    expect(S.get('REENTUSDT')).toMatchObject({ px: 30.7, tt: time });
+    expect(S.isFresh(S.get('REENTUSDT'))).toBe(true);
     // 5초 안 연속 재진입은 같은 요청을 함께 쓴다
-    await seed.seedLast('IONQUSDT');
-    expect(calls.filter((u) => u.includes('aggTrades?symbol=IONQUSDT&limit=100')).length).toBe(2);
+    await seed.seedLast('REENTUSDT');
+    expect(calls.filter((u) => u.includes('aggTrades?symbol=REENTUSDT&limit=100')).length).toBe(2);
   });
 });
 
@@ -114,10 +119,10 @@ describe('체결 ID 기준: aggTrade는 l(마지막 개별 체결 ID), a(묶음 
     S.putLastTrade('IDCHKUSDT', 10.1, T, 501);
     expect(S.get('IDCHKUSDT')).toMatchObject({ px: 10.1, tid: 501 });
     // 고장 감시: 티커 L=501(개별 ID) = 받은 체결 501 → 앞섬 아님(a=10과 비교했다면 앞섬으로 잘못 판단)
-    const before = S.debugGaps().resub;
+    const before = G.debugGaps().resub;
     ws.msg('idchkusdt@aggTrade', { e: 'aggTrade', s: 'IDCHKUSDT', p: '10.10', T: T + 1, a: 11, f: 501, l: 501 });
     ws.msg('idchkusdt@ticker', { e: '24hrTicker', s: 'IDCHKUSDT', c: '10.10', E: T + 2, q: '1', L: 501 });
     vi.advanceTimersByTime(6_000);
-    expect(S.debugGaps().resub).toBe(before);
+    expect(G.debugGaps().resub).toBe(before);
   });
 });

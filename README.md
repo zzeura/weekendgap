@@ -27,7 +27,7 @@
 - 본장(미국·한국 정규장) 중에는 가격 아래 "지금은 정규장 거래 중 · 이 가격은 해외 선물 기준이에요".
 - "최근 24시간 저 — 고" 범위 막대(현재 위치 점): 이미 받은 차트 캔들 + 실시간 값(추가 요청 없음). 주말 고가·저가 줄은 없앰.
 - 차트 기준선 라벨: 선이 지나가지 않는 위/아래로 자동 이동, 둘 다 겹치면 카드 배경색 띠.
-- 펀딩비: 바이낸스 주식 선물도 프리미엄 항목이 있어(이자 항목만 0%, ±2% 상한, Binance Academy) 0이 아니므로 표시 유지.
+- 펀딩비: 화면에 표시하지 않는다(2026-12 제거, `@markPrice` 구독도 안 함). 선물가가 현물과 달라지는 이유로서의 개념 설명만 가격 안내 페이지에.
 - 진단: `?debug=1`이면 구석 패널(환율·출처, 기준가 출처 확정/서버/추정, 마지막 체결, 스트림 연결·구독 수). `src/client/debug.ts`는 그때만 동적 import.
 - 기준가: cron은 지수를 먼저, 마감 후 45분(9회)까지 재시도. 홈은 페이지를 연 채 마감이 지나면 새 마감 기준으로 바꾸고, 지수 타일도 관심종목처럼 브라우저 계산(HL 1분봉)으로 채움. 마감 30초(빌드는 60초) 안에는 1분봉 미확정이라 계산하지 않음.
 - 빌드 예산: 초과 시 모듈별 gzip 크기와 `scripts/budget-baseline.json` 대비 증감 출력(의도한 증가는 `node scripts/check-budget.mjs --update-baseline`). 종목 수에 비례하는 데이터는 모두 JSON(`<script type=application/json>`, 정적 .json)으로, Functions `/api/base/submit`도 universe를 번들 대신 `/venues.json`에서 읽음.
@@ -70,7 +70,7 @@ src/
   lib/                 순수 로직(브라우저·빌드·Worker 공용)
     market.ts          정규장 시간·서머타임·휴장일 → 기준가 시각
     market-session.ts  장 상태·다음 개장(모든 화면 시간 문구)
-    price.ts           대표가(거래대금 가중 중앙값)·괴리·유동성·갭·펀딩·스프레드
+    price.ts           대표가(거래대금 가중 중앙값)·괴리·유동성·스프레드
     search.ts          검색 매칭/정렬(티커 > 접두어 > 포함 > 초성, 별칭)
     data.ts            universe + 스냅샷 → 페이지 뷰 모델
   client/              브라우저 스크립트(아일랜드)
@@ -93,7 +93,7 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 | 용도 | 출처 | 비고 |
 |---|---|---|
 | 시세 | Hyperliquid HIP-3 `POST /info` (`perpDexs`, `metaAndAssetCtxs`, `candleSnapshot`, `l2Book`), WS `allMids{dex}`·`activeAssetCtx`·`trades`·`l2Book` | dex 10개 중 활성 주식은 xyz·io·para. `isDelisted` 코인은 제외 |
-| 시세 | Binance USDⓈ-M: `contractType=TRADIFI_PERPETUAL` + `underlyingType ∈ {EQUITY, KR_EQUITY}` | WS는 `/market`(aggTrade·ticker·miniTicker·markPrice·kline)과 `/public`(bookTicker·depth)으로 나뉨(레거시 경로는 2026-04-23 종료). 이 사이트는 `/market`만 씀 |
+| 시세 | Binance USDⓈ-M: `contractType=TRADIFI_PERPETUAL` + `underlyingType ∈ {EQUITY, KR_EQUITY}` | WS는 `/market`(aggTrade·ticker·miniTicker·markPrice·kline)과 `/public`(bookTicker·depth)으로 나뉨(레거시 경로는 2026-04-23 종료). 이 사이트는 `/market`의 aggTrade·ticker·miniTicker + `/public` bookTicker(카드 호가)만 씀 |
 | 환율 | 하이퍼리퀴드 `xyz:KRW` 오라클(공식 API meta에 상장·비상장폐지일 때만) → ECB 기준환율(Frankfurter) → Upbit KRW-USDT(마지막 대체, "USDT 기준(김프 포함)") | trade[XYZ] 한국 종목 오라클이 "실시간 USD/KRW"로 환산(docs.trade.xyz). 비공식 API(두나무)는 2026-12-08에 뺌. 주말엔 금요일 마지막 값 |
 | 미국 전체 종목 | SEC `company_tickers_exchange.json` (User-Agent 필수, `SEC_USER_AGENT`로 변경 가능) | Nasdaq/NYSE/CBOE/TXSE |
 | 한국 전체 종목 | OpenDART `corpCode.xml` + `company.json`(corp_cls Y·K = 현재 유가·코스닥 상장), `DART_API_KEY` 필요 | 출처: 금융감독원 OpenDART |
@@ -147,7 +147,7 @@ Cloudflare Workers는 아시아에서 실행해도(리전 힌트로 서울 ICN �
 - 기준가는 ① Worker D1 기록 → ② 빌드 시 1분 캔들 → ③ 방문자 브라우저가 1분 캔들 직접 조회 순으로 채웁니다.
 
 ### 거래소 호출 원칙 (2026-12-06 Binance IP 차단 이후)
-- 가격·지수가·펀딩·호가·거래대금은 **WebSocket으로만** 받는다(REST 0회). 거래소 REST는 부가 데이터에만: 종목 페이지 차트 캔들 1회(Binance weight 1, 15분 캐시), 기준가 추정(weight 1)
+- 가격·호가·거래대금은 **WebSocket으로만** 받는다(REST 0회). 거래소 REST는 부가 데이터에만: 종목 페이지 차트 캔들 1회(Binance weight 1, 15분 캐시), 기준가 추정(weight 1)
 - 418/429를 받으면 해제 시각까지 그 거래소 REST를 부르지 않는다(`src/lib/exrest.ts`, localStorage `wg:ban:<거래소>`)
 - **Binance 방식 기준가 크라우드 확정**: 서버는 Binance에 막혀 있으므로 브라우저가 구한 값(체결가 `klines` 1분봉 종가, 직전 마감 시각, `kind:'last'`)을 `POST /api/base/submit`으로 모은다. 같은 종목·마감 시각에 **서로 다른 IP 2건 이상이 0.01% 이내로 일치**하면 D1 `closes`에 확정(`src=crowd:bn:last:*`, 옛 `crowd:bn:index:*`, 이미 있으면 덮어쓰지 않음)하고 `/api/base`에 반영. IP당 분당 20건, 현재 마감 시각이 아니면 거부, IP는 해시로만 저장(14일 후 삭제)
 - 홈은 기준가가 빈 Binance 종목 중 **화면에 보이는 행만** 보충한다(페이지당 분당 10건, 간격 300ms, 차단 기록 시 중단)

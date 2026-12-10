@@ -20,7 +20,8 @@
     "cron:ci": "npm test && wrangler d1 migrations apply weekendgap --remote -c workers/cron/wrangler.toml && wrangler deploy -c workers/cron/wrangler.toml",
     "check:tape-nav": "node scripts/check-tape-nav.mjs",
     "check:home-rows": "node scripts/check-home-rows.mjs",
-    "check:tape-book": "node scripts/check-tape-book.mjs"
+    "check:tape-book": "node scripts/check-tape-book.mjs",
+    "check:calls": "node scripts/check-calls.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

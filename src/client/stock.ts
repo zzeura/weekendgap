@@ -16,7 +16,7 @@ import { venueShort, dupEx } from '../lib/venues';
 import { API_BASE } from '../config';
 import type { BaseMethod } from '../lib/base';
 import type { Tab } from './candles';
-import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, onGapRest, isOld, isFresh, type Val } from './store';
+import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, isOld, isFresh, type Val } from './store';
 import { headDead } from '../lib/feedplan';
 import { tradeClock, stlFit } from './stl';
 import { seed24, seedLast, restDiag } from './seed24';
@@ -89,11 +89,12 @@ onPage('stock', (root) => {
   const releases = new Map<string, () => void>();
   // Binance 종목: 첫 값 + 24h 거래대금은 그 심볼 ticker/24hr 1회(seed24.ts)
   // 값이 없거나·거래대금이 없거나·놓친 사이가 있으면(숨김 복귀 등) 스토어가 부른다: 거래대금(ticker/24hr) + 가격·시각 한 쌍(ticker/price)
-  onDetailRefresh((s) => { seed24(s); seedLast(s); });
-  onGapRest(seedLast); // 체결 스트림 고장 보정(store.ts 고장 감시)
+  // 메인이 아닌 Binance 거래소(venue)는 ticker/24hr만(첫 값 = lastPrice, 체결 시각 없음)
+  onDetailRefresh((s, m) => { if (m < 2) seed24(s); if (m) seedLast(s); });
   // 진입(직접·사이트 내 이동) 때마다 최근 체결 1건: 첫 줄에 실제 마지막 체결 시각·가격을 바로(seed24.ts seedLast)
   for (const x of q.venues) if (x.ex === 'bn' && x.sym === (q.head ?? '')) seedLast(x.sym);
-  const sub = (v: V) => { if (!releases.has(v.sym)) releases.set(v.sym, watch(v, 'detail', onTick)); };
+  // 메인 = detail(체결·티커·최근 체결 REST·카드), 나머지 = venue(체결·티커만: 메인 대비 %·거래대금)
+  const sub = (v: V) => { if (!releases.has(v.sym)) releases.set(v.sym, watch(v, v.sym === headSym ? 'detail' : 'venue', onTick)); };
   b.add(() => { for (const r of releases.values()) r(); });
 
   let shown = false, lastRep: number | null = null, lostAt = 0;
@@ -120,7 +121,7 @@ onPage('stock', (root) => {
       reportFirstPrice(performance.now() - pageStart(), vOf(headSym).ex, startedWithMemory ? 'memory' : v.kind, entryMode());
       // 첫 가격을 보인 뒤 유휴 시간에: 다른 거래소 구독 + 차트
       const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 200));
-      idle(() => { for (const x of byVol) sub(x); loadChart(); loadTape(); });
+      idle(() => { for (const x of byVol) sub(x); loadChart(); loadTape(); if (q.venues.some((x) => x.ex === 'bn')) import('./gap-watch').then((m) => m.startGapWatch({ main: seedLast, venue: seed24 })); });
     }
     lastRep = v.px;
     lostAt = 0;
@@ -182,6 +183,8 @@ onPage('stock', (root) => {
     const alt = byVol.find((x) => x.sym !== headSym && get(x.sym) && !(x.ex === 'bn' && isBinanceDown()));
     if (!alt) { for (const x of byVol) sub(x); return; }
     headSym = alt.sym;
+    // 새 메인으로 올림: detail 구독(최근 체결 REST·카드 체결)으로 바꾸고 그 다음 이전 단계 해제(스트림은 끊기지 않는다)
+    if (alt.ex === 'bn') { const r = releases.get(alt.sym); releases.set(alt.sym, watch(alt, 'detail', onTick)); r?.(); seedLast(alt.sym); }
     for (const li of root.querySelectorAll<HTMLElement>('.exl li')) li.querySelector('.mainb')?.remove();
     const li = root.querySelector(`.exl li[data-sym="${CSS.escape(alt.sym)}"] b`);
     li?.insertAdjacentHTML('afterend', `<span class="mainb">${C.main}</span>`);
@@ -200,7 +203,6 @@ onPage('stock', (root) => {
     const set = (f: string, t: string) => { const n = li.querySelector(`[data-f=${f}]`); if (n && n.textContent !== t) n.textContent = t; };
     pairSet(li.querySelector('[data-f=px]'), fmtU(v.px), fmtK(v.px));
     set('vol', v.vol ? compactUsd(v.vol) : '—');
-    set('f', v.f === null ? '—' : `${v.f > 0 ? '+' : v.f < 0 ? '−' : ''}${Math.abs(v.f * 100).toFixed(3)}%`);
     const vh = li.querySelector<HTMLElement>('[data-f=vh]');
     const h = get(headSym);
     if (vh) {

@@ -1,7 +1,7 @@
 // 모든 페이지 공통(한 번만 실행, 사이트 내 이동에도 유지): 테마, 관심 별, 통화 토글, 검색, 뒤로/검색 버튼,
-// 종목 링크 미리 구독(pointerdown·hover), 용어 ⓘ, PWA(서비스워커·홈 화면 추가 안내).
+// 종목 링크 미리 구독(pointerdown·hover, REST 없음)·누를 때 진입 REST, 용어 ⓘ, PWA(서비스워커·홈 화면 추가 안내).
 import { get, set, syncStars, toggleWatch } from './prefs';
-import { watch, type Ex } from './store';
+import { watch, warm, type Ex } from './store';
 import { applyInternalParam } from '../lib/internal';
 import { watchInternalMark } from './internal-mark';
 // 첫 가격과 무관한 기능은 필요할 때 불러온다(동적 import): 검색(포커스·첫 입력·'/' 키), 용어 ⓘ, PWA 안내
@@ -79,20 +79,30 @@ document.addEventListener('keydown', (e) => {
 
 // ── 종목 링크 미리 구독: 누르기 시작(모바일)·마우스 올림(데스크톱) 순간 헤드라인 거래소를 구독해 두면
 //    도착한 페이지가 같은 소켓에서 받은 실시간 값을 바로 보여 준다. 쓰지 않으면 10초 뒤 해제.
+//    거래소 REST: 마우스 올림·마우스 누르기 시작은 부르지 않는다(pre). 터치 누르기 시작은 지금처럼 값이 없을 때만(detail → store refresh):
+//    손을 떼기(click)까지 기다리면 첫 가격이 늦어지므로. 실제로 누르면(click) 진입 REST를 바로(warm)
 const pre = new Set<string>();
 function prefetch(e: Event) {
   const a = (e.target as Element).closest?.<HTMLElement>('[data-h]');
   const h = a?.dataset.h;
-  if (!h || pre.has(h)) return;
+  const touch = e.type === 'pointerdown' && (e as PointerEvent).pointerType !== 'mouse';
+  const id = `${touch ? 'd' : 'p'}${h}`;
+  if (!h || pre.has(id)) return;
   const i = h.indexOf(':');
   const ex = h.slice(0, i) as Ex, sym = h.slice(i + 1);
   if (ex !== 'hl' && ex !== 'bn') return;
-  pre.add(h);
-  const release = watch({ ex, sym }, 'detail');
-  setTimeout(() => { release(); pre.delete(h); }, 100);
+  pre.add(id);
+  const release = watch({ ex, sym }, touch ? 'detail' : 'pre');
+  setTimeout(() => { release(); pre.delete(id); }, 100);
 }
 document.addEventListener('pointerdown', prefetch, { passive: true });
 document.addEventListener('mouseover', prefetch, { passive: true });
+// 실제로 누름(이동 확정): 진입 REST를 바로(store.ts warm). 사이트 내 이동일 때만 = 라우터(document 클릭)가 가로챈 클릭(defaultPrevented).
+// 새 탭(수정 키)·라우터를 불러오기 전(전체 새로 고침: 도착 페이지 <head>가 부른다)·링크 안 버튼(별 등)은 건너뛴다. window라 라우터 다음에 실행
+addEventListener('click', (e) => {
+  const t = e.target as Element, h = t.closest?.<HTMLElement>('a[data-h]')?.dataset.h;
+  if (e.defaultPrevented && h?.[0] === 'b' && !t.closest('button')) warm(h.slice(3));
+});
 
 // ── 용어 ⓘ 팝오버(문서 위에 겹쳐 띄움, 레이아웃 이동 없음) — 처음 누를 때 불러온다
 document.addEventListener('click', (e) => {

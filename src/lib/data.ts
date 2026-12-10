@@ -31,7 +31,7 @@ export interface StockVM extends Stock {
   rep: number | null; chg: number | null; vol: number;
   /** 기준가 근사 방식과 표시용 실측 최대 오차(%). hlx는 미측정(null) */
   bm: BaseMethod; baseErr: number | null;
-  gap: number | null; funding: number | null; spread: number | null; thin: boolean;
+  spread: number | null; thin: boolean;
   base: number | null; baseTs: number | null; baseSrc: string | null;
   /** 기준 시점 고정 환율(한국 상장 FX 중립, src/lib/format.ts rateFor). 없으면 null → 지금 환율 */
   baseFx: number | null;
@@ -75,7 +75,7 @@ function vm(s: Stock): StockVM {
     rep,
     chg: rep !== null && base !== null ? change(rep, base) : null,
     vol,
-    gap: h && h.ox ? h.px / h.ox - 1 : null, funding: h?.f ?? null, spread: h?.sp ?? null,
+    spread: h?.sp ?? null,
     thin: h?.sp != null && h.sp > THIN_SPREAD,
     bm, baseErr: bm === 'hlx' ? null : BASE_ERR_MAX[lst][bm][LEVERAGED_EXTRA.includes(s.t) || LEVERAGED_RE.test(s.en) ? 'lev' : 'reg'],
     base, baseTs: q?.baseTs ?? null, baseSrc: q?.baseSrc ?? null, baseFx: q?.baseFx ?? null,

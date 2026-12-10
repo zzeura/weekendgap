@@ -11,3 +11,13 @@ export function diffStreams(sent: Set<string>, wanted: string[], hidden: boolean
 export function pickNewer(cur: { xt: number } | null, rest: { xt: number }): 'rest' | 'keep' {
   return cur && rest.xt < cur.xt ? 'keep' : 'rest';
 }
+
+/**
+ * 짧은 숨김(탭 전환 등): 15초 안에 돌아오면 구독을 유지하고(메시지는 저장소에 받되 화면 갱신만 멈춤) 복귀 때 REST 보정을 하지 않는다.
+ * 단 그 사이 메시지를 정말 계속 받았을 때만: 소켓 재연결 없음 + 수신 공백(앱 ping 5초마다 응답이 오므로 평소 5초 이내)이 8초 이하.
+ * iOS처럼 숨김 중 페이지가 얼면 타이머·메시지가 멈춰 공백이 생긴다 → 지금처럼 REST로 맞춘다. 15초가 넘으면 지금처럼 구독 해제·복귀 때 보정
+ */
+export const SHORT_HIDE_MS = 15_000, HIDE_GAP_OK_MS = 8_000;
+export function hideContinuous(s: { hiddenMs: number; long: boolean; maxGapMs: number; reconnected: boolean }): boolean {
+  return !s.long && s.hiddenMs <= SHORT_HIDE_MS && s.maxGapMs <= HIDE_GAP_OK_MS && !s.reconnected;
+}

@@ -2,7 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import dexes from '../../../data/dexes.json';
 import { liveStocks } from '../../lib/data';
-import { DIVERGENCE_THRESHOLD, LIQ_LOW_USD, THIN_SPREAD, BASE_ERR_MAX } from '../../config';
+import { DIVERGENCE_THRESHOLD, LIQ_LOW_USD, BASE_ERR_MAX } from '../../config';
 import exp from '../../../data/base-experiment.json';
 const E = exp as any;
 const f3 = (x: number) => `${x.toFixed(3)}%`;
@@ -33,7 +33,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       </ul>
 
       <h2 id="realtime">실시간 갱신</h2>
-      <p>가격은 서버를 거치지 않고 <b>방문자 브라우저가 거래소에 직접</b> 받아요(레이트리밋이 IP 단위이고, Binance는 미국 IP를 차단하기 때문). 페이지마다 Hyperliquid WebSocket 1개와 Binance WebSocket 1개(<code>/market</code>: 종목 페이지는 체결(aggTrade)·티커·펀딩, 목록은 전 종목 미니 티커 하나)를 써요. Binance에 연결할 수 없으면 Binance 값은 조용히 빼고 Hyperliquid만으로 계산해요.</p>
+      <p>가격은 서버를 거치지 않고 <b>방문자 브라우저가 거래소에 직접</b> 받아요(레이트리밋이 IP 단위이고, Binance는 미국 IP를 차단하기 때문). 페이지마다 Hyperliquid WebSocket 1개와 Binance WebSocket 1개(<code>/market</code>: 종목 페이지는 체결(aggTrade)·티커, 목록은 전 종목 미니 티커 하나)를 써요. Binance에 연결할 수 없으면 Binance 값은 조용히 빼고 Hyperliquid만으로 계산해요.</p>
       <ul>
         <li>가격은 WebSocket으로 받아요(서버 저장값·브라우저 저장값을 가격으로 쓰지 않음). Binance 체결 스트림은 체결이 있을 때만 오므로, 페이지에 들어올 때 거래소 REST로 최근 체결가를 한 번 받아 바로 보여 줘요(목록은 전 종목 1회, 종목 페이지는 그 종목 1회·거래대금 포함, 같은 탭 60초 안에는 다시 받지 않음). 첫 값이 오기 전에는 빈 자리(스켈레톤)로 둬요.</li>
         <li>종목 페이지는 메인 거래소만 먼저 연결하고, 다른 거래소는 첫 가격 표시 뒤에 연결해요. 사이트 안에서 이동하면 연결과 받은 값을 그대로 이어 써요.</li>
@@ -92,11 +92,10 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
         <tr><td>Nasdaq·Yahoo 공개 페이지</td><td>비공식 API로 약관상 자동 수집·재게시 불가(실험 비교용으로만 조회, 저장·표시하지 않음)</td></tr>
       </tbody></table></div>
 
-      <h2 id="metrics">거래소별 가격: 거래대금·펀딩비·메인 대비</h2>
+      <h2 id="metrics">거래소별 가격: 거래대금·메인 대비</h2>
       <p>종목 페이지의 거래소별 가격은 거래소마다 따로 보여 줘요(합치거나 평균하지 않음).</p>
       <ul>
         <li><b>거래대금</b>: 최근 24시간 거래대금(Binance <code>@ticker</code>, Hyperliquid <code>activeAssetCtx</code>). 체결이 있을 때만 오는 값이라 거래가 적으면 잠시 "—"로 보여요.</li>
-        <li><b>펀딩비</b>: 거래소가 보내는 정산 주기당 비율 그대로(Binance 종목별 4·8시간, Hyperliquid 1시간). 0이면 0.000%로 표시해요.</li>
         <li><b>메인 대비</b> = 그 거래소 선물가 ÷ 메인 거래소 선물가 − 1.</li>
       </ul>
 
@@ -128,7 +127,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <h2 id="formula">Formula</h2>
       <p>Price = each exchange's latest trade, the same number its app shows in the header (Binance: last trade; Hyperliquid: the header Mark price), from the top-24h-volume exchange. Change = price / base − 1, where base is the estimated last regular-session close (DST and holidays applied); it can differ from the exchange app's 24h change. Indices are shown in points.</p>
       <h2 id="metrics">Exchange table</h2>
-      <p>The exchange table on each stock page shows these per venue (not combined). vs Index = mark / oracle − 1. Funding annualized (HL hourly × 8,760; Binance × 24/interval × 365). Spread = (ask − bid) / mid; above {(THIN_SPREAD * 100).toFixed(1)}% is shown in orange.</p>
+      <p>The exchange table on each stock page shows each venue separately (not combined): 24h volume, and vs main = that venue's futures price ÷ the main venue's futures price − 1.</p>
       <h2 id="realtime">Realtime</h2>
       <p>Your browser connects directly to the exchanges; no server relay. If Binance is unreachable, its prices are dropped silently.</p>
       <h2 id="limits">Limitations</h2>

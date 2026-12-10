@@ -14,7 +14,7 @@ import { TAPE_COPY } from '../lib/copy';
 import { compactUsd, type Lang, type Dir } from '../lib/format';
 import { kstHMS } from '../lib/bn-trade';
 import { Tape, ROWS, fmtQ, HOLD_MS, rowTone } from '../lib/tape';
-import { watch, sink, pend, recentRest, subSince, connected, onState, type VenueRef } from './store';
+import { watch, sink, pend, recentRest, subSince, connected, onState, hideCont, type VenueRef } from './store';
 import { restDiag } from './seed24';
 import { seedBook } from './book-seed';
 import type { Tr } from '../lib/tape';
@@ -117,7 +117,8 @@ export function startTape(o: TapeOpts): () => void {
     holdOff(); if (!hl) holdOff = clock.after(HOLD_MS + 50, render);
   };
   offs.push(() => holdOff());
-  const onVis = () => { if (document.hidden) lostAt = Date.now(); else resync(); };
+  // 짧은 숨김(15초 안)이고 그 사이 수신이 이어졌으면(store.ts hideCont) 받은 체결·호가가 그대로 최신: 다시 맞추지 않고 그리기만
+  const onVis = () => { if (document.hidden) lostAt = Date.now(); else if (hideCont()) render(); else resync(); };
   document.addEventListener('visibilitychange', onVis);
   offs.push(() => document.removeEventListener('visibilitychange', onVis));
   offs.push(onState(() => {

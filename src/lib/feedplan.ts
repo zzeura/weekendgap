@@ -6,8 +6,8 @@ export const HL_WS = 'wss://api.hyperliquid.xyz/ws';
 export const BN_WS = (path: 'market' | 'public') => `wss://fstream.binance.com/${path}/stream`;
 
 // 대표가 = 각 거래소 화면 헤더와 같은 값:
-//  - Binance: 최근 체결가(공식 라우팅: /market = aggTrade·ticker·miniTicker·markPrice·kline 등 일반 시세, /public = bookTicker·depth 고빈도 호가)
-//    · 종목 페이지(detail): /market <sym>@aggTrade(체결 즉시) + <sym>@ticker(c = 마지막 체결가, 24h 거래대금) + <sym>@markPrice@1s(펀딩·진단용, 대표가 아님)
+//  - Binance: 최근 체결가(공식 라우팅: /market = aggTrade·ticker·miniTicker·kline 등 일반 시세, /public = bookTicker·depth 고빈도 호가)
+//    · 종목 페이지(detail): /market <sym>@aggTrade(체결 즉시) + <sym>@ticker(24h 거래대금·체결 고장 감시). 마크가·펀딩(markPrice)은 쓰지 않아 구독하지 않는다
 //    · 목록(row): 화면 근처 행만 /market <sym>@miniTicker(c = 마지막 체결가, q = 24h 거래대금). 전 종목 배열은 쓰지 않는다
 //    · 체결 스트림은 체결이 있을 때만 오므로 첫 값은 REST ticker/price(전 종목 1회): 체결이 뜸한 종목도 바로 값이 있다. 움직인 종목 순위도 이 결과로
 //  - Hyperliquid: activeAssetCtx.markPx(웹 화면 헤더의 "Mark"). 체결가로 바꾸지 않은 이유: trades 구독 직후 최근 체결을 준다는 내용이 공식 문서에 없고, 가격 REST는 금지라 첫 값을 바로 못 받는다
@@ -19,7 +19,6 @@ export const BN_T24 = 'https://fapi.binance.com/fapi/v1/ticker/24hr';
  *  최신 1건 = 대표 가격·체결 시각, 나머지 = "실시간 거래" 카드 체결 목록·최근 5분 집계. ticker/price의 time은 실측 평균 2.8초·최대 7초 늦어서(2026-12-09) 이것으로 */
 export const BN_AGG = 'https://fapi.binance.com/fapi/v1/aggTrades';
 export const BN_AGG_LIMIT = 100;
-export const bnMark = (sym: string) => `${sym.toLowerCase()}@markPrice@1s`;
 export const bnTicker = (sym: string) => `${sym.toLowerCase()}@ticker`;
 export const bnTrade = (sym: string) => `${sym.toLowerCase()}@aggTrade`;
 export const bnMini = (sym: string) => `${sym.toLowerCase()}@miniTicker`;

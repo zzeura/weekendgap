@@ -59,10 +59,12 @@ describe('놓친 사이 맞추기(Binance 목록 행)', () => {
     expect(v.px).toBe(15);
     expect(st.isOld(v)).toBe(false);
 
-    // ── 숨김: 구독 해제(수신 자체 중단), 숨김 중 메시지는 반영 안 됨
+    // ── 숨김: 15초 동안은 구독 유지(짧은 숨김), 지나면 구독 해제(수신 자체 중단), 해제 뒤 메시지는 반영 안 됨
     sent.length = 0;
     setHidden(true);
     await vi.advanceTimersByTimeAsync(300);
+    expect(sent.some((m) => m.method === 'UNSUBSCRIBE')).toBe(false);
+    await vi.advanceTimersByTimeAsync(15_000);
     expect(sent.some((m) => m.method === 'UNSUBSCRIBE' && m.params.includes('qausdt@miniTicker'))).toBe(true);
     mini(99, 999_999);
     expect(st.last('QAUSDT')?.px).toBe(15);
