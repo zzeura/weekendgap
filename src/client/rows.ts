@@ -11,6 +11,7 @@ import { liveChg } from './state';
 import { bag } from './page';
 import { lastClose } from '../lib/market';
 import * as clock from './clock';
+import { liveSync } from '../lib/live-rows';
 
 /** hv 행: [이름, 상장시장, 종류, 기준가, 기준시각, 헤드라인 "ex:sym", 다른 거래소 "ex:sym,…"(거래대금 순), 로고, 레버리지, 기준가방식, 펀딩주기] */
 /** [이름, 상장, 종류, 기준가, 기준 시각, 헤드라인, 다른 거래소, 0, 레버리지, 기준가 방식, 펀딩 주기, 기준 시점 환율(0 = 없음)] */
@@ -164,10 +165,24 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     clearTimeout(t0);
     t0 = window.setTimeout(resync, subs.size ? 250 : 0); // 첫 구독은 바로(첫 가격 지연 없음)
   }, { rootMargin: `${innerHeight}px 0px` });
-  b.add(() => { io.disconnect(); clearTimeout(t0); for (const t of [...subs.keys()]) unsub(t); });
+  // ── 지금 화면에 보이는 행(여유 없음)만 체결 스트림을 더한다(Binance aggTrade: 체결 즉시 가격). 화면 근처(위아래 한 화면)는 위 miniTicker 그대로.
+  //    웹소켓 연결은 늘지 않는다(같은 /market 소켓에 구독만). 화면 그리기는 스토어가 프레임당 1회로 묶는다. src/lib/live-rows.ts
+  const lives = new Map<string, () => void>();
+  const live = liveSync({
+    ok: (t) => !!hv.q[t] && venueOf(hv.q[t]).ex === 'bn',
+    sub: (t) => { const v = venueOf(hv.q[t]); lives.set(t, watch({ ex: v.ex, sym: v.sym }, 'live')); },
+    unsub: (t) => { lives.get(t)?.(); lives.delete(t); },
+  });
+  const visEl = new Set<Element>();
+  const io2 = new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) visEl.add(e.target); else visEl.delete(e.target);
+    live.update(new Set([...visEl].map((e) => seen.get(e)!).filter(Boolean)));
+  });
+  b.add(() => { io.disconnect(); io2.disconnect(); clearTimeout(t0); live.dispose(); for (const t of [...subs.keys()]) unsub(t); });
   const scan = () => {
     const gone = new Set<string>();
-    for (const [el, t] of seen) if (!el.isConnected) { io.unobserve(el); seen.delete(el); inView.delete(el); gone.add(t); }
+    for (const [el, t] of seen) if (!el.isConnected) { io.unobserve(el); io2.unobserve(el); seen.delete(el); inView.delete(el); visEl.delete(el); gone.add(t); }
+    if (gone.size) live.update(new Set([...visEl].map((e) => seen.get(e)!).filter(Boolean)));
     for (const t of gone) recount(t);
     if (gone.size) { clearTimeout(t0); t0 = window.setTimeout(resync, 250); }
     for (const el of scope()) {
@@ -175,6 +190,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
       if (seen.has(el) || !hv.q[t]) continue;
       seen.set(el, t);
       io.observe(el);
+      io2.observe(el);
       paintBase(t);
     }
   };

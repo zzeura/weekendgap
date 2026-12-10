@@ -5,6 +5,7 @@ import StockRow from '../StockRow.astro';
 import { liveStocks, krStocks, usStocks, snapshot, hvRow } from '../../lib/data';
 import { hasIcon } from '../../lib/icons';
 import type { Lang } from '../../lib/format';
+import { copy } from '../../lib/copy';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const ko = lang === 'ko';
@@ -21,7 +22,7 @@ const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(liveStocks.map((s) => {
       <h2 class="sec-h" id="h-us">{ko ? '미국 종목 · 거래대금 순' : 'US · by volume'}</h2>
       <ul class="list card">{usStocks.map((s) => <StockRow s={s} lang={lang} />)}</ul>
     </section>
-    <nav class="mk-l sec" aria-label={ko ? '시장별로 보기' : 'By market'}><a href={`/${lang}/us`}>{ko ? '미국주식 주말 시세' : 'US stocks on weekends'}</a><a href={`/${lang}/kr`}>{ko ? '한국주식 주말 시세' : 'Korean stocks on weekends'}</a></nav>
+    <nav class="mk-l sec" aria-label={ko ? '시장별로 보기' : 'By market'}><a href={`/${lang}/us`}>{copy(lang).home.usLink}</a><a href={`/${lang}/kr`}>{copy(lang).home.krLink}</a></nav>
   </div>
   <script type="application/json" id="hv" set:html={JSON.stringify(hv)} />
   <script>

@@ -1,5 +1,5 @@
 ---
-import { t, INTERNAL_COPY } from '../lib/copy';
+import { t, copy, INTERNAL_COPY } from '../lib/copy';
 import type { Lang } from '../lib/format';
 import { iconCount } from '../lib/icons';
 const logos = iconCount() > 0;
@@ -15,8 +15,8 @@ const otherHref = `/${other}${path && path !== '/' ? path : ''}`;
   <p><a href={`/${lang}/methodology#sources`}>{d.sources}</a>{logos && <Fragment> · <a href="https://logo.dev" rel="noopener" target="_blank">Logos provided by Logo.dev</a></Fragment>}</p>
   <nav aria-label="footer">
     <a href={`/${lang}/stocks`}>{lang === 'ko' ? '전체 종목' : 'All tickers'}</a>
-    <a href={`/${lang}/us`}>{lang === 'ko' ? '미국주식' : 'US stocks'}</a>
-    <a href={`/${lang}/kr`}>{lang === 'ko' ? '한국주식' : 'Korean stocks'}</a>
+    <a href={`/${lang}/us`}>{copy(lang).home.usLink}</a>
+    <a href={`/${lang}/kr`}>{copy(lang).home.krLink}</a>
     <a href={`/${lang}/methodology`}>{d.methodology}</a>
     <a href={`/${lang}/accuracy`}>{d.accuracy}</a>
     <a href={`/${lang}/privacy`}>{d.privacy}</a>

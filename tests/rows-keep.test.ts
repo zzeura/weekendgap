@@ -24,8 +24,9 @@ function cls(init: string[]) {
   return { contains: (c: string) => s.has(c), add: (c: string) => void s.add(c), remove: (...c: string[]) => c.forEach((x) => s.delete(x)) };
 }
 let els: ReturnType<typeof row>[] = [];
-let io: (es: { isIntersecting: boolean; target: unknown }[]) => void = () => {};
-const see = (el: unknown, on: boolean) => io([{ isIntersecting: on, target: el }]);
+// 관찰자가 여럿(화면 근처·지금 보임)이어도 모두에게 알린다(실제 브라우저처럼)
+const ios: ((es: { isIntersecting: boolean; target: unknown }[]) => void)[] = [];
+const see = (el: unknown, on: boolean) => ios.forEach((f) => f([{ isIntersecting: on, target: el }]));
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 beforeAll(() => {
@@ -43,7 +44,7 @@ beforeAll(() => {
   vi.stubGlobal('sessionStorage', mem());
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
-  vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof io) { io = cb; } observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('IntersectionObserver', class { constructor(cb: (typeof ios)[number]) { ios.push(cb); } observe() {} unobserve() {} disconnect() {} });
 });
 
 describe('목록 행 가격 유지(체결이 전혀 없는 종목)', () => {

@@ -16,7 +16,8 @@ import { venueShort, dupEx } from '../lib/venues';
 import { API_BASE } from '../config';
 import type { BaseMethod } from '../lib/base';
 import type { Tab } from './candles';
-import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, isOld, isFresh, type Val } from './store';
+import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, isOld, isFresh, receiving, type Val } from './store';
+import { tabTitle, nextTitleAt } from '../lib/tab-title';
 import { headDead } from '../lib/feedplan';
 import { tradeClock, stlFit } from './stl';
 import { seed24, seedLast, restDiag } from './seed24';
@@ -147,7 +148,27 @@ onPage('stock', (root) => {
     } else if (chg && chg.textContent !== '—') { chg.textContent = '—'; chg.className = 'pchg flat'; delete chg.dataset.v; }
     mini(v.px);
     status();
+    title();
   }
+
+  // ── 탭 제목 실시간: "{가격} {등락률} {종목명} | 주말갭"(src/lib/tab-title.ts), 최대 1초에 한 번.
+  //    실시간이 아니면(끊김·이전 방문 값·60초 넘게 놓친 값·오래 숨겨 구독을 내림) 원래 제목. 숨김 중엔 화면 갱신이 멈추므로 1초 타이머로 읽는다
+  const origTitle = document.title;
+  let ttAt = 0, ttT = 0, hidT = 0, mine = '';
+  function title() {
+    const v = get(headSym);
+    const live = !!v && isFresh(v) && !isOld(v) && connected(vOf(headSym).ex) && receiving();
+    if (!live) { clearTimeout(ttT); ttT = 0; setTitle(origTitle); return; } // 되돌리기는 바로
+    if (ttT) return; // 이미 예약됨: 그때 최신 값으로
+    const now = Date.now(), at = nextTitleAt(ttAt, now);
+    if (at > now) { ttT = window.setTimeout(() => { ttT = 0; title(); }, at - now); return; }
+    ttAt = now;
+    setTitle(tabTitle(origTitle, q.name, { live, px: fmt(v!.px), pct: base ? mv(v!.px).pct : null }));
+  }
+  function setTitle(t: string) { if (document.title !== t) document.title = t; mine = t; }
+  const onVis = () => { clearInterval(hidT); hidT = document.hidden ? window.setInterval(title, 1000) : 0; title(); };
+  b.on(document, 'visibilitychange', onVis);
+  b.add(() => { clearTimeout(ttT); clearInterval(hidT); if (document.title === mine) document.title = origTitle; });
 
   // ── 첫 줄 실시간 출처: 메인 거래소 이름 + 마지막 체결(client/stl.ts). 끊기면 점 회색 + "다시 연결하는 중"(.off)
   function status() {
@@ -159,6 +180,7 @@ onPage('stock', (root) => {
     const vn = venueShort(vOf(headSym), lang, dupEx(q.venues, vOf(headSym).ex));
     if (svn && svn.textContent !== vn) { svn.textContent = vn; fitStl(); }
     if (!ok && shown) {
+      title(); // 끊김: 탭 제목도 원래대로
       // 마지막 값은 "오래된 값"(.old), 10초 넘게 끊기면 스켈레톤
       if (!lostAt) { lostAt = Date.now(); b.add(clock.after(10_500, status)); }
       const px = el('px');

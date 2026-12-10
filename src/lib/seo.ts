@@ -112,18 +112,20 @@ export function stockIntro(s: StockVM, lang: Lang): { h: string; p: string[] } {
 
 // ── 시장 묶음 페이지(/ko/us, /ko/kr) ──────────────────────────────
 export type Bundle = 'us' | 'kr';
+/** 묶음 페이지 큰 제목(h1)·링크 글자: "미국주식 24시간 시세" */
 export const bundleHead = (b: Bundle, lang: Lang) => (lang === 'ko'
-  ? `${b === 'us' ? '미국주식' : '한국주식'} 주말 시세 · 야간 24시간 실시간`
-  : `${b === 'us' ? 'US stocks' : 'Korean stocks'}: weekend & overnight prices, live`);
-export const bundleTitle = (b: Bundle, lang: Lang) => pageTitle(lang, bundleHead(b, lang));
+  ? `${b === 'us' ? '미국주식' : '한국주식'} 24시간 시세`
+  : `${b === 'us' ? 'US stocks' : 'Korean stocks'}, 24-hour prices`);
+/** 묶음 페이지 <title>: "미국주식 24시간 시세 · 주말·야간 실시간 | 주말갭" */
+export const bundleTitle = (b: Bundle, lang: Lang) => pageTitle(lang, `${bundleHead(b, lang)} · ${lang === 'ko' ? '주말·야간 실시간' : 'nights & weekends, live'}`);
 export const bundleDesc = (b: Bundle, lang: Lang, top: string[], n: number) => (lang === 'ko'
   ? `${b === 'us' ? '미국주식' : '한국주식'} 주말 시세와 야간 시세를 24시간 실시간으로 볼 수 있어요. ${top.join('·')} 등 ${n}종목의 해외 거래소 선물 가격을 체결되는 순간 보여줘요.`
   : `${b === 'us' ? 'US' : 'Korean'} stock prices on nights and weekends, live. ${top.join(', ')} and ${n} tickers in all, from offshore futures the moment a trade fills.`);
 export const bundleIntro = (b: Bundle, lang: Lang, n: number): string[] => (lang === 'ko'
   ? b === 'us'
-    ? [`미국 정규장이 닫힌 밤과 주말에도 해외 거래소에서는 미국 주식 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 보여줘요.`,
+    ? [`미국 정규장이 닫힌 야간과 주말에도 해외 거래소에서는 미국 주식 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 보여줘요.`,
       `아래는 거래대금이 큰 미국 종목 순서예요. 전체 ${n}종목은 전체 종목 페이지에서 볼 수 있어요.`]
-    : [`한국거래소 정규장이 끝난 뒤에도 해외 거래소에서는 삼성전자·SK하이닉스 같은 한국 주식 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 원화로 함께 보여줘요.`,
+    : [`한국거래소 정규장이 끝난 야간과 주말에도 해외 거래소에서는 삼성전자·SK하이닉스 같은 한국 주식 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 원화로 함께 보여줘요.`,
       `미국에 상장된 한국 관련 ETF도 함께 모았어요. 공식 시세가 아니라 해외 거래소 선물 가격이에요.`]
   : b === 'us'
     ? [`Offshore venues trade US stock futures 24 hours a day, even when the US market is closed. WeekendGap shows those prices the moment a trade fills.`,

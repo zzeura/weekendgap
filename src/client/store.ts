@@ -30,7 +30,8 @@ export interface VenueRef { ex: Ex; sym: string; dex?: string; fi?: number }
  *  pre = 종목 링크 미리 구독(common.ts: 누르기 시작·마우스 올림). 스트림은 detail과 같고 REST는 부르지 않는다(REST는 실제로 누를 때 warm)
  *  venue = 종목 페이지의 메인이 아닌 거래소(Binance): 체결·티커 스트림만(메인 대비 %·거래대금). 첫 값은 ticker/24hr lastPrice(체결 시각 없음),
  *  최근 체결 REST(aggTrades)·카드 체결 묶음은 메인(detail)만 */
-export type Level = 'row' | 'detail' | 'pre' | 'venue' | 'tape' | 'book';
+/** live = 목록에서 지금 화면에 보이는 행: 체결 스트림만 더한다(Binance aggTrade, 가격 = 체결 즉시). REST·콜백 없음(행 콜백은 row가 이미 받는다) */
+export type Level = 'row' | 'detail' | 'pre' | 'venue' | 'tape' | 'book' | 'live';
 /** vol: 24h 거래대금(USD) */
 /** kind: 이 값을 준 곳(mark = HL markPx, trade = Binance aggTrade, ticker = Binance ticker/miniTicker의 c, rest = 첫 값 REST 최근 체결가). xt: 거래소 시각, tt: 마지막 체결 시각
  *  live: 받은 뒤로 그 스트림을 계속 받고 있음. 구독 해제·숨김·소켓 끊김이면 false(그 사이 체결을 놓쳤을 수 있음) → 다시 볼 때 REST로 맞춘다 */
@@ -171,6 +172,8 @@ const lastRx: Partial<Record<SockKey, number>> = {};
 const off = () => document.hidden && hide.long;
 /** 방금 복귀가 끊김 없이 이어졌는지(그 사이 체결을 모두 받음 → 카드 다시 맞추기·호가 REST 불필요) */
 export const hideCont = () => hide.cont;
+/** 지금 구독·수신 중인지(오래 숨겨 구독을 내린 상태면 false). 탭 제목처럼 숨김 중에도 보이는 곳이 멈춘 값을 남기지 않게 */
+export const receiving = () => !off();
 
 function managed(o: SockOpts): Sock {
   let ws: WebSocket | null = null;
@@ -337,7 +340,9 @@ function bnMessage(m: any) {
     case '24hrTicker': case '24hrMiniTicker':
       putVol(s, +d.q);
       // 체결(aggTrade) 구독 중(종목 페이지 메인·다른 거래소): 티커는 통계·고장 감시만, 대표 가격은 바꾸지 않는다. 목록 행(miniTicker)은 지금처럼 c가 가격
-      if (hasTrade(s)) { if (d.L != null) gw.seen?.(s, +d.L); }
+      // 목록에서 보이는 행만 체결을 받는 심볼(level live)은 티커도 가격에 쓴다: 체결 스트림이 멈춰도(고장 감시는 종목 상세만) 행 가격이 멈추지 않게.
+      // 거래소 시각(E)이 지금 값(마지막 체결 T)보다 늦을 때만 받으므로 체결 즉시 값을 덮지 않는다
+      if (detailTrade(s)) { if (d.L != null) gw.seen?.(s, +d.L); }
       else put(s, 'bn:market', +d.c, 'ticker', +d.E);
       break;
     case 'bookTicker': sink.bk?.(s, +d.b, +d.a, +d.T || +d.E || 0); break;
@@ -424,6 +429,10 @@ function refresh(sym: string, detail: boolean) {
 const isDetail = (sym: string) => refs.has(`bn:head|${sym}`);
 export const isMain = isDetail;
 export const hasTrade = (sym: string) => refs.has(`bn:market|${bnTrade(sym)}`);
+/** 체결 구독이 목록의 보이는 행(level live)뿐인지(표식 키 bn:live|SYM, 소켓 구독 아님) */
+const rowTradeOnly = (sym: string) => (refs.get(`bn:market|${bnTrade(sym)}`) ?? 0) <= (refs.get(`bn:live|${sym}`) ?? 0);
+/** 종목 상세(메인·다른 거래소)가 체결을 구독 중인지. 목록의 보이는 행 체결만이면 false(행은 지금처럼 목록 규칙: 보정 REST는 ticker/price, 고장 감시 없음) */
+export const detailTrade = (sym: string) => hasTrade(sym) && !rowTradeOnly(sym);
 /**
  * 종목 링크를 실제로 눌렀을 때(common.ts, 이동 확정): 도착 페이지를 기다리지 않고 진입 REST를 바로(도착 페이지의 같은 호출은 5초 중복 합치기로 하나).
  * 마우스 올림·누르기 시작(pre)은 웹소켓 구독만 하고 REST는 부르지 않는다. 종목 페이지를 연 적 없는 탭(홈 첫 진입)은 등록된 함수가 없어 도착 페이지가 부른다
@@ -463,7 +472,7 @@ document.addEventListener('visibilitychange', () => {
   // 이어졌으면 저장소 값이 최신: 재구독·REST 없음(화면은 flush가 바로 다시 그림). 아니면 놓친 사이를 맞춘다.
   // 이어졌어도 숨김 중 도착한 REST 응답 등으로 이어짐이 확인 안 된 값(live=false)은 refresh가 맞춘다
   if (!hide.cont) hideSync(!wasLong);
-  for (const sym of listeners.keys()) if (vals.get(sym)?.key === 'bn:market') refresh(sym, hasTrade(sym));
+  for (const sym of listeners.keys()) if (vals.get(sym)?.key === 'bn:market') refresh(sym, detailTrade(sym));
 });
 // 구독 변경 묶음(소켓별): 마지막 전송 뒤 250ms가 지났으면 바로(첫 화면 즉시), 아니면 남은 시간 뒤 한 번에(SUBSCRIBE·UNSUBSCRIBE 2건 → 초당 8건 이하, 한도 10)
 const BN_GAP_MS = 250;
@@ -502,6 +511,7 @@ function diffBn(k: BnKey, send: (m: object) => void) {
  *  카드: tape = 체결(Binance는 상세의 aggTrade 그대로, HL trades), book = 최우선 호가(Binance /public bookTicker, HL l2Book 첫 값 → bbo) */
 function streamKeys(v: VenueRef, level: Level): string[] {
   if (level === 'tape') return [v.ex === 'hl' ? `hl|trades|${v.sym}` : `bn:market|${bnTrade(v.sym)}`];
+  if (level === 'live') return v.ex === 'hl' ? [] : [`bn:market|${bnTrade(v.sym)}`, `bn:live|${v.sym}`];
   if (level === 'book') return [v.ex === 'hl' ? `hl|book|${v.sym}` : `bn:public|${bnBook(v.sym)}`];
   if (v.ex === 'hl') return [`hl|ctx|${v.sym}`];
   if (level === 'row') return [`bn:market|${bnMini(v.sym)}`];
@@ -521,7 +531,8 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
   const keys = streamKeys(v, level);
   // 종목 상세: 지금 aggTrade가 계속 구독 중(해제 대기 포함)이 아니었다면, 저장소의 값은 이전 방문·구독 해제 뒤의 값 →
   // 가격은 보여 주되 체결 시각은 숨기고 흐리게(cont=false). 다음 체결이나 진입 REST(seedLast)가 오면 cont=true
-  if (v.ex === 'bn' && (level === 'detail' || level === 'pre')) { const x = vals.get(v.sym); if (x?.at && !refs.has(`bn:market|${bnTrade(v.sym)}`)) x.cont = false; }
+  //  목록 행의 티커(miniTicker)가 마지막으로 정한 값(kind ticker)도 체결 한 쌍이 아니므로 같은 처리. 보이는 행 체결(aggTrade)로 받은 값은 그대로 이어서 쓴다
+  if (v.ex === 'bn' && (level === 'detail' || level === 'pre')) { const x = vals.get(v.sym); if (x?.at && (!refs.has(`bn:market|${bnTrade(v.sym)}`) || x.kind === 'ticker')) x.cont = false; }
   for (const k of keys) {
     clearTimeout(releaseT.get(k));
     releaseT.delete(k);

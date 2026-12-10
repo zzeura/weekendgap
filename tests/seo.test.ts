@@ -1,7 +1,7 @@
 // 검색용 제목·설명(src/lib/seo.ts): 길이, 빠진 값, "{종목명} 주말 시세" 덩어리, 종목 소개가 종목마다 다른지, FAQ 줄임말
 import { describe, it, expect } from 'vitest';
 import { liveStocks, usStocks, byTicker } from '../src/lib/data';
-import { stockTitle, stockDesc, stockIntro, homeTitle, homeDesc, bundleTitle, bundleDesc, TITLE_MAX, BRAND } from '../src/lib/seo';
+import { stockTitle, stockDesc, stockIntro, homeTitle, homeDesc, bundleTitle, bundleDesc, bundleHead, bundleIntro, TITLE_MAX, BRAND } from '../src/lib/seo';
 import { stockFaq, faqAbbr } from '../src/lib/faq';
 
 const L = (s: string) => [...s].length;
@@ -29,8 +29,12 @@ describe('제목', () => {
   it('홈·묶음', () => {
     expect(homeTitle('ko')).toBe('주말 주식 시세 · 야간 24시간 실시간 | 주말갭');
     expect(homeTitle('en')).toBe('Weekend & overnight stock prices, live | WeekendGap');
-    expect(bundleTitle('us', 'ko')).toBe('미국주식 주말 시세 · 야간 24시간 실시간 | 주말갭');
-    expect(bundleTitle('kr', 'ko')).toBe('한국주식 주말 시세 · 야간 24시간 실시간 | 주말갭');
+    expect(bundleTitle('us', 'ko')).toBe('미국주식 24시간 시세 · 주말·야간 실시간 | 주말갭');
+    expect(bundleTitle('kr', 'ko')).toBe('한국주식 24시간 시세 · 주말·야간 실시간 | 주말갭');
+    expect(bundleTitle('us', 'en')).toBe('US stocks, 24-hour prices · nights & weekends, live | WeekendGap');
+    expect(bundleTitle('kr', 'en')).toBe('Korean stocks, 24-hour prices · nights & weekends, live | WeekendGap');
+    expect(bundleHead('us', 'ko')).toBe('미국주식 24시간 시세');
+    expect(bundleHead('kr', 'en')).toBe('Korean stocks, 24-hour prices');
   });
 });
 
@@ -53,6 +57,10 @@ describe('설명', () => {
   });
   it('묶음: 상위 종목 이름과 종목 수', () => {
     expect(bundleDesc('us', 'ko', ['엔비디아', '테슬라'], 200)).toContain('엔비디아·테슬라 등 200종목');
+    for (const b of ['us', 'kr'] as const) for (const w of ['주말', '야간', '24시간']) {
+      expect(bundleDesc(b, 'ko', ['a'], 1), `${b} desc`).toContain(w);
+      expect(bundleIntro(b, 'ko', 1).join(' '), `${b} intro`).toContain(w);
+    }
   });
 });
 

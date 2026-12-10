@@ -2,7 +2,7 @@
 //  @ticker의 마지막 체결 ID(L)가 받은 aggTrade의 마지막 체결 ID(l)보다 앞섰는데 5초 안에 그 체결이 aggTrade로 안 오면 aggTrade 다시 구독 1회 + 콘솔 경고,
 //  그 뒤 10초 안에도 안 오면 REST 1회로 맞춤(메인 = 최근 체결 aggTrades, 다른 거래소 = ticker/24hr). 반복 시 60초에 1회 이하, 따라잡으면 처음부터(src/lib/bn-trade.ts).
 //  횟수는 ?debug=1 패널. 불러오기 전(첫 가격 직후 잠깐)의 티커는 보지 않는다(판단에 5초가 걸려 영향 없음)
-import { gw, last, hasTrade, isMain, resubTrade } from './store';
+import { gw, last, detailTrade, isMain, resubTrade } from './store';
 import { gapCheck, newGap, GAP_RESUB_MS, GAP_REST_MS, type Gap } from '../lib/bn-trade';
 import { bnTrade } from '../lib/feedplan';
 
@@ -17,7 +17,7 @@ function run(sym: string) {
   const g = gaps.get(sym);
   if (!g) return;
   clearTimeout(gapT.get(sym));
-  if (!hasTrade(sym)) { gaps.delete(sym); return; }
+  if (!detailTrade(sym)) { gaps.delete(sym); return; }
   if (document.hidden) return; // 숨김 중에는 판단하지 않는다(보이면 티커가 다시 부른다)
   const r = gapCheck(g, Date.now());
   const stream = bnTrade(sym);

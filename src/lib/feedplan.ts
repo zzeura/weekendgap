@@ -9,6 +9,7 @@ export const BN_WS = (path: 'market' | 'public') => `wss://fstream.binance.com/$
 //  - Binance: 최근 체결가(공식 라우팅: /market = aggTrade·ticker·miniTicker·kline 등 일반 시세, /public = bookTicker·depth 고빈도 호가)
 //    · 종목 페이지(detail): /market <sym>@aggTrade(체결 즉시) + <sym>@ticker(24h 거래대금·체결 고장 감시). 마크가·펀딩(markPrice)은 쓰지 않아 구독하지 않는다
 //    · 목록(row): 화면 근처 행만 /market <sym>@miniTicker(c = 마지막 체결가, q = 24h 거래대금). 전 종목 배열은 쓰지 않는다
+//      지금 화면에 보이는 행은 <sym>@aggTrade를 더해 체결 즉시(store.ts level 'live', rows.ts). miniTicker는 약 2초 간격이라
 //    · 체결 스트림은 체결이 있을 때만 오므로 첫 값은 REST ticker/price(전 종목 1회): 체결이 뜸한 종목도 바로 값이 있다. 움직인 종목 순위도 이 결과로
 //  - Hyperliquid: activeAssetCtx.markPx(웹 화면 헤더의 "Mark"). 체결가로 바꾸지 않은 이유: trades 구독 직후 최근 체결을 준다는 내용이 공식 문서에 없고, 가격 REST는 금지라 첫 값을 바로 못 받는다
 /** 첫 값용 REST(전 종목 최근 체결가, weight 2). 페이지 로드당 1회·탭당 60초에 1번: store.ts seedBn, EarlyWs.astro */

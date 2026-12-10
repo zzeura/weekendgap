@@ -147,7 +147,7 @@ const extra = {
     home: {
       /** 첫 방문 소개 한 줄(n = 지원 종목 수, 데이터에서) */
       intro: (n: number) => `주말갭은 장이 닫힌 시간에도 ${n}종목의 가격을 체결되는 순간 보여줘요.`,
-      byMarket: '시장별로 보기', usLink: '미국주식 주말 시세', krLink: '한국주식 주말 시세',
+      byMarket: '시장별로 보기', usLink: '미국주식 24시간 시세', krLink: '한국주식 24시간 시세',
       status: '장 상태', us: '미국', kr: '한국',
       summary: (n: number, up: number, down: number) => `주식 선물 ${n}개 · 상승 ${up} · 하락 ${down}`,
       listTitle: '종목', tabW: '관심', tabR: '최근', tabP: '인기', edit: '편집', done: '완료',
@@ -159,7 +159,7 @@ const extra = {
     common: { close: 'Close', disclaimer: en.disclaimer },
     home: {
       intro: (n: number) => `WeekendGap shows prices for ${n} tickers the moment a trade fills, even when the market is closed.`,
-      byMarket: 'By market', usLink: 'US stocks on weekends', krLink: 'Korean stocks on weekends',
+      byMarket: 'By market', usLink: 'US stocks, 24-hour prices', krLink: 'Korean stocks, 24-hour prices',
       status: 'Market status', us: 'US', kr: 'Korea',
       summary: (n: number, up: number, down: number) => `${n} stock futures · ${up} up · ${down} down`,
       listTitle: 'Tickers', tabW: 'Watchlist', tabR: 'Recent', tabP: 'Popular', edit: 'Edit', done: 'Done',
