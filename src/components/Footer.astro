@@ -11,7 +11,7 @@ const other: Lang = lang === 'ko' ? 'en' : 'ko';
 const otherHref = `/${other}${path && path !== '/' ? path : ''}`;
 ---
 <footer class="ft">
-  <p class="ft-n">{d.brand}</p>
+  <p><span class="ft-n">{d.brand}</span> · {d.tagline}</p>
   <p><a href={`/${lang}/methodology#sources`}>{d.sources}</a>{logos && <Fragment> · <a href="https://logo.dev" rel="noopener" target="_blank">Logos provided by Logo.dev</a></Fragment>}</p>
   <nav aria-label="footer">
     <a href={`/${lang}/stocks`}>{lang === 'ko' ? '전체 종목' : 'All tickers'}</a>
