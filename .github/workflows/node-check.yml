@@ -1,0 +1,22 @@
+name: node-check
+
+# 스냅샷·종목 목록 생성 스크립트를 실제 Node 버전(.nvmrc)으로 문법 검사(scripts/check-node-syntax.mjs).
+# 2026-12-10: tsc는 통과했지만 Node 타입 제거가 못 읽는 문법(매개변수 속성)으로 build-snapshot이 실패한 일이 있어 추가
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/check-node-syntax.mjs

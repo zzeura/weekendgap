@@ -1,11 +1,13 @@
 ---
 // 관리 화면: 실시간 접속(한국어, 다크, 모바일 우선). /admin/*은 Cloudflare Access 검증 뒤에만 열린다(functions/_middleware.ts, fail closed).
 // 숫자는 모두 실제 접속자 기준(내부 표시 ?wg_internal=1 브라우저 제외, 제외 수는 큰 숫자 아래 작게).
+// 위쪽 = 방문 합계(src/client/admin-visits.ts, 2026-12-11), 아래쪽 = 기존 실시간 접속. "이 기기 집계 제외" 스위치(기본 켬)가 이 브라우저를 내부로 표시
 // 사이트 공통 레이아웃·스크립트(가격 소켓·접속 세기)는 쓰지 않는다 → 이 화면은 접속 수에 잡히지 않는다(하단 안내). 데이터는 /admin/api/live(5초마다, Access 보호 경로 안).
 // 클래스는 adm- 접두사(global.css의 .ad = 광고 칸 높이 100px·점선·overflow hidden과 겹치지 않게). innerHTML로 넣는 줄도 꾸미도록 is:global.
 // noindex, sitemap 제외(src/pages/sitemap.xml.ts는 목록에 없는 경로를 넣지 않는다), 별도 매니페스트(/admin/manifest.webmanifest).
 import '../../styles/global.css';
 import { ADMIN_COPY as A } from '../../lib/copy';
+import { INTERNAL_LS, INTERNAL_SET_COOKIE, INTERNAL_CLEAR_COOKIE } from '../../lib/internal';
 ---
 <!doctype html>
 <html lang="ko" data-theme="dark">
@@ -44,11 +46,33 @@ import { ADMIN_COPY as A } from '../../lib/copy';
   .adm-g{display:block;width:100%;height:96px}
   .adm-ax{display:flex;justify-content:space-between;color:var(--lb);font-size:12px;margin-top:4px}
   .adm-note{color:var(--lb);font-size:12px;line-height:1.5;margin:4px 2px 0}
+  .adm-def{color:var(--lb);font-size:12px;line-height:1.5;margin:8px 0 0}
+  .adm-sw{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;font-weight:600}
+  .adm-sw input{width:20px;height:20px}
+  .adm-kp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .adm-kp b{display:block;font-size:26px;font-weight:800;line-height:1.2}.adm-kp span{color:var(--mu);font-size:12px}.adm-kp i{font-style:normal;font-size:12px;color:var(--mu);display:block}
+  .adm-hb{display:flex;align-items:flex-end;gap:2px;height:64px}.adm-hb i{flex:1;background:var(--brand);min-height:1px;border-radius:2px 2px 0 0}
+  .adm-t{width:100%;border-collapse:collapse;font-size:13px}.adm-t th,.adm-t td{text-align:right;padding:5px 0;border-top:1px solid var(--line)}.adm-t th:first-child,.adm-t td:first-child{text-align:left}
+  .adm-t .we td{color:var(--brand)}
+  .adm-st li span.warn{color:var(--down,#e5534b)}
+  .adm-sub{font-size:13px;color:var(--mu);font-weight:600;margin:20px 2px 8px}
 </style>
 </head>
 <body>
 <main class="adm" id="adm" data-unit={A.unit} data-none={A.none} data-err={A.err} data-auth={A.authFail} data-recent={A.recent} data-excl={A.excl}>
   <h1>{A.appName}</h1>
+  <section class="adm-c"><label class="adm-sw" for="exsw">{A.exSw}<input type="checkbox" id="exsw" checked /></label><p class="adm-def">{A.exSwNote}</p><p class="adm-def" id="vex"></p></section>
+  <section class="adm-c"><h2>{A.today}</h2>
+    <div class="adm-kp num" id="vkp"><div><span>{A.visitors}</span><b class="sk">00</b></div><div><span>{A.visits}</span><b class="sk">00</b></div><div><span>{A.avg}</span><b class="sk">0.0</b></div><div><span>{A.newRate}</span><b class="sk">00%</b></div></div>
+    <p class="adm-def">{A.defToday} {A.vsY}: 시 단위.</p></section>
+  <section class="adm-c"><h2>{A.freq}</h2><ul class="adm-ls" id="vfq"></ul><p class="adm-def" id="vfqd"></p></section>
+  <section class="adm-c"><h2>{A.ret}</h2><ul class="adm-ls" id="vrt"></ul><p class="adm-def">{A.defRet}</p></section>
+  <section class="adm-c"><h2>{A.when}</h2><div class="adm-hb" id="vhb" aria-hidden="true"></div><div class="adm-ax"><span>0시</span><span>12시</span><span>23시</span></div><table class="adm-t num" id="vwk"></table><p class="adm-def">{A.defWhen}</p></section>
+  <section class="adm-c"><h2>{A.what}</h2><ul class="adm-ls" id="vkd"></ul><ul class="adm-ls" id="vtk" style="margin-top:12px"></ul><p class="adm-def">{A.defWhat}</p></section>
+  <section class="adm-c"><h2>{A.where}</h2><ul class="adm-ls adm-rf" id="vrf"></ul><p class="adm-def">{A.defWhere}</p></section>
+  <section class="adm-c"><h2>{A.days30}</h2><table class="adm-t num" id="v30"></table><p class="adm-def">{A.defDays30}</p></section>
+  <section class="adm-c"><h2>{A.data}</h2><ul class="adm-ls adm-st" id="vds"></ul></section>
+  <p class="adm-sub">{A.liveHead}</p>
   <section class="adm-c"><h2>{A.now}</h2>
     <p class="adm-big num sk" id="nw" aria-live="polite"><i class="adm-dot off" id="dot"></i><span id="n">00</span></p>
     <p class="adm-msg" id="ex" hidden></p>
@@ -62,8 +86,10 @@ import { ADMIN_COPY as A } from '../../lib/copy';
   <p class="adm-note">{A.selfNote}</p>
 </main>
 <script type="application/json" id="ac" set:html={JSON.stringify({ ref: A.ref, page: A.page })} />
+<script type="application/json" id="avc" set:html={JSON.stringify({ unit: A.unit, none: A.none, vsY: A.vsY, freqBands: A.freqBands, retBands: A.retBands, kindName: A.kindName, ref: A.ref, th30: A.th30, defFreq: A.defFreq, exToday: A.exToday, dataUniverse: A.dataUniverse, dataSnap: A.dataSnap, dataRefresh: A.dataRefresh, dataPartial: A.dataPartial, dataNone: A.dataNone, ils: INTERNAL_LS, ion: INTERNAL_SET_COOKIE, ioff: INTERNAL_CLEAR_COOKIE })} />
 <script>
   import '../../client/admin-live';
+  import '../../client/admin-visits';
 </script>
 </body>
 </html>

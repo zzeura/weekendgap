@@ -1,7 +1,7 @@
 // 접속 세기 집계(순수 함수, 테스트용으로 분리)
 // 소켓 attachment: p = 지금 경로, c = 연결 때 wg_internal 쿠키(서버 확인), h = 최신 메시지의 내부 여부(브라우저가 매번 보냄).
 // 내부 = c 또는 h(둘 중 하나라도). 해제(=0)하면 브라우저가 쿠키 없이 다시 연결하므로 c도 새로 읽힌다(src/client/presence.ts).
-export type Att = { p: string | null; c?: 1; h?: 0 | 1; i?: 1 /* 이전 형식(연결 때 ?i=1) */ };
+export type Att = { p: string | null; c?: 1; h?: 0 | 1; i?: 1 /* 이전 형식(연결 때 ?i=1) */; vt?: number /* 마지막 방문 신호 시각(5분에 1회) */ };
 
 export const isInt = (a: Att | null) => !!a && (a.c === 1 || a.h === 1 || a.i === 1);
 export const cleanPath = (p: unknown) => (typeof p === 'string' && p.startsWith('/') ? p.split(/[?#]/)[0].slice(0, 80) : null);
@@ -10,6 +10,7 @@ export const cleanPath = (p: unknown) => (typeof p === 'string' && p.startsWith(
 export function applyMsg(a: Att | null, m: { p?: unknown; i?: unknown }): Att {
   const n: Att = { p: a?.p ?? null };
   if (a?.c || a?.i) n.c = 1;
+  if (a?.vt) n.vt = a.vt;
   const p = cleanPath(m.p);
   if (p) n.p = p;
   if (m.i === 1 || m.i === 0) n.h = m.i;

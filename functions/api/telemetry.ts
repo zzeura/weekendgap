@@ -2,11 +2,13 @@
 // 본문 v2: { v: 2, ws: { hl: {attempt, fail, reconnect}, bn: {...} }, fp: [{ ex, kind, mode, ms }] } — 개인정보 없음
 // D1: ws_daily 하루 1행 UPSERT 1건 + fp_daily(같은 종류는 합쳐서) UPSERT. 한 batch로. 응답은 즉시(204), 기록은 waitUntil에서 조용히
 // (옛 형식 { hl, bn }도 받는다: 배포 직후 캐시된 옛 스크립트)
+import { internalReq } from '../_internal-req';
 interface Env { DB: D1Database }
 const n = (v: unknown) => { const x = Math.floor(Number(v)); return Number.isFinite(x) && x > 0 ? Math.min(100, x) : 0; };
 const EX = new Set(['hl', 'bn']), KIND = new Set(['mark', 'trade', 'ticker', 'mid', 'depth', 'memory']), MODE = new Set(['entry', 'nav']);
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  if (internalReq(request)) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }); // 내부·미리보기 접속은 집계에서 뺀다
   let b: any;
   try { b = JSON.parse(await request.text()); } catch { return new Response(null, { status: 204 }); }
   const ws = b?.v === 2 ? b.ws : b;

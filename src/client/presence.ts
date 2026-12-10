@@ -4,7 +4,10 @@
 // 서버는 연결 때 쿠키도 본다. 해제(1→0)되면 쿠키 없이 다시 연결해 서버가 바로 실제 접속자로 다시 센다.
 // 사람을 식별하는 값은 만들지도 보내지도 않는다(서버도 IP를 저장하지 않는다: workers/cron/src/presence.ts).
 // 탭이 5분 넘게 숨겨지면 닫고, 다시 보이면 다시 연결. 실패해도 페이지 동작과 무관(조용히 몇 번만 재시도).
+// 방문 세기(2026-12-11): 방문이 새로 시작될 때만(페이지를 새로 열었거나 5분 넘게 안 보다가 다시 봄) 같은 연결로 {v}를 한 번 보낸다(새 요청 없음).
+// 계산은 이 브라우저 localStorage에서만(src/lib/visit.ts), 서버는 날짜별 합계만. 자동 내부: 자동화 브라우저·localhost·*.pages.dev
 import { INTERNAL_LS, isInternal } from '../lib/internal';
+import { VISIT_LS, parseState, visitStart, visitTouch, pageKind, autoInternal, type VisitSignal } from '../lib/visit';
 let ws: WebSocket | null = null;
 let started = false, hidT = 0, retryT = 0, tries = 0;
 const HIDE_MS = 5 * 60_000;
@@ -26,9 +29,37 @@ let lastI: 0 | 1 = 0;
 function internalNow(): 0 | 1 {
   let ls: string | null = null;
   try { ls = localStorage.getItem(INTERNAL_LS); } catch { /* 저장소 불가 */ }
-  return isInternal(document.cookie, ls) ? 1 : 0;
+  return isInternal(document.cookie, ls) || autoInternal(location.hostname, !!navigator.webdriver) ? 1 : 0;
 }
-function send(o: { p: string; r?: string }) {
+
+// ── 방문 세기
+let pendingV: VisitSignal | null = null; // 연결이 열리면 보낼 방문 신호(한 번)
+let lsOk = true, touchT = 0, unmeasuredSent = false;
+function readVs() { try { return parseState(localStorage.getItem(VISIT_LS)); } catch { lsOk = false; return null; } }
+function writeVs(s: object) { try { localStorage.setItem(VISIT_LS, JSON.stringify(s)); } catch { lsOk = false; } }
+/** 화면을 볼 때(열기·돌아옴). opened = 페이지를 새로 열었음(유입 도메인은 이때만) */
+function visitCheck(opened: boolean) {
+  const w = { ...pageKind(location.pathname), ...(opened ? { r: refHost() } : {}) };
+  const prev = readVs();
+  const { st, sig } = visitStart(prev, Date.now(), w);
+  writeVs(st);
+  if (!lsOk) {
+    // 저장소를 못 쓰면 페이지를 열 때 한 번만 "오늘 첫 방문(측정 불가)"으로
+    if (opened && !unmeasuredSent) { unmeasuredSent = true; pendingV = { f: 1, n: 1, d7: 1, nw: 0, u: 1, ...w }; }
+  } else if (sig) pendingV = sig;
+  flushV();
+}
+function refHost() {
+  try { const h = document.referrer ? new URL(document.referrer).hostname : ''; return h && h !== location.hostname ? h.slice(0, 80) : ''; } catch { return ''; }
+}
+function flushV() {
+  if (!pendingV || !ws || ws.readyState !== 1) return; // 1 = OPEN(가짜 WebSocket에도 안전하게 숫자로)
+  const v = pendingV; pendingV = null;
+  send({ p: path(), v });
+}
+function touch() { const s = readVs(); if (s) writeVs(visitTouch(s, Date.now())); }
+
+function send(o: { p: string; r?: string; v?: VisitSignal }) {
   if (ws?.readyState !== WebSocket.OPEN) return;
   lastI = internalNow();
   ws.send(JSON.stringify({ ...o, i: lastI }));
@@ -47,7 +78,7 @@ function connect() {
   if (ws || document.hidden) return;
   try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/presence`); } catch { ws = null; return; }
   const me = ws;
-  me.onopen = () => { tries = 0; const r = firstRef(); send(r === null ? { p: path() } : { p: path(), r }); };
+  me.onopen = () => { tries = 0; const r = firstRef(); send(r === null ? { p: path() } : { p: path(), r }); flushV(); };
   me.onclose = () => {
     if (ws !== me) return;
     ws = null;
@@ -68,14 +99,19 @@ function revive() {
 export function startPresence() {
   if (started || !('WebSocket' in window)) return;
   started = true;
+  visitCheck(true);
   connect();
+  // 보는 동안 1분마다 "마지막으로 본 시각"(5분 규칙용, 이 브라우저에만)
+  touchT = window.setInterval(() => { if (!document.hidden) touch(); }, 60_000);
   // 사이트 내 이동: 경로 + 내부 여부(같은 소켓, 해제됐으면 다시 연결)
   document.addEventListener('astro:page-load', beat);
   document.addEventListener('visibilitychange', () => {
     clearTimeout(hidT);
     if (document.hidden) {
+      touch();
       hidT = window.setTimeout(() => { const s = ws; ws = null; s?.close(1000); }, HIDE_MS);
-    } else revive();
+    } else { visitCheck(false); revive(); }
   });
-  addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) revive(); });
+  addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) { visitCheck(false); revive(); } });
+  void touchT;
 }

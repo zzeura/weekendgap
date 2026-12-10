@@ -9,6 +9,7 @@
 // - /stats: 관리 화면(/admin/api/live, Cloudflare Access로 잠금)이 서비스 바인딩으로만 부른다. 이 Worker는 공개 주소가 없다(workers_dev = false).
 import { DurableObject } from 'cloudflare:workers';
 import { applyMsg, countAtts, isInt, type Att } from './presence-count';
+import { emptyAgg, cleanV, addVisit, type VisitAgg } from './visit-agg';
 
 interface Env { DB: D1Database }
 
@@ -48,6 +49,12 @@ export class Presence extends DurableObject<Env> {
     const refs = this.getSt<{ day: string; c: Partial<Record<Ref, number>> }>('refs', { day, c: {} });
     return { day, peak: peak.day === day ? peak : { day, n: 0, ts: now }, refs: refs.day === day ? refs : { day, c: {} } };
   }
+  /** 오늘 방문 합계(날짜가 바뀌면 새로). 어제 값은 날짜가 바뀌기 전 마지막 /tick이 D1에 써 둔다 */
+  private visits(now: number): VisitAgg {
+    const day = kstDay(now);
+    const v = this.getSt<VisitAgg | null>('visits', null);
+    return v && v.day === day ? v : emptyAgg(day);
+  }
   private counts() { return countAtts(this.ctx.getWebSockets().map((s) => s.deserializeAttachment() as Att | null)); }
   private bumpPeak(now: number) {
     const n = this.counts().real;
@@ -58,7 +65,7 @@ export class Presence extends DurableObject<Env> {
   private snapshot(now: number) {
     const c = this.counts();
     const t = this.today(now);
-    return { now: c.real, internal: c.internal, top: c.top, peak: { n: t.peak.n, ts: t.peak.ts }, refs: t.refs.c, day: t.day };
+    return { now: c.real, internal: c.internal, top: c.top, peak: { n: t.peak.n, ts: t.peak.ts }, refs: t.refs.c, day: t.day, visits: this.visits(now) };
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -77,19 +84,34 @@ export class Presence extends DurableObject<Env> {
       const s = this.snapshot(now);
       await this.env.DB.prepare('INSERT OR REPLACE INTO presence_5m (ts, n, top, refs, peak, peak_ts, internal) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .bind(Math.floor(now / 300_000) * 300_000, s.now, JSON.stringify(s.top), JSON.stringify(s.refs), s.peak.n, s.peak.ts, s.internal).run();
+      // 방문 합계: 오늘 행을 덮어쓴다(5분마다). 날짜가 바뀐 직후엔 저장소의 어제 합계를 마지막으로 한 번 더 쓴다
+      const prevV = this.getSt<VisitAgg | null>('visits', null);
+      if (prevV && prevV.day !== s.visits.day) await this.env.DB.prepare('INSERT OR REPLACE INTO visit_daily (date, data, ts) VALUES (?, ?, ?)').bind(prevV.day, JSON.stringify(prevV), now).run().catch(() => {});
+      await this.env.DB.prepare('INSERT OR REPLACE INTO visit_daily (date, data, ts) VALUES (?, ?, ?)').bind(s.visits.day, JSON.stringify(s.visits), now).run().catch(() => {});
       return Response.json({ ok: true, n: s.now, internal: s.internal });
     }
     return new Response('Not found', { status: 404 });
   }
 
   async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
-    if (typeof msg !== 'string' || msg.length > 300) return;
-    let m: { p?: unknown; r?: unknown; i?: unknown };
+    if (typeof msg !== 'string' || msg.length > 400) return;
+    let m: { p?: unknown; r?: unknown; i?: unknown; v?: unknown };
     try { m = JSON.parse(msg); } catch { return; }
     const a = applyMsg(ws.deserializeAttachment() as Att | null, m);
     ws.serializeAttachment(a);
     const internal = isInt(a);
     if (!internal) this.bumpPeak(Date.now());
+    // 방문 신호: 한 연결에서 5분에 1회까지(attachment vt = 마지막 방문 신호 시각). 값 범위를 검증하고 합계만 더한다
+    if (m.v !== undefined) {
+      const now = Date.now(), v = cleanV(m.v);
+      if (v && !(a.vt && now - a.vt < 300_000)) {
+        a.vt = now;
+        ws.serializeAttachment(a);
+        const agg = this.visits(now);
+        const hour = new Date(now + 9 * 3_600_000).getUTCHours();
+        this.setSt('visits', addVisit(agg, v, hour, internal, refOf));
+      }
+    }
     // 유입: 탭의 첫 연결에서만 r이 온다(브라우저 sessionStorage로 1회). 호스트는 분류만 하고 버린다. 내부 접속은 세지 않는다
     if (typeof m.r === 'string' && !internal) {
       const now = Date.now();

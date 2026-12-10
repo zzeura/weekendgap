@@ -100,9 +100,20 @@ jobs:
             gh issue create --title "$title" --body-file note.md
           fi
 
+      # 마지막 자동 갱신 결과(관리 화면 "데이터 상태": scripts/pages-build.mjs가 읽음). 실패(1·2)면 위에서 멈춰 이 파일은 직전 성공 그대로
+      - name: Record refresh status
+        run: |
+          partial=()
+          [ "${{ steps.universe.outputs.code }}" = "3" ] && partial+=('"universe:binance"')
+          [ "${{ steps.symbols.outputs.code }}" = "3" ] && partial+=('"symbols:dart"')
+          printf '{"date":"%s","universe":%s,"symbols":%s,"icons":%s,"exchanges":%s,"partial":[%s]}\n' "$(date -u +%F)" \
+            "${{ steps.universe.outputs.code }}" "${{ steps.symbols.outputs.code }}" "${{ steps.icons.outputs.code }}" "${{ steps.exchanges.outputs.code }}" \
+            "$(IFS=,; echo "${partial[*]}")" > data/refresh-status.json
+          cat data/refresh-status.json
+
       - name: Commit if changed
         run: |
-          git add data/universe.json data/retired.json data/dexes.json data/all-symbols.json data/exchanges.json data/icon-etags.json public/icons
+          git add data/refresh-status.json data/universe.json data/retired.json data/dexes.json data/all-symbols.json data/exchanges.json data/icon-etags.json public/icons
           if git diff --cached --quiet; then
             echo "변경 없음"
             exit 0

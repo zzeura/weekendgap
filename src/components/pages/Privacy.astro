@@ -18,6 +18,7 @@ const ko = lang === 'ko';
       <p>실시간 가격은 방문자 브라우저가 Hyperliquid와 Binance에 직접 접속해 받습니다. 이 과정에서 각 거래소는 일반적인 접속 정보(IP 주소, 브라우저 정보 등)를 받을 수 있으며, 이는 각 거래소의 개인정보 정책을 따릅니다.</p>
       <h2>통계</h2>
       <p>방문 통계에 쿠키를 쓰지 않는 Cloudflare Web Analytics를 사용할 수 있습니다. 광고(Google AdSense)를 도입하면 이 문서를 먼저 갱신해 고지합니다.</p>
+      <p>방문 횟수(오늘 방문 횟수, 최근 7일 중 방문한 날짜, 첫 방문 날짜, 마지막으로 본 시각)는 방문자 브라우저의 localStorage에만 저장됩니다. 방문이 새로 시작될 때 이 값으로 계산한 숫자(오늘 첫 방문인지, 오늘 몇 번째 방문인지, 최근 7일 중 며칠 왔는지, 처음 온 브라우저인지)와 처음 연 페이지의 종류(종목 페이지면 종목 티커), 이전 사이트의 도메인을 이미 열려 있는 접속 세기 연결로 보냅니다. 서버는 이전 사이트 도메인을 검색·메신저 같은 경로 종류로만 분류하고, 개인을 구분할 수 없는 날짜별 합계 숫자만 90일 동안 보관합니다.</p>
       <h2>문의</h2>
       <p>GitHub 저장소 이슈로 문의해 주세요.</p>
     </Fragment>
@@ -25,6 +26,7 @@ const ko = lang === 'ko';
     <Fragment>
       <h1>Privacy</h1>
       <p>No accounts, no personal data collected. Preferences (theme, watchlist, recent searches) stay in your browser's localStorage. Your browser connects directly to Hyperliquid and Binance, which receive standard connection data under their own policies. We may use cookie-less Cloudflare Web Analytics.</p>
+      <p>Visit counts (visits today, days visited in the last 7 days, first visit date, last seen time) are stored only in your browser's localStorage. When a new visit starts, numbers derived from them (first visit today or not, which visit today, days visited in the last 7, first-ever visit or not), the kind of page you opened (the ticker, for a stock page) and the previous site's domain are sent over the already-open presence connection. The server classifies that domain only into a source type such as search or messenger, and keeps only daily totals that cannot identify anyone, for 90 days.</p>
     </Fragment>
   )}
   </article>

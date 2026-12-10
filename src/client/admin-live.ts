@@ -89,7 +89,7 @@ async function tick() {
   if (r) {
     let x: Live | null = null;
     if ((r.headers.get('content-type') ?? '').includes('application/json')) { try { x = (await r.json()) as Live; } catch { /* 아래 */ } }
-    if (x) draw(x); // 정상, 또는 인증 뒤 실패(502 + error 코드)
+    if (x) { draw(x); dispatchEvent(new CustomEvent('wg:live', { detail: x })); } // 정상, 또는 인증 뒤 실패(502 + error 코드). 방문 카드(admin-visits.ts)가 오늘 합계를 받음
     else if (r.status === 404) fail(D.auth!); // 본문 없는 404 = Access 인증 실패(미들웨어)
     else fail(`${D.err} (http_${r.status})`);
   }

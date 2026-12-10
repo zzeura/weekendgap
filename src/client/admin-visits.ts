@@ -1,0 +1,94 @@
+// 관리 화면 방문 카드(/admin/live 전용). 오늘 합계 = /admin/api/live의 visits(admin-live.ts가 'wg:live' 이벤트로 넘김, 5초마다),
+// 지난 날짜 = /admin/api/visits(D1 visit_daily, 1분마다), 데이터 상태 = /admin/build-status.json(빌드 때 생성, 한 번).
+// "이 기기 집계 제외" 스위치(기본 켬): 켜면 이 브라우저를 내부로 표시(쿠키 + localStorage, ?wg_internal=1과 같음), 끄면 해제
+import { todayCard, freqBands, returnBands, topN, weekday, ratio, type Agg } from '../lib/visit-view';
+
+const V = JSON.parse(document.getElementById('avc')!.textContent!) as {
+  unit: string; none: string; vsY: string; freqBands: string[]; retBands: string[]; kindName: Record<string, string>; ref: Record<string, string>;
+  th30: string[]; defFreq: string; exToday: string; ils: string; ion: string; ioff: string; dataUniverse: string; dataSnap: string; dataRefresh: string; dataPartial: string; dataNone: string;
+};
+const $ = (id: string) => document.getElementById(id)!;
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`);
+const sign = (n: number | null) => (n === null ? '' : `${n >= 0 ? '+' : ''}${n}`);
+const kstNow = () => new Date(Date.now() + 9 * 3_600_000);
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+// ── 이 기기 집계 제외(기본 켬). 끈 상태만 기억(wg:adm-excl = '0')
+const SW = 'wg:adm-excl';
+const sw = $('exsw') as HTMLInputElement;
+function applySw(on: boolean) {
+  try {
+    // 값은 src/lib/internal.ts(페이지 JSON으로 받음: 공개 페이지 번들과 청크를 나누지 않게)
+    if (on) { localStorage.setItem(V.ils, '1'); localStorage.removeItem(SW); document.cookie = V.ion; }
+    else { localStorage.removeItem(V.ils); localStorage.setItem(SW, '0'); document.cookie = V.ioff; }
+  } catch { /* 저장소 불가 */ }
+}
+let swOn = true;
+try { swOn = localStorage.getItem(SW) !== '0'; } catch { /* 기본 켬 */ }
+sw.checked = swOn;
+applySw(swOn);
+sw.addEventListener('change', () => applySw(sw.checked));
+
+// ── 그리기
+let days: Agg[] = [];
+let today: Agg | null = null;
+const li = (k: string, v: string) => `<li><b>${esc(k)}</b><span class="num">${esc(v)}</span></li>`;
+const bandList = (names: string[], ns: number[]) => { const tot = ns.reduce((a, b) => a + b, 0); return tot ? names.map((n, i) => li(n, `${ns[i]}${V.unit} · ${pct(ratio(ns[i], tot))}`)).join('') : li(V.none, ''); };
+
+function draw() {
+  const t = today;
+  if (!t) return;
+  const h = kstNow().getUTCHours();
+  const yDay = new Date(Date.parse(`${t.day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const y = days.find((d) => d.day === yDay) ?? null;
+  const c = todayCard(t, y, h);
+  const kp = $('vkp').querySelectorAll('b');
+  const vals = [`${c.visitors}`, `${c.visits}`, c.avg === null ? '—' : c.avg.toFixed(1), pct(c.newRate)];
+  const ds = [c.dVisitors, c.dVisits, null, null];
+  kp.forEach((b, i) => { b.classList.remove('sk'); b.innerHTML = `${vals[i]}${ds[i] !== null ? `<i>${esc(V.vsY)} ${sign(ds[i])}</i>` : ''}`; });
+  $('vex').textContent = t.ex ? V.exToday.replace('{n}', String(t.ex)) : '';
+  $('vfq').innerHTML = bandList(V.freqBands, freqBands(t));
+  $('vfqd').textContent = V.defFreq.replace('{u}', String(t.unm));
+  $('vrt').innerHTML = bandList(V.retBands, returnBands(t));
+  const mx = Math.max(1, ...t.hv);
+  $('vhb').innerHTML = t.hv.map((n, i) => `<i style="height:${Math.max(2, (n / mx) * 100)}%" title="${i}시 ${n}"></i>`).join('');
+  const kinds = topN(t.kinds, 10), kt = kinds.reduce((a, [, n]) => a + n, 0);
+  $('vkd').innerHTML = kt ? kinds.map(([k, n]) => li(V.kindName[k] ?? k, `${pct(ratio(n, kt))} · ${n}`)).join('') : li(V.none, '');
+  const tk = topN(t.tick, 20);
+  $('vtk').innerHTML = tk.length ? tk.map(([k, n]) => li(k, `${n}`)).join('') : '';
+  const refs = topN(t.refs, 10), rt = refs.reduce((a, [, n]) => a + n, 0);
+  $('vrf').innerHTML = rt ? refs.map(([k, n]) => { const p = Math.round((n / rt) * 100); return `<li><div class="adm-row"><b>${esc(V.ref[k] ?? k)}</b><span class="num">${p}% · ${n}</span></div><div class="adm-bar"><i style="width:${p}%"></i></div></li>`; }).join('') : li(V.none, '');
+  // 최근 7일 요일별(오늘 포함), 최근 30일 표(최신 먼저)
+  const all = [...days.filter((d) => d.day !== t.day), t].sort((a, b) => a.day.localeCompare(b.day));
+  const wk = all.slice(-7);
+  $('vwk').innerHTML = `<tr><th>요일</th><th>${esc(V.th30[1])}</th><th>${esc(V.th30[2])}</th></tr>` + wk.map((d) => { const w = weekday(d.day); return `<tr class="${w === 0 || w === 6 ? 'we' : ''}"><td>${d.day.slice(5)} ${WD[w]}</td><td>${d.visitors}</td><td>${d.visits}</td></tr>`; }).join('');
+  $('v30').innerHTML = `<tr>${V.th30.map((x) => `<th>${esc(x)}</th>`).join('')}</tr>` + all.slice(-30).reverse().map((d) => `<tr><td>${d.day.slice(5)}</td><td>${d.visitors}</td><td>${d.visits}</td><td>${d.visitors ? (d.visits / d.visitors).toFixed(1) : '—'}</td><td>${pct(ratio(d.r5, d.meas))}</td></tr>`).join('');
+}
+
+addEventListener('wg:live', (e) => { const x = (e as CustomEvent).detail as { visits?: Agg }; if (x?.visits) { today = x.visits; draw(); } });
+
+let vt = 0;
+async function loadDays() {
+  clearTimeout(vt);
+  if (document.hidden) return;
+  try { const r = await fetch('/admin/api/visits', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) { days = ((await r.json()) as { days: Agg[] }).days ?? []; draw(); } } catch { /* 다음에 */ }
+  vt = window.setTimeout(loadDays, 60_000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadDays(); });
+loadDays();
+
+// ── 데이터 상태(빌드 때 기록). 마지막 자동 갱신이 2일 넘게 지났으면 경고 색
+interface St { mode?: string; universe?: number | null; partial?: string[]; universeDate?: string | null; snapshotTs?: number | null; refresh?: { date?: string; partial?: string[] } | null }
+fetch('/admin/build-status.json', { cache: 'no-store', credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((s: St | null) => {
+  const fmt = (ts: number) => { const d = new Date(ts + 9 * 3_600_000); return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)}`; };
+  const rd = s?.refresh?.date ?? null;
+  const old = rd ? (Date.now() - Date.parse(`${rd}T00:00:00Z`)) / 86_400_000 > 2 : true;
+  const part = [...(s?.partial ?? []), ...(s?.refresh?.partial ?? [])];
+  $('vds').innerHTML = [
+    li(V.dataUniverse, s?.universeDate ?? V.dataNone),
+    li(V.dataSnap, s?.snapshotTs ? fmt(s.snapshotTs) : V.dataNone),
+    `<li><b>${esc(V.dataRefresh)}</b><span class="num${old ? ' warn' : ''}">${esc(rd ?? V.dataNone)}</span></li>`,
+    ...(part.length ? [li(V.dataPartial, [...new Set(part)].join(', '))] : []),
+  ].join('');
+}).catch(() => { $('vds').innerHTML = li(V.dataNone, ''); });

@@ -132,7 +132,8 @@ async function main() {
   console.log(`snapshot: ${stocks.length} stocks · fx ${fx.rate} (${fx.src}) · 공식 종가 ${no} · 임시 ${stocks.length - no - nb} · 기준가 없음 ${nb}`);
 }
 
+// 실패하면 종료 코드 1: 배포 빌드(scripts/pages-build.mjs)가 옛 스냅샷으로 넘어가지 않고 실패로 끝난다(2026-12-11, 이전엔 0으로 이전 값 유지)
 main().catch((e) => {
-  console.error('! build-snapshot 실패, 이전 스냅샷을 유지합니다:', e?.message ?? e);
-  process.exit(0);
+  console.error('✗ build-snapshot 실패:', e?.message ?? e);
+  process.exit(1);
 });

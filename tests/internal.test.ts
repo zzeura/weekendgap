@@ -84,7 +84,7 @@ beforeAll(() => {
   });
   vi.stubGlobal('document', doc);
   vi.stubGlobal('WebSocket', FakeWs);
-  vi.stubGlobal('window', { WebSocket: FakeWs, setTimeout, clearTimeout });
+  vi.stubGlobal('window', { WebSocket: FakeWs, setTimeout, clearTimeout, setInterval, clearInterval });
 });
 
 describe('내부 표시 흐름', () => {
@@ -174,5 +174,16 @@ describe('탭 복귀·bfcache 복원(아이폰 Safari)', () => {
     fire('astro:page-load');
     expect(live().at(-1)!.sent.at(-1)).toMatchObject({ p: '/ko/stock/IONQ', i: 1 });
     expect(counts()).toMatchObject({ real: 0, internal: 1 });
+  });
+});
+
+describe('방문 신호(presence 연결에 실어 보냄)', () => {
+  it('페이지를 열면 첫 연결로 방문 신호를 한 번 보내고(새 요청 없음), 사이트 안 이동에는 보내지 않는다', () => {
+    const vs = socks[0].sent.filter((m) => m.v);
+    expect(vs).toHaveLength(1);
+    expect(vs[0].v).toMatchObject({ f: 1, n: 1, d7: 1, nw: 1, k: 'home' });
+    expect(vs[0].i).toBe(1); // 내부 브라우저 → 서버는 합계에서 빼고 "제외된 방문"만 센다
+    expect(socks.flatMap((s) => s.sent).filter((m) => m.v)).toHaveLength(1);
+    expect(JSON.parse(store.get('wg:vs')!)).toMatchObject({ n: 1 });
   });
 });

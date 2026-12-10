@@ -1,5 +1,6 @@
 // POST /api/visit { t } — 종목 페이지 방문(홈 "인기" 순위용). 브라우저가 종목당 하루 1회만 보내고, 서버도 IP 해시 기준 종목당 하루 1회만 센다.
 // D1 pop_seen(중복 방지, 14일 뒤 삭제) → 새 방문이면 pop_daily(date KST, t) +1. 개인정보 없음(IP는 날짜를 섞은 해시로만, 일부만 저장)
+import { internalReq } from '../_internal-req';
 import { kstDate } from '../../src/lib/popular';
 
 interface Env { DB: D1Database; ASSETS: Fetcher }
@@ -13,6 +14,7 @@ function tickers(env: Env, origin: string) {
 }
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env, waitUntil }) => {
+  if (internalReq(request)) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }); // 내부·미리보기 접속은 집계에서 뺀다
   const done = new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
   let b: { t?: unknown };
   try { b = JSON.parse(await request.text()); } catch { return new Response(null, { status: 400 }); }

@@ -349,6 +349,8 @@ async function pruneSubmissions(env: Env, now: number) {
   // 인기 순위 방문 기록(IP 해시 포함)·일별 집계: 14일 뒤 삭제
   // 접속 세기 5분 기록: 14일 뒤 삭제
   await env.DB.prepare('DELETE FROM presence_5m WHERE ts < ?').bind(now - 14 * 86_400_000).run().catch(() => {});
+  // 방문 합계(날짜별 숫자만): 90일 보관
+  await env.DB.prepare('DELETE FROM visit_daily WHERE date < ?').bind(kstDate(now, 90)).run().catch(() => {});
   for (const tb of ['pop_seen', 'pop_daily']) await env.DB.prepare(`DELETE FROM ${tb} WHERE date < ?`).bind(kstDate(now, 14)).run().catch(() => {});
   const old = new Date(now - 180 * 86_400_000).toISOString().slice(0, 10);
   for (const tb of ['search_miss', 'nofut_visits', 'fp_daily', 'ws_daily', 'telemetry_daily']) await env.DB.prepare(`DELETE FROM ${tb} WHERE date < ?`).bind(old).run().catch(() => {});

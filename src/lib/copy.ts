@@ -226,6 +226,24 @@ export const ADMIN_COPY = {
   selfNote: '이 관리 화면은 접속 수에 들어가지 않아요. 내 브라우저·테스트 브라우저는 weekendgap.com/?wg_internal=1로 한 번 열어 두면 모든 숫자에서 빠져요(?wg_internal=0이면 해제).',
   ref: { blind: '블라인드', google: '구글', naver: '네이버', kakao: '카카오', direct: '직접', other: '기타' } as Record<string, string>,
   page: { '/ko': '홈', '/en': '홈(영문)', '/ko/stocks': '전체 종목', '/ko/methodology': '가격 안내', '/ko/accuracy': '정확도 기록' } as Record<string, string>,
+  // 방문(2026-12-11). 방문 1회 = 페이지를 새로 열었거나 5분 넘게 안 보다가 다시 본 것(사이트 안 이동·5분 안 재진입은 같은 방문)
+  exSw: '이 기기 집계 제외', exSwNote: '켜 두면 이 브라우저의 접속·방문은 모든 숫자에서 빠져요.',
+  exToday: '오늘 제외된 방문 {n}회(나·테스트·자동 접속)',
+  today: '오늘', visitors: '방문자', visits: '방문 횟수', avg: '1인당 평균 방문', newRate: '새 방문자 비율',
+  vsY: '어제 같은 시각 대비',
+  defToday: '방문자 = 오늘 한 번 이상 온 브라우저 수. 방문 1회 = 페이지를 새로 열었거나 5분 넘게 안 보다가 다시 본 것. 새 방문자 = 이 브라우저의 첫 방문.',
+  freq: '얼마나 자주 확인하나', freqBands: ['오늘 1회', '2~4회', '5~9회', '10회 이상'],
+  defFreq: '오늘 방문 횟수별 방문자 수(저장소를 못 쓰는 브라우저 {u}명은 빼고 셈).',
+  ret: '다시 오나', retBands: ['최근 7일 중 1일', '2~3일', '4일 이상'], defRet: '오늘 방문자가 최근 7일(오늘 포함) 중 며칠 왔는지.',
+  when: '언제 오나', defWhen: '오늘 시간대별 방문 횟수(한국 시간). 아래 표는 최근 7일 요일별(토·일 강조).',
+  what: '무엇을 보나', defWhat: '방문이 시작된 페이지 기준. 종목은 상위 20.',
+  kindName: { home: '홈', stock: '종목', list: '전체 종목', bundle: '시장 묶음', doc: '안내·기록', guide: '안내 글', other: '기타' } as Record<string, string>,
+  where: '어디서 오나', defWhere: '오늘 방문자 기준 유입 경로(첫 방문의 이전 페이지 도메인 분류).',
+  days30: '최근 30일', defDays30: '날짜별 방문자·방문 횟수·1인당 평균·5회 이상 방문자 비율(측정 가능 기준).',
+  th30: ['날짜', '방문자', '방문', '평균', '5회+'],
+  data: '데이터 상태', dataUniverse: '종목 목록 기준일', dataSnap: '스냅샷 생성', dataRefresh: '마지막 자동 갱신',
+  dataPartial: '부분 갱신', dataNone: '확인 불가',
+  liveHead: '실시간 접속',
 };
 
 /** 이동 경로(홈 > 미국주식/한국주식 > 종목) 글자. 화면 nav와 BreadcrumbList 구조화 데이터가 같은 글자를 쓴다 */
