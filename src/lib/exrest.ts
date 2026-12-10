@@ -7,8 +7,10 @@ export type Ex = 'bn' | 'hl';
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 const key = (ex: Ex) => `wg:ban:${ex}`;
 
+// 매개변수 속성(constructor(public …))은 쓰지 않는다: 빌드 스크립트(node 타입 제거 모드, scripts/build-snapshot.ts)가 이 파일을 읽는다
 export class ExBlocked extends Error {
-  constructor(public ex: Ex, public until: number, public status: number) { super(`${ex} REST paused until ${until} (${status})`); }
+  ex: Ex; until: number; status: number;
+  constructor(ex: Ex, until: number, status: number) { super(`${ex} REST paused until ${until} (${status})`); this.ex = ex; this.until = until; this.status = status; }
 }
 
 export const blockedUntil = (ex: Ex) => Number(store()?.getItem(key(ex)) ?? 0);

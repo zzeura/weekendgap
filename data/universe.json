@@ -336,13 +336,18 @@
    "added": "2026-12-06",
    "venues": [
     {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:ACN"
+    },
+    {
      "ex": "bn",
      "sym": "ACNUSDT",
      "fi": 8
     }
    ],
    "head": "ACNUSDT",
-   "bm": "bn"
+   "bm": "hl"
   },
   {
    "t": "ADBE",
@@ -530,6 +535,23 @@
    "bm": "hl"
   },
   {
+   "t": "ANDD",
+   "en": "Leverage Shares 2X Short Anthropic Daily ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-10",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ANDDUSDT",
+     "fi": 8
+    }
+   ],
+   "head": "ANDDUSDT",
+   "bm": "bn"
+  },
+  {
    "t": "ANET",
    "en": "Arista Networks",
    "mkt": "US",
@@ -569,6 +591,23 @@
    "bm": "hl"
   },
   {
+   "t": "ANUU",
+   "en": "Leverage Shares 2X Long Anthropic Daily ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-10",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "ANUUUSDT",
+     "fi": 8
+    }
+   ],
+   "head": "ANUUUSDT",
+   "bm": "bn"
+  },
+  {
    "t": "APLD",
    "en": "Applied Digital",
    "mkt": "US",
@@ -594,13 +633,18 @@
    "added": "2026-12-06",
    "venues": [
     {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:APP"
+    },
+    {
      "ex": "bn",
      "sym": "APPUSDT",
      "fi": 8
     }
    ],
    "head": "APPUSDT",
-   "bm": "bn"
+   "bm": "hl"
   },
   {
    "t": "ARM",
@@ -1096,13 +1140,18 @@
      "sym": "para:COHR"
     },
     {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:COHR"
+    },
+    {
      "ex": "bn",
      "sym": "COHRUSDT",
      "fi": 8
     }
    ],
    "head": "COHRUSDT",
-   "bm": "bn"
+   "bm": "hl"
   },
   {
    "t": "COIN",
@@ -1346,6 +1395,23 @@
     }
    ],
    "head": "CYPHUSDT",
+   "bm": "bn"
+  },
+  {
+   "t": "DAMD",
+   "en": "Defiance Daily Target 2X Short AMD ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-10",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "DAMDUSDT",
+     "fi": 8
+    }
+   ],
+   "head": "DAMDUSDT",
    "bm": "bn"
   },
   {
@@ -1623,7 +1689,7 @@
      "fi": 8
     }
    ],
-   "head": "EWZUSDT",
+   "head": "xyz:EWZ",
    "bm": "hl"
   },
   {
@@ -1801,7 +1867,7 @@
      "fi": 8
     }
    ],
-   "head": "GMEUSDT",
+   "head": "xyz:GME",
    "bm": "hl"
   },
   {
@@ -2777,7 +2843,7 @@
      "fi": 8
     }
    ],
-   "head": "NETUSDT",
+   "head": "xyz:NET",
    "bm": "hl"
   },
   {
@@ -2895,6 +2961,23 @@
     }
    ],
    "head": "NUUSDT",
+   "bm": "bn"
+  },
+  {
+   "t": "NVD",
+   "en": "GraniteShares 2x Short NVDA Daily ETF",
+   "mkt": "US",
+   "kind": "etf",
+   "theme": "etc",
+   "added": "2026-12-10",
+   "venues": [
+    {
+     "ex": "bn",
+     "sym": "NVDUSDT",
+     "fi": 8
+    }
+   ],
+   "head": "NVDUSDT",
    "bm": "bn"
   },
   {
@@ -3335,7 +3418,7 @@
      "fi": 8
     }
    ],
-   "head": "RIVNUSDT",
+   "head": "xyz:RIVN",
    "bm": "hl"
   },
   {
@@ -3860,10 +3943,15 @@
      "ex": "hl",
      "dex": "para",
      "sym": "para:STX"
+    },
+    {
+     "ex": "hl",
+     "dex": "xyz",
+     "sym": "xyz:STX"
     }
    ],
    "head": "para:STX",
-   "bm": "hlx"
+   "bm": "hl"
   },
   {
    "t": "STXX",

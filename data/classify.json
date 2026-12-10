@@ -182,7 +182,7 @@
  },
  "listed": {
   "_why": "SEC company_tickers 목록에 아직 없지만 상장(거래) 중임을 확인한 종목. 여기 없으면 Binance가 EQUITY로 분류해도 프리IPO로 보고 뺀다",
-  "list": ["BRKB", "DRAM", "LYTE", "SKDD", "SKUU", "URNM"]
+  "list": ["ANDD", "ANUU", "BRKB", "DRAM", "LYTE", "SKDD", "SKUU", "URNM"]
  },
  "alias": {
   "_why": "같은 기초자산을 거래소가 다른 이름으로 부를 때(Binance baseAsset → 사이트 티커)"
@@ -191,6 +191,10 @@
   "_why": "영문명 지정: SEC 상장사 목록에 없는 ETF, 또는 SEC 표기가 어색한 종목",
   "SKUU": "GraniteShares 2x Long SK Hynix Daily ETF",
   "SKDD": "GraniteShares 2x Short SK Hynix Daily ETF",
+  "NVD": "GraniteShares 2x Short NVDA Daily ETF",
+  "DAMD": "Defiance Daily Target 2X Short AMD ETF",
+  "ANUU": "Leverage Shares 2X Long Anthropic Daily ETF",
+  "ANDD": "Leverage Shares 2X Short Anthropic Daily ETF",
   "INTW": "GraniteShares 2x Long INTC Daily ETF",
   "MVLL": "GraniteShares 2x Long MRVL Daily ETF",
   "SNXX": "Tradr 2X Long SNDK Daily ETF",
