@@ -5,7 +5,7 @@
 //    대표 가격·체결 시각 + "실시간 거래" 카드 체결(seedLast).
 //    그 뒤는 WebSocket 체결가만. 체결이 없으면 값 유지(거래소 앱과 같음)
 //  - 소켓은 엔드포인트당 탭에 최대 1개: Hyperliquid, Binance /market(aggTrade·ticker·miniTicker·markPrice), Binance /public(bookTicker, "실시간 거래" 카드가 화면 근처일 때만): src/lib/feedplan.ts
-//  - "실시간 거래" 카드(src/client/tape.ts, 동적 import): 체결·최우선 호가는 sink로 넘긴다(카드가 아직 없으면 메인 종목 체결만 잠깐 모아 둔다)
+//  - "실시간 거래" 카드(src/client/tape.ts, 동적 import): 체결·최우선 호가는 sink로 넘긴다(REST 묶음은 심볼별 60초 보관, 카드가 아직 없으면 메인 종목 체결만 잠깐 모아 둔다)
 //  - 사이트 내 이동(Astro ClientRouter)에도 소켓과 메모리 값을 유지. 페이지는 watch()로 구독만 추가/해제, 해제는 10초 뒤.
 //    구독이 하나도 없는 소켓은 30초 뒤 닫는다(다시 필요하면 연다).
 //  - 대표가 = 거래소 화면 헤더 값: Binance 최근 체결가(종목 페이지 aggTrade·ticker, 목록 <sym>@miniTicker의 c), Hyperliquid markPx("Mark").
@@ -108,11 +108,13 @@ function tradePut(sym: string, px: number, T: number, id: number, kind: 'trade' 
   if (!v) vals.set(sym, (v = { px: 0, ox: null, f: null, vol: null, kind, at: 0, xt: 0, tt: 0, gen: gens['bn:market'], key: 'bn:market', tid: 0 }));
   else if (v.at && !valid(v)) { v.px = 0; v.at = 0; v.xt = 0; v.tt = 0; v.tid = 0; told.delete(sym); }
   if (!(px > 0) || !acceptTrade({ tt: v.tt, tid: v.tid ?? 0 }, T, id)) {
-    if (kind === 'rest' && v.at && (!v.live || v.cont === false)) { v.live = true; v.cont = true; emit(sym); } // REST로 확인했더니 지금 값이 최신
+    // REST로 확인했더니 지금 값이 최신. 단 숨김 중에 도착한 응답은 "이어짐"(live)으로 치지 않는다: 숨김 동안 체결 구독이 해제돼 있어
+    // 이 응답 뒤 체결을 놓친다 → 보이면 다시 맞춰야 한다(그러지 않으면 복귀 REST가 건너뛰어져 실시간 거래 카드도 비게 된다)
+    if (kind === 'rest' && v.at && (!v.live || v.cont === false)) { v.live = !document.hidden; v.cont = true; emit(sym); }
     return;
   }
   v.px = px; v.tt = T; v.xt = T; if (id) v.tid = id;
-  v.kind = kind; v.key = 'bn:market'; v.gen = gens['bn:market']; v.at = Date.now(); v.live = true; v.cont = true;
+  v.kind = kind; v.key = 'bn:market'; v.gen = gens['bn:market']; v.at = Date.now(); v.live = kind === 'trade' || !document.hidden; v.cont = true;
   emit(sym);
 }
 function putVol(sym: string, vol: number) {
@@ -123,11 +125,28 @@ function putVol(sym: string, vol: number) {
 
 // ── "실시간 거래" 카드로 넘기기(카드 코드는 동적 import라 여기엔 연결 고리만). tr: 체결(rest = REST 최근 체결 묶음), bk: 최우선 매수·매도 호가
 export const sink: { tr?: (sym: string, xs: Tr[], rest: boolean) => void; bk?: (sym: string, bid: number, ask: number) => void } = {};
-/** 카드가 뜨기 전에 받은 메인 종목 체결(Binance 상세 aggTrade 최대 300건, REST 최근 체결 묶음은 pendRest). 카드가 시작할 때 가져간다 */
-export const pend = new Map<string, Tr[]>(), pendRest = new Map<string, Tr[]>();
+/**
+ * 카드로 넘기기 전 보관:
+ *  - REST 최근 체결 묶음(restBatch): 심볼별 마지막 묶음을 60초 보관하고 카드가 (다시) 시작할 때마다 쓴다. 한 번 쓰고 지우지 않는다.
+ *    (사이트 내 이동: 검색 결과를 누르는 순간 미리 구독(common.ts prefetch)이 이전 페이지에서 seedLast를 부르면, 묶음은 이전 페이지 카드
+ *     ─ 다른 심볼 ─ 에 도착하고, 새 페이지의 seedLast는 5초 중복 합치기로 다시 오지 않는다. 그래서 보관본으로 채운다)
+ *    60초 지난 묶음은 쓰지 않는다(오래된 값 표시 금지).
+ *  - 스트림 체결(pend): 카드가 아직 없을 때 메인 종목 aggTrade 최대 300건. 카드가 시작할 때 가져간다
+ */
+export const REST_KEEP_MS = 60_000;
+const restBatch = new Map<string, { at: number; xs: Tr[] }>();
+export const pend = new Map<string, Tr[]>();
+/** 60초 안에 받은 REST 묶음(at = 받은 시각). 없거나 지났으면 null */
+export function recentRest(sym: string): { at: number; xs: Tr[] } | null {
+  const r = restBatch.get(sym);
+  if (r && Date.now() - r.at < REST_KEEP_MS) return r;
+  restBatch.delete(sym);
+  return null;
+}
 export function toTape(sym: string, xs: Tr[], rest: boolean) {
+  if (rest) restBatch.set(sym, { at: Date.now(), xs });
   if (sink.tr) { sink.tr(sym, xs, rest); return; }
-  if (rest) { pendRest.set(sym, xs); return; }
+  if (rest) return;
   const a = pend.get(sym) ?? [];
   a.push(...xs);
   if (a.length > 300) a.splice(0, a.length - 300);
@@ -346,7 +365,7 @@ export function seedBn(): Promise<Seed | null> {
 function restPut(sym: string, px: number, xt: number) {
   if (isDetail(sym)) { tradePut(sym, px, xt, 0, 'rest'); return; } // 상세: ticker/price의 price·time은 체결 한 쌍
   const v = vals.get(sym);
-  if (pickNewer(v?.at && valid(v) ? v : null, { xt }) === 'keep') { if (!v!.live) { v!.live = true; emit(sym); } return; }
+  if (pickNewer(v?.at && valid(v) ? v : null, { xt }) === 'keep') { if (!v!.live && !document.hidden) { v!.live = true; emit(sym); } return; }
   put(sym, 'bn:market', px, null, null, 'rest', xt);
 }
 /** REST 값 넣기(종목 상세 seed24.ts, ticker/24hr): 가격 + 24h 거래대금(없었거나 놓친 사이였으면) */

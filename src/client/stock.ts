@@ -19,7 +19,7 @@ import type { Tab } from './candles';
 import { watch, get, last, onState, connected, isBinanceDown, reportFirstPrice, onDetailRefresh, onGapRest, isOld, isFresh, type Val } from './store';
 import { headDead } from '../lib/feedplan';
 import { tradeClock, stlFit } from './stl';
-import { seed24, seedLast } from './seed24';
+import { seed24, seedLast, restDiag } from './seed24';
 import { fetchBase } from './base';
 import { setDigits } from './flash';
 import { onPage, bag, entryMode, pageStart } from './page';
@@ -295,16 +295,17 @@ onPage('stock', (root) => {
   b.add(() => clearTimeout(lateT));
 
   // ── 실시간 거래 카드(메인 거래소 한 곳, 첫 가격과 무관해 동적 import: client/tape.ts). 메인 거래소가 바뀌면 다시 시작
-  let tapeOn = false, tapeOff: () => void = () => {};
-  b.add(() => tapeOff());
+  let tapeOn = false, alive = true, tapeOff: () => void = () => {};
+  // 페이지 정리 뒤에는 늦게 끝난 import가 카드를 시작하지 않게(다음 페이지의 카드·sink를 덮어쓰지 않음)
+  b.add(() => { alive = false; tapeOn = false; tapeOff(); });
   function loadTape() {
-    if (tapeOn || !el('tc')) return;
+    if (tapeOn || !alive || !el('tc')) return;
     tapeOn = true;
     const v = vOf(headSym);
     const src = root.querySelector('.tc-src');
     if (src) src.textContent = `${venueShort(v, lang, dupEx(q.venues, v.ex))} ${C.fut}`;
     import('./tape').then((m) => {
-      if (!tapeOn || vOf(headSym).sym !== v.sym) return;
+      if (!alive || !tapeOn || vOf(headSym).sym !== v.sym || !root.isConnected) return;
       tapeOff = m.startTape({
         venue: v, lang,
         fmt: (px) => fmt(px).replace(/^[$₩]/, ''), // 머리 줄이 "가격($)"/"가격(원)"이라 기호 없이
@@ -459,6 +460,7 @@ onPage('stock', (root) => {
       base: base === null ? null : { px: base, src: baseSrc === 'own' ? 'own' : serverKind === 'official' ? 'official' : 'server', closeTs: lc.close },
       lastAt: trade.at,
       head: `${vOf(headSym).ex}:${headSym}`,
+      rest: vOf(headSym).ex === 'bn' ? restDiag : undefined,
     }))));
   }
 

@@ -36,6 +36,8 @@ export class Tape {
     return this.rows[0] !== top;
   }
 
+  has(id: number | string) { return this.ids.has(id); }
+
   /** REST로 받은 최근 체결 묶음(가장 최근 limit건): 그 가장 오래된 체결부터는 빠짐없음(지금 구간과 이어진다고 본다) */
   rest(xs: Tr[], now: number) {
     if (xs.length) this.from = Math.min(this.from, Math.min(...xs.map((x) => x.t)));

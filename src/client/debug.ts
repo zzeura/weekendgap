@@ -9,6 +9,8 @@ export interface DebugInfo {
   base: { px: number; src: 'official' | 'server' | 'own'; closeTs: number } | null;
   lastAt: number;
   head?: string;
+  /** 종목 상세 최근 체결 REST(seed24.ts restDiag) */
+  rest?: { sym: string; st: string; n: number; used: number };
 }
 
 const kst = (t: number) => {
@@ -42,6 +44,7 @@ export function startDebug(info: () => DebugInfo): () => void {
       ...debugState().map((s) => `${s.key} ${s.open ? '연결' : '끊김'} · 구독 ${s.subs}`),
       ...debugStreams().map((x) => `${x.k} ${x.n}건 · ${kst(x.last)}`),
       `체결 감시 재구독 ${debugGaps().resub} · REST 보정 ${debugGaps().rest}`,
+      ...(x.rest ? [`최근 체결 REST: ${x.rest.st} · 받은 ${x.rest.n}건 · 카드에 ${x.rest.used}건${x.rest.sym ? ` · ${x.rest.sym}` : ''}`] : []),
     ];
     const t = lines.join('\n');
     if (box.textContent !== t) box.textContent = t;

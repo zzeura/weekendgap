@@ -4,7 +4,7 @@
 import { BN_T24, BN_AGG, BN_AGG_LIMIT } from '../lib/feedplan';
 import { restOnce, putRest, putLastTrade, toTape } from './store';
 import { bnTr } from '../lib/tape-parse';
-import { exFetch, noteBan, blockedUntil } from '../lib/exrest';
+import { exFetch, noteBan, blockedUntil, ExBlocked } from '../lib/exrest';
 
 type T24 = { symbol: string; lastPrice: string; quoteVolume: string; closeTime: number };
 const busy = new Map<string, Promise<void>>(); // 같은 심볼 동시 요청은 하나로
@@ -29,21 +29,28 @@ export function seed24(sym: string): Promise<void> {
  */
 type AT = { a: number; p: string; q: string; l: number; T: number; m: boolean }[];
 export const LAST_DEDUPE_MS = 5_000;
+/** 진단(?debug=1): 마지막 최근 체결 REST의 상태·받은 건수·카드에 들어간 건수(used는 카드가 채운다) */
+export const restDiag: { sym: string; st: '대기' | '성공' | '실패' | '타임아웃' | '차단'; n: number; used: number } = { sym: '', st: '대기', n: 0, used: 0 };
 const lastCall = new Map<string, { at: number; p: Promise<void> }>();
 export function seedLast(sym: string): Promise<void> {
   const c = lastCall.get(sym);
   if (c && Date.now() - c.at < LAST_DEDUPE_MS) return c.p;
   const w = window as any, pre = w.__wgLT as { sym: string; p: Promise<Response | null> } | undefined;
   if (pre?.sym === sym) w.__wgLT = undefined;
+  const diag = (st: typeof restDiag.st, n = 0) => { Object.assign(restDiag, { sym, st, n, used: 0 }); };
+  diag('대기');
+  const why = (e: unknown) => { const n = (e as Error)?.name; diag(e instanceof ExBlocked ? '차단' : n === 'TimeoutError' || n === 'AbortError' ? '타임아웃' : '실패'); return null; };
   const req: Promise<Response | null> = pre?.sym === sym
-    ? pre.p.then((x) => (x ? noteBan('bn', x) : null)).catch(() => null)
-    : blockedUntil('bn') > Date.now() ? Promise.resolve(null) : exFetch('bn', `${BN_AGG}?symbol=${sym}&limit=${BN_AGG_LIMIT}`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
+    ? pre.p.then((x) => (x ? noteBan('bn', x) : (diag('실패'), null))).catch(why)
+    : blockedUntil('bn') > Date.now() ? (diag('차단'), Promise.resolve(null)) : exFetch('bn', `${BN_AGG}?symbol=${sym}&limit=${BN_AGG_LIMIT}`, { signal: AbortSignal.timeout(3000) }).catch(why);
   const p = req.then(async (r) => {
-    const d = r?.ok ? ((await r.json().catch(() => null)) as AT | null) : null;
-    if (!Array.isArray(d)) return;
+    if (!r) return;
+    const d = r.ok ? ((await r.json().catch(() => null)) as AT | null) : null;
+    if (!Array.isArray(d)) { diag('실패'); return; }
+    diag('성공', d.length);
     const x = d[d.length - 1]; // 오래된 순 → 마지막이 최신
     if (x) putLastTrade(sym, +x.p, +x.T || 0, +x.l || 0);
-    toTape(sym, d.map(bnTr), true);
+    toTape(sym, d.map(bnTr), true); // 심볼별 60초 보관 + 지금 카드로(store.ts)
   });
   lastCall.set(sym, { at: Date.now(), p });
   return p;

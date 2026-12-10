@@ -8,7 +8,9 @@ import { TAPE_COPY } from '../lib/copy';
 import { compactUsd, type Lang } from '../lib/format';
 import { kstHMS } from '../lib/bn-trade';
 import { Tape, ROWS } from '../lib/tape';
-import { watch, sink, pend, pendRest, subSince, connected, onState, type VenueRef } from './store';
+import { watch, sink, pend, recentRest, subSince, connected, onState, type VenueRef } from './store';
+import { restDiag } from './seed24';
+import type { Tr } from '../lib/tape';
 import * as clock from './clock';
 
 export interface TapeOpts {
@@ -33,20 +35,30 @@ export function startTape(o: TapeOpts): () => void {
   let bid = 0, ask = 0, got = false, flash = false, lost = false;
   const offs: (() => void)[] = [];
 
-  // 카드가 뜨기 전에 받아 둔 체결(스토어): REST 묶음 + 스트림
-  const now0 = Date.now();
-  const p = pend.get(v.sym), r = pendRest.get(v.sym);
-  pend.delete(v.sym); pendRest.delete(v.sym);
-  if (r) { tape.rest(r, now0); got = true; }
-  if (p) { tape.add(p, now0); got = true; }
+  // REST 묶음 넣기. cont = 지금 구독이 이어지는 동안 받은 묶음(그 가장 오래된 체결부터 빠짐없음 → 집계 구간 확장), 아니면 목록에만
+  const useRest = (xs: Tr[], cont: boolean, now: number) => {
+    const n = xs.filter((x) => !tape.has(x.id)).length;
+    const top = cont ? tape.rest(xs, now) : tape.add(xs, now);
+    if (restDiag.sym === v.sym) restDiag.used += n;
+    got = true;
+    return top;
+  };
+  // 카드가 (다시) 시작할 때: 60초 안의 REST 묶음(스토어 보관본: 이전 페이지에서 미리 받은 것·5초 중복 합치기로 다시 안 오는 것 포함) + 카드 전에 온 스트림 체결
+  const now0 = Date.now(), since = subSince(v);
+  const rb = recentRest(v.sym);
+  if (rb) useRest(rb.xs, rb.at >= since, now0);
+  const p = pend.get(v.sym)?.filter((x) => x.t >= since - 1000); // 지금 구독 전(이전 방문)의 체결은 버린다
+  pend.delete(v.sym);
+  if (p?.length) { tape.add(p, now0); got = true; }
 
   let t = 0;
   const dirty = () => { if (!t && !document.hidden) t = window.setTimeout(render, 250); };
   sink.tr = (sym, xs, rest) => {
     if (sym !== v.sym) return;
     const now = Date.now();
-    const top = rest ? tape.rest(xs, now) : tape.add(xs, now);
-    if (top && !rest && got) flash = true;
+    const was = got;
+    const top = rest ? useRest(xs, true, now) : tape.add(xs, now);
+    if (top && !rest && was) flash = true;
     got = true;
     dirty();
   };
