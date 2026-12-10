@@ -3,6 +3,9 @@
 // - dist를 로컬에서 띄우고(운영 사이트를 열지 않음 → wg_internal 표시 불필요) 거래소 fetch·WebSocket을 가짜로 바꾼다(바이낸스 REST 호출 없음)
 // - 종목 페이지 응답을 600ms 늦춰 실제처럼 "검색 결과를 누르는 순간 미리 부른 REST가 이전 페이지에서 도착"하게 만든다(2026-12 버그 재현 조건)
 // - 경로: 직접 진입, 종목 → 검색 → 종목, 5초 안 재진입, 홈 → 검색 → 종목, 숨김 복귀. 각각 카드 8줄 + 최근 5분 집계 10건 이상(REST 묶음이 들어감)을 확인
+// - 숨김 복귀 시간순(가짜 시계 page.clock): 40초(구독 없는 소켓 30초 규칙으로 닫힘)·10분(5분 넘게 숨김 → 닫힘) 숨겼다가 복귀.
+//   집계 줄을 100ms마다 기록해 1초 안에 "최근 N분 · n건"(n ≥ 10)으로 복원되는지, 그 전에 "체결 없음" 단정 문구가 한 번도 안 보이는지,
+//   진입 1회에 호가 REST(ticker/bookTicker)가 한 번만 나가는지 확인. 복귀 때 소켓 다시 연결은 800ms(휴대폰처럼 REST 150ms보다 늦게: 2026-12 버그 재현 조건)
 // playwright가 필요하다(클라우드 세션엔 설치돼 있음. 맥: npx playwright@latest 또는 전역 설치)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -28,6 +31,7 @@ const stub = () => {
     u = String(u);
     const m = u.match(/aggTrades\?symbol=(\w+)/);
     if (m) { W.__agg.push(m[1]); await new Promise((r) => setTimeout(r, 150)); const now = Date.now(); return new Response(JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ a: 1000 + i, p: '30.00', q: '1', f: 1, l: 2000 + i, T: now - (100 - i) * 2000, m: i % 3 === 0 }))), { status: 200 }); }
+    if (u.includes('ticker/bookTicker')) { const sym = u.split('symbol=')[1]; (W.__bt ??= []).push(sym); return new Response(JSON.stringify({ symbol: sym, bidPrice: '29.97', bidQty: '1', askPrice: '30.03', askQty: '1', time: Date.now() - 60_000 }), { status: 200 }); }
     if (u.includes('ticker/24hr')) return new Response(JSON.stringify({ symbol: u.split('symbol=')[1], lastPrice: '30', quoteVolume: '1000000', closeTime: Date.now() }), { status: 200 });
     if (u.includes('fapi') || u.includes('hyperliquid')) return new Response('[]', { status: 200 });
     return orig(u, o);
@@ -36,7 +40,7 @@ const stub = () => {
   W.WebSocket = class {
     constructor(url) {
       this.url = url; this.readyState = 0; this.subs = new Set((url.split('streams=')[1] || '').split('/').filter(Boolean));
-      setTimeout(() => { this.readyState = 1; this.onopen?.({}); }, 30);
+      setTimeout(() => { this.readyState = 1; this.onopen?.({}); }, W.__wsDelay ?? 30); // 복귀 시나리오: 휴대폰처럼 다시 연결이 REST(150ms)보다 늦게(800ms)
       if (url.includes('binance')) setInterval(() => {
         if (this.readyState !== 1) return;
         for (const s of this.subs) {
@@ -95,9 +99,48 @@ res.push([`홈 → 검색 → ${D}`, await search(D)]);
 await vis(true); await p.waitForTimeout(7000); await vis(false);
 // 복귀 보정 REST가 집계(최근 5분 건수)를 다시 채우는지: 숨김 동안 놓친 사이를 묶음이 메워야 한다
 res.push(['숨김 복귀', await waitRows(Date.now())]);
+
+// ── 숨김 복귀 시간순(가짜 시계). 소켓 열림 30ms, REST 150ms(위 가짜 거래소 그대로)
+const res2 = [];
+{
+  const c2 = await b.newContext({ viewport: { width: 390, height: 900 } });
+  await c2.addInitScript(stub);
+  const q = await c2.newPage();
+  q.on('pageerror', (e) => errs.push(e.message));
+  await q.clock.install();
+  await q.goto(`http://localhost:${PORT}/ko/stock/${A}`);
+  await q.waitForFunction(() => !!document.getElementById('tc'));
+  await q.evaluate(() => document.getElementById('tc').scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await q.waitForTimeout(3000);
+  const bt0 = await q.evaluate(() => (window.__bt ?? []).length);
+  res2.push([`진입 1회 bookTicker REST`, bt0, bt0 === 1]);
+  const vis2 = (h) => q.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);
+  const line = () => q.evaluate(() => { const m = document.getElementById('tcm'); return m.classList.contains('sk') ? '(스켈레톤)' : m.textContent; });
+  for (const [name, ms] of [['30초 넘게 본 뒤 40초 숨김', 40_000], ['10분 숨김', 600_000]]) {
+    await q.waitForTimeout(500);
+    await vis2(true);
+    await q.clock.fastForward(ms);
+    await q.evaluate(() => { window.__wsDelay = 800; });
+    const t0 = Date.now();
+    await vis2(false);
+    const tl = []; let prev = null, okAt = null, bad = false;
+    while (Date.now() - t0 < 3500) {
+      const s = await line(), dt = Date.now() - t0;
+      if (s !== prev) { tl.push(`${dt}ms ${s}`); prev = s; }
+      if (/없음|No trades/.test(s)) bad = true;
+      const n = +(s.match(/(\d+)(건| trades)/)?.[1] ?? 0);
+      if (okAt === null && n >= 10) okAt = dt;
+      await q.waitForTimeout(100);
+    }
+    const n2 = await q.evaluate(() => (window.__bt ?? []).length);
+    res2.push([`${name} → 복귀`, { 복원ms: okAt, 단정문구: bad, bookTicker누적: n2, 시간순: tl }, okAt !== null && okAt <= 1000 && !bad && +(prev.match(/(\d+)(건| trades)/)?.[1] ?? 0) >= 10]); // 복원 뒤 재연결이 다시 지우지 않았는지(마지막 상태)
+  }
+  await c2.close();
+}
 await b.close();
 srv.close();
 let bad = errs.length > 0;
 for (const [k, v] of res) { const ok = v.rows === 8 && v.agg >= 10; if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
+for (const [k, v, ok] of res2) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
 for (const e of errs) console.log('page error:', e);
 process.exit(bad ? 1 : 0);

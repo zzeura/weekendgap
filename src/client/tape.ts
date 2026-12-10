@@ -1,17 +1,20 @@
 // 종목 상세 "실시간 거래" 카드(첫 가격과 무관 → stock.ts가 첫 가격 뒤 동적 import).
 //  - 메인 거래소 한 곳만(거래소 섞지 않음). Binance: 체결 = 상세가 이미 구독 중인 aggTrade + 진입 REST aggTrades 100건(seed24.ts seedLast),
-//    호가 = /public <sym>@bookTicker(호가가 바뀔 때만 옴). Hyperliquid: trades + 호가(l2Book 첫 값 → bbo, store.ts. REST 없음).
+//    호가 = /public <sym>@bookTicker(호가가 바뀔 때만 옴) + 호가 구독을 시작할 때(진입·화면 이탈 뒤 복귀·숨김 복귀·재연결) REST bookTicker 1회(book-seed.ts).
+//    REST·스트림 중 거래소 시각이 더 늦은 값만 표시. Hyperliquid: trades + 호가(l2Book 첫 값 → bbo, store.ts. REST 없음).
 //    체결 버퍼·집계·같은 순간 체결 합치기 규칙은 src/lib/tape.ts
 //  - 체결 구독은 카드가 있는 동안, 호가 구독은 카드가 화면 근처일 때만(벗어나고 10초 지나면 호가는 비운다)
 //  - 호가 줄: 카드 시작 3초 안에 호가를 한 번도 못 받으면 줄 자리를 접는다(빈 구멍 대신). 한 번 받은 뒤에는 접지 않고, 비운 동안은 스켈레톤
 //  - 화면 갱신은 250ms로 묶는다(체결마다 DOM을 건드리지 않음). 숨김 탭은 스토어가 구독을 해제하고, 보이면 기존 복귀 보정(REST)이 체결 묶음을 다시 넣는다
+//  - 놓친 사이(숨김 복귀·재연결) 뒤 Binance는 보정 묶음이 올 때까지(최대 3초, src/lib/tape.ts hold) 집계 줄을 스켈레톤으로(단정 문구 "체결 없음" 금지)
 //  - 연결이 끊겼거나 이전 방문의 값이면 숫자를 "오래된 값"(.old, 글자색 --lb)으로. 높이는 8줄 고정(빈 줄 유지)
 import { TAPE_COPY } from '../lib/copy';
 import { compactUsd, type Lang } from '../lib/format';
 import { kstHMS } from '../lib/bn-trade';
-import { Tape, ROWS, fmtQ } from '../lib/tape';
+import { Tape, ROWS, fmtQ, HOLD_MS } from '../lib/tape';
 import { watch, sink, pend, recentRest, subSince, connected, onState, type VenueRef } from './store';
 import { restDiag } from './seed24';
+import { seedBook } from './book-seed';
 import type { Tr } from '../lib/tape';
 import * as clock from './clock';
 
@@ -64,15 +67,19 @@ export function startTape(o: TapeOpts): () => void {
     got = true;
     dirty();
   };
-  sink.bk = (sym, b, a, at) => {
-    if (sym !== v.sym || !(b > 0) || !(a >= b) || at < bkAt) return; // 두 구독(HL l2Book → bbo)이 겹치는 동안 더 늦은 시각의 값만
+  let alive = true;
+  sink.bk = (sym, b, a, at) => { if (sym === v.sym) putBook(b, a, at); };
+  function putBook(b: number, a: number, at: number) {
+    if (!alive || !(b > 0) || !(a >= b) || at < bkAt) return; // 두 출처(HL l2Book → bbo, Binance REST ↔ 스트림)가 겹치면 더 늦은 시각의 값만
     bkAt = at;
     if (b === bid && a === ask) return;
     bid = b; ask = a;
     if (!bookSeen) { bookSeen = true; render(); return; } // 첫 호가는 바로(접힌 줄 펴기 포함)
     dirty();
-  };
-  offs.push(() => { sink.tr = undefined; sink.bk = undefined; clearTimeout(t); });
+  }
+  // Binance 호가 첫 값: 카드가 화면 근처(호가 구독 중)이고 지금 비어 있을 때만 REST 1회(같은 심볼 5초 안 중복은 하나로)
+  const seedBk = () => { if (!hl && relBook && !(bid > 0)) seedBook(v.sym).then((x) => { if (x && relBook) putBook(x.bid, x.ask, x.at); }); };
+  offs.push(() => { alive = false; sink.tr = undefined; sink.bk = undefined; clearTimeout(t); });
   offs.push(watch(v, 'tape'));
 
   // 호가: 화면 근처일 때만 구독
@@ -80,7 +87,7 @@ export function startTape(o: TapeOpts): () => void {
   const io = new IntersectionObserver(([e]) => {
     if (e.isIntersecting) {
       clearTimeout(dropT);
-      relBook ??= watch(v, 'book');
+      if (!relBook) { relBook = watch(v, 'book'); seedBk(); }
     } else if (relBook) {
       relBook(); relBook = null;
       dropT = window.setTimeout(() => { bid = ask = 0; dirty(); }, BOOK_DROP_MS);
@@ -90,13 +97,26 @@ export function startTape(o: TapeOpts): () => void {
   offs.push(() => { io.disconnect(); relBook?.(); clearTimeout(dropT); });
 
   // 놓친 사이: 숨김 복귀·재연결이면 집계를 지금부터 다시(Binance는 복귀 보정 REST 묶음이 다시 채운다, HL은 목록도 비운다)
-  const resync = () => { tape.gap(Date.now(), hl); bid = ask = 0; render(); };
-  const onVis = () => { if (!document.hidden) resync(); };
+  //  Binance는 보정 묶음을 기다리는 동안(최대 HOLD_MS) 집계 줄 스켈레톤, 기한이 지나면 다시 그린다. 호가는 REST로 바로 다시
+  //  재연결 순서 문제: 숨김 중 소켓이 닫히면(구독 없는 소켓 30초 규칙·5분 넘게 숨김·휴대폰 백그라운드) 보일 때 복귀 보정 REST가 먼저 도착하고
+  //  소켓은 그 뒤 다시 열린다 → 재연결 resync가 방금 복원한 집계를 지웠다("최근 1분 체결 없음"). 그래서 재연결 resync는
+  //  끊긴 뒤(lostAt 이후)에 받은 보정 묶음이 있으면 다시 넣는다(그 묶음 이후는 다시 연 구독이 잇는다)
+  let holdOff = () => {}, lostAt = 0; // lostAt = 이어받기가 끊긴 시각(숨긴 시각 또는 보이는 중 끊긴 시각)
+  const resync = () => {
+    const now = Date.now();
+    tape.gap(now, hl, !hl); bid = ask = 0;
+    const rb = hl ? null : recentRest(v.sym);
+    if (rb && lostAt && rb.at >= lostAt) useRest(rb.xs, true, now);
+    render(); seedBk();
+    holdOff(); if (!hl) holdOff = clock.after(HOLD_MS + 50, render);
+  };
+  offs.push(() => holdOff());
+  const onVis = () => { if (document.hidden) lostAt = Date.now(); else resync(); };
   document.addEventListener('visibilitychange', onVis);
   offs.push(() => document.removeEventListener('visibilitychange', onVis));
   offs.push(onState(() => {
     const ok = connected(v.ex);
-    if (!ok) lost = true;
+    if (!ok) { if (!lost && !document.hidden) lostAt = Date.now(); lost = true; } // 끊긴 시각(숨김 중이면 숨긴 시각 그대로)
     else if (lost) { lost = false; resync(); return; }
     render();
   }));
@@ -134,7 +154,7 @@ export function startTape(o: TapeOpts): () => void {
     const span = now - tape.from;
     const mins = a.full ? 5 : Math.max(1, Math.floor(span / 60_000));
     const m = $('tcm');
-    set(m, a.n ? `${C.win(mins)} · ${C.n(a.n)}${a.vol > 0 ? ` · ${compactUsd(a.vol)}` : ''}` : C.none(mins)); unsk(m);
+    if (a.pending) sk(m); else set(m, a.n ? `${C.win(mins)} · ${C.n(a.n)}${a.vol > 0 ? ` · ${compactUsd(a.vol)}` : ''}` : C.none(mins)), unsk(m);
     const bb = $('tcb'), ss = $('tcs'), bar = card!.querySelector<HTMLElement>('.tc-bar');
     if (a.show) {
       set(bb, `${C.buy} ${a.buyPct}%`); set(ss, `${C.sell} ${a.sellPct}%`);

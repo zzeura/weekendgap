@@ -5,10 +5,12 @@
 //  - rows: 화면 8줄(최신이 앞). 거래소 시각(ms)·가격·방향이 모두 같은 체결은 한 줄로 합치고 수량을 더한다(표시용).
 //    합치기 전 원래 체결은 raw(최신 100건)에 두고, 집계(win)는 합치지 않은 원래 체결 기준. 집계: 최근 5분(now − t < 5분) 체결의 거래대금(가격×수량) 기준 매수·매도 비중.
 //    빠짐없이 받은 구간(from 이후)만 센다. 숨김·끊김으로 놓친 사이가 생기면 from을 다시 잡는다(gap)
+//  - 복원 대기(hold): REST 보정이 오는 거래소(Binance)는 gap 뒤 보정 묶음(rest)이 올 때까지(최대 HOLD_MS) 집계를 "모름"(agg().pending)으로 둔다.
+//    그 사이 "최근 N분 체결 없음" 같은 단정 문구를 보이지 않기 위해서. 보정이 안 오면 HOLD_MS 뒤 지금 규칙(from부터 센 값)
 import type { Tr } from './tape-parse';
 export type { Tr } from './tape-parse';
 export { bnTr, hlTrades } from './tape-parse';
-export const ROWS = 8, WIN_MS = 5 * 60_000, MIN_N = 10, RAW = 100;
+export const ROWS = 8, WIN_MS = 5 * 60_000, MIN_N = 10, RAW = 100, HOLD_MS = 3_000;
 
 /** 같은 순간(ms)·같은 가격·같은 방향 체결을 한 줄로(수량 합). 입력·출력 모두 최신이 앞 */
 export function mergeRows(xs: Tr[], n = ROWS): Tr[] {
@@ -37,6 +39,8 @@ export class Tape {
   win: Tr[] = [];
   /** 빠짐없이 받은 구간의 시작 시각(이전 체결은 집계에 넣지 않는다) */
   from: number;
+  /** 이 시각까지 보정 묶음을 기다리는 중(0 = 아님) */
+  hold = 0;
   private ids = new Set<number | string>();
   constructor(now: number) { this.from = now; }
 
@@ -64,6 +68,7 @@ export class Tape {
 
   /** REST로 받은 최근 체결 묶음(가장 최근 limit건): 그 가장 오래된 체결부터는 빠짐없음(지금 구간과 이어진다고 본다) */
   rest(xs: Tr[], now: number) {
+    this.hold = 0;
     if (xs.length) this.from = Math.min(this.from, Math.min(...xs.map((x) => x.t)));
     // from이 넓어졌으니 집계에 다시 넣는다(이미 있는 체결은 ID로 건너뜀)
     const known = new Set(this.win.map((x) => x.id));
@@ -72,10 +77,12 @@ export class Tape {
     return this.add(xs, now);
   }
 
-  /** 놓친 사이(숨김·끊김·구독 해제): 집계를 비우고 지금부터 다시. clear면 목록도 비운다(맞출 방법이 없는 거래소) */
-  gap(now: number, clear = false) {
+  /** 놓친 사이(숨김·끊김·구독 해제): 집계를 비우고 지금부터 다시. clear면 목록도 비운다(맞출 방법이 없는 거래소),
+   *  wait면 보정 묶음(rest)을 HOLD_MS까지 기다린다(그동안 agg().pending) */
+  gap(now: number, clear = false, wait = false) {
     this.win = [];
     this.from = now;
+    this.hold = wait ? now + HOLD_MS : 0;
     if (clear) this.rows = this.raw = [];
     this.prune(now);
   }
@@ -91,13 +98,13 @@ export class Tape {
     }
   }
 
-  /** 최근 5분 집계. show = 비중 숫자·막대를 보일지(MIN_N건 이상) */
+  /** 최근 5분 집계. show = 비중 숫자·막대를 보일지(MIN_N건 이상), pending = 보정 묶음을 기다리는 중(집계 줄은 스켈레톤) */
   agg(now: number) {
     this.prune(now);
     let b = 0, s = 0;
     for (const x of this.win) { const v = x.px * x.q; if (x.buy) b += v; else s += v; }
     const n = this.win.length, tot = b + s;
     const buyPct = tot > 0 ? Math.round((b / tot) * 100) : 50;
-    return { n, vol: tot, buyPct, sellPct: 100 - buyPct, show: n >= MIN_N && tot > 0, full: now - this.from >= WIN_MS };
+    return { n, vol: tot, buyPct, sellPct: 100 - buyPct, show: n >= MIN_N && tot > 0, full: now - this.from >= WIN_MS, pending: now < this.hold };
   }
 }

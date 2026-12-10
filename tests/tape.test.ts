@@ -1,6 +1,6 @@
 // "실시간 거래" 카드: 체결 버퍼(8줄·최신순·ID 중복 제거), 최근 5분 집계(경계·10건 미만 숨김), Hyperliquid 체결 파싱
 import { describe, it, expect } from 'vitest';
-import { Tape, bnTr, hlTrades, fmtQ, ROWS, WIN_MS, type Tr } from '../src/lib/tape';
+import { Tape, bnTr, hlTrades, fmtQ, ROWS, WIN_MS, HOLD_MS, type Tr } from '../src/lib/tape';
 import { TAPE_COPY } from '../src/lib/copy';
 
 const T0 = 1_700_000_000_000;
@@ -126,5 +126,44 @@ describe('카드 표시', () => {
     expect(TAPE_COPY.ko.none(5)).toBe('최근 5분 체결 없음');
     expect(TAPE_COPY.ko.none(2)).toBe('최근 2분 체결 없음');
     expect(TAPE_COPY.en.none(5)).toBe('No trades in the last 5 min');
+  });
+});
+
+describe('놓친 사이 뒤 집계 복원(hold)', () => {
+  // 진입 때 REST 묶음(3분 치) + 스트림 → 숨김 → 복귀: gap 뒤 보정 묶음이 오기 전엔 "모름"(pending), 오면 묶음의 가장 오래된 체결부터 복원
+  const seen = () => { const x = new Tape(T0); x.rest(Array.from({ length: 100 }, (_, i) => tr(i + 1, T0 - 180_000 + i * 1800)), T0); return x; };
+  it('Binance(wait): 보정 묶음 전엔 pending, 묶음이 오면 from = 가장 오래된 체결, 건수 복원', () => {
+    const x = seen(), back = T0 + 40_000;
+    x.gap(back, false, true);
+    expect(x.agg(back)).toMatchObject({ pending: true, n: 0 });
+    expect(x.agg(back + HOLD_MS - 1).pending).toBe(true);
+    const batch = Array.from({ length: 100 }, (_, i) => tr(1000 + i, back - 200_000 + i * 2000)); // 복귀 보정: 놓친 사이 포함 최근 100건
+    x.rest(batch, back + 150);
+    const a = x.agg(back + 150);
+    expect(a.pending).toBe(false);
+    expect(x.from).toBe(back - 200_000);
+    expect(a.n).toBe(100);
+  });
+  it('Binance(wait): 보정이 HOLD_MS 안에 안 오면 지금 규칙(from = 복귀 시각, 0건)', () => {
+    const x = seen(), back = T0 + 40_000;
+    x.gap(back, false, true);
+    expect(x.agg(back + HOLD_MS)).toMatchObject({ pending: false, n: 0 });
+    expect(x.from).toBe(back);
+  });
+  it('Hyperliquid(wait 없음): 바로 지금 규칙, 목록도 비움', () => {
+    const x = seen(), back = T0 + 40_000;
+    x.gap(back, true);
+    expect(x.agg(back)).toMatchObject({ pending: false, n: 0 });
+    expect(x.rows).toHaveLength(0);
+  });
+  it('다시 gap(재연결)하면 기다림도 다시, 그 뒤 같은 묶음을 다시 넣어도 복원(ID 중복 무시)', () => {
+    const x = seen(), back = T0 + 40_000;
+    const batch = Array.from({ length: 100 }, (_, i) => tr(1000 + i, back - 200_000 + i * 2000));
+    x.gap(back, false, true); x.rest(batch, back + 150);
+    x.gap(back + 800, false, true); // 소켓 재연결 → 놓친 사이 다시
+    expect(x.agg(back + 800)).toMatchObject({ pending: true, n: 0 });
+    x.rest(batch, back + 800); // 끊긴 뒤 받은 묶음을 다시 넣음(tape.ts resync)
+    expect(x.agg(back + 800)).toMatchObject({ pending: false, n: 100 });
+    expect(x.from).toBe(back - 200_000);
   });
 });
