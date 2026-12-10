@@ -598,10 +598,10 @@ addEventListener('pagehide', () => {
   fps.length = 0;
 });
 
-/** 진단 패널(?debug=1)용: 소켓별 연결 여부와 구독 스트림 수 */
+/** 진단 패널(?debug=1)용: 소켓별 연결 여부, 구독하려는 스트림 수(해제 대기 포함), 지금 거래소에 구독을 보낸 스트림 목록(list) */
 export function debugState() {
   const keys: SockKey[] = ['hl', 'bn:market', 'bn:public'];
-  return keys.map((k) => ({ key: k, open: sockOpen(k), subs: wanted(`${k}|`).length }));
+  return keys.map((k) => ({ key: k, open: sockOpen(k), subs: wanted(`${k}|`).length, list: [...(k === 'hl' ? hlSent : bnAt[k])] }));
 }
 
 /** 진단(?debug=1) 행 표시용: 값의 출처와 받은 시각. 값이 없으면 null */

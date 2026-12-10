@@ -1,5 +1,9 @@
-// 화면 확인(수동, 로컬 빌드 전용): 홈 종목 목록(국내·미국 섞인 "최근" 탭)의 행 정렬·말줄임·스파크라인 스켈레톤을 폭별로 숫자로.
-//   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-home-rows.mjs
+// 화면 확인(수동): 홈 종목 목록의 (1) 행 정렬·말줄임·스파크라인 스켈레톤(로컬 빌드만) (2) 보이는 바이낸스 행의 체결(aggTrade) 구독
+//   (3) 같은 종목의 목록 행과 종목 상세 대표가가 같은 체결에서 함께 바뀌는지.
+//   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-home-rows.mjs [--only=layout,subs,same] [티커,…(layout의 최근 탭)]
+//   운영 측정(맥): node scripts/check-home-rows.mjs --prod  → (2)(3)만, weekendgap.com + 실제 바이낸스 웹소켓, markInternal.
+//     거래소 REST는 페이지 진입분만(홈 ticker/price 폭마다 1회·탭당 60초 캐시, 종목 상세 2쪽 진입 REST 각 1회). 접속이 안 되는 환경(클라우드)은 "건너뜀"
+// (1) 레이아웃 = 아래 measure. (2)(3) = subsCheck·sameCheck(파일 아래쪽)
 // - dist를 로컬에서 띄우고 거래소 fetch·WebSocket을 가짜로 바꾼다(운영 사이트·거래소 REST 호출 없음)
 // - 확인: (a) 스파크라인 왼쪽 좌표가 모든 행에서 같은지 (b) 말줄임된 작은 줄("TICKER · 기준 값")이 없는지 (c) 가격이 행 밖으로 넘치지 않는지
 //         (d) 값 도착 전후 행·목록 높이가 같은지 (e) 보인 뒤 2초 지나도 스켈레톤인 스파크라인이 없고, NVDA가 기준선만이 아니라 선으로 그려졌는지
@@ -12,7 +16,9 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = 'dist', PORT = 4398;
-const SEEN = (process.argv[2] || 'NAVER,SMSN,IONQ,NVDA,SKHX,TSLA,AAPL,HYUNDAI,PLTR').split(',');
+const ARGS = process.argv.slice(2), PROD = ARGS.includes('--prod');
+const ONLY = (ARGS.find((a) => a.startsWith('--only='))?.slice(7) ?? (PROD ? 'subs,same' : 'layout,subs,same')).split(',');
+const SEEN = (ARGS.find((a) => !a.startsWith('--')) || 'NAVER,SMSN,IONQ,NVDA,SKHX,TSLA,AAPL,HYUNDAI,PLTR').split(',');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 const srv = http.createServer((q, r) => {
   const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]));
@@ -77,7 +83,7 @@ const measure = (p) => p.evaluate(() => {
 
 const b = await chromium.launch();
 let bad = 0;
-for (const w of (process.env.WIDTHS || "430,390,360,320").split(",").map(Number)) {
+if (ONLY.includes('layout') && !PROD) for (const w of (process.env.WIDTHS || "430,390,360,320").split(",").map(Number)) {
   const ctx = await b.newContext({ viewport: { width: w, height: 1200 } });
   await ctx.addInitScript(stub, SEEN);
   const p = await ctx.newPage();
@@ -105,6 +111,179 @@ for (const w of (process.env.WIDTHS || "430,390,360,320").split(",").map(Number)
   console.log(`${pass ? '✓' : '✗'} ${w}px`, JSON.stringify({ ok, pre: { spLeft: pre.spLeft, H: pre.H, pxSk: pre.pxSk }, post: { nameIn: post.nameIn, ellip: post.ellip, spW: post.spW, nameW: post.nameW, pW: post.pW.join('/'), spLeft: post.spLeft, H: post.H, nosp: post.nosp, nob: post.nob, cut: post.cut, over: post.over, skLeft: post.skLeft, baseOnly: post.baseOnly, pxSk: post.pxSk } }), errs.length ? errs : '');
   await ctx.close();
 }
+
+// ── (2)(3) 실시간 구독 확인 ──────────────────────────────────────────────────────────────
+// 가짜 거래소(로컬): /market 소켓의 지금 구독 집합(window.__mk)을 URL·SUBSCRIBE·UNSUBSCRIBE로 따라간다.
+//  체결은 시각으로 정해진다(심볼별 주기 period, 체결 ID = floor(now/period), 가격 = 기준가×(1+ID%17/1000)) → 같은 브라우저의 여러 페이지가 같은 체결을 받는다.
+//  NVDA·SKHX 등은 0.3초마다, RARE(뜸한 종목)는 5초마다. miniTicker·ticker는 1초마다 지금 체결가(c)로.
+// 운영(--prod): 실제 WebSocket을 감싸 /market 소켓 구독 집합만 따라간다(메시지는 건드리지 않음)
+const RARE = ['NAVERUSDT', 'SAMSUNGEMUSDT'];
+const live = (cfg) => {
+  const W = window, N = W.WebSocket;
+  W.__mk = new Set();
+  try { for (const [k, v] of Object.entries(cfg.ls)) localStorage.setItem(k, JSON.stringify(v)); } catch { /* 무시 */ }
+  const track = (ws, url) => {
+    if (!/binance/.test(url) || !/\/market\//.test(url)) return;
+    W.__mk = new Set((url.split('streams=')[1] || '').split('/').filter(Boolean));
+    const set = W.__mk;
+    ws.__set = set;
+    return set;
+  };
+  const onSend = (set, m) => { try { const x = JSON.parse(m); if (x.method === 'SUBSCRIBE') x.params.forEach((k) => set.add(k)); if (x.method === 'UNSUBSCRIBE') x.params.forEach((k) => set.delete(k)); } catch { /* 무시 */ } };
+  if (cfg.prod) {
+    W.WebSocket = class extends N {
+      constructor(u, p) { super(u, p); const set = track(this, String(u)); if (set) this.addEventListener('close', () => { if (W.__mk === set) W.__mk = new Set(); }); }
+      send(m) { if (this.__set) onSend(this.__set, m); super.send(m); }
+    };
+    return;
+  }
+  const orig = W.fetch;
+  let Q = null;
+  const q = () => (Q ??= JSON.parse(document.getElementById('hv')?.textContent || '{"q":{}}').q);
+  const base = (sym) => { for (const r of Object.values(q())) if (r[5] === 'bn:' + sym && r[3]) return r[3]; return 30; };
+  const period = (sym) => (cfg.rare.includes(sym) ? 5000 : 300);
+  const trade = (sym, now = Date.now()) => { const p = period(sym), id = Math.floor(now / p); return { id, T: id * p, px: (base(sym) * (1 + (id % 17) / 1000)).toFixed(2) }; };
+  W.fetch = async (u, o) => {
+    u = String(u);
+    const s1 = u.match(/symbol=(\w+)/)?.[1];
+    if (u.includes('ticker/price')) return new Response(JSON.stringify(Object.values(q()).filter((r) => r[5].startsWith('bn:')).map((r) => { const s = r[5].slice(3), t = trade(s); return { symbol: s, price: t.px, time: t.T }; })), { status: 200 });
+    if (s1 && u.includes('aggTrades')) { const t = trade(s1); return new Response(JSON.stringify([{ a: t.id, p: t.px, q: '1', f: t.id, l: t.id, T: t.T, m: false }]), { status: 200 }); }
+    if (s1 && u.includes('ticker/24hr')) { const t = trade(s1); return new Response(JSON.stringify({ symbol: s1, lastPrice: t.px, quoteVolume: '1000000', closeTime: t.T }), { status: 200 }); }
+    if (u.includes('fapi') || u.includes('hyperliquid')) return new Response('[]', { status: 200 });
+    return orig(u, o);
+  };
+  W.WebSocket = class {
+    constructor(url) {
+      this.url = url; this.readyState = 0;
+      const set = track(this, url) ?? new Set((url.split('streams=')[1] || '').split('/').filter(Boolean));
+      this.subs = set;
+      setTimeout(() => { this.readyState = 1; this.onopen?.({}); }, 150);
+      const last = new Map();
+      let tick = 0;
+      if (url.includes('binance')) this.iv = setInterval(() => {
+        if (this.readyState !== 1) return;
+        tick++;
+        for (const s of this.subs) {
+          const sym = s.split('@')[0].toUpperCase(), t = trade(sym), send = (d) => this.onmessage?.({ data: JSON.stringify({ stream: s, data: d }) });
+          if (s.endsWith('@aggTrade') && last.get(s) !== t.id) { last.set(s, t.id); send({ e: 'aggTrade', s: sym, p: t.px, q: '1', T: t.T, l: t.id, m: false }); }
+          if (tick % 20 === 0 && s.endsWith('@miniTicker')) send({ e: '24hrMiniTicker', s: sym, c: t.px, q: '1000000', E: Date.now() });
+          if (tick % 20 === 0 && s.endsWith('@ticker')) send({ e: '24hrTicker', s: sym, c: t.px, q: '1000000', E: Date.now(), L: t.id });
+        }
+      }, 50);
+    }
+    send(m) {
+      onSend(this.subs, m);
+      const x = JSON.parse(m);
+      if (x.subscription?.type === 'activeAssetCtx') setTimeout(() => this.onmessage?.({ data: JSON.stringify({ channel: 'activeAssetCtx', data: { coin: x.subscription.coin, ctx: { markPx: '20', oraclePx: '20', funding: '0', dayNtlVlm: '1' } } }) }), 20);
+    }
+    close() { clearInterval(this.iv); this.readyState = 3; if (W.__mk === this.subs) W.__mk = new Set(); this.onclose?.({}); }
+    addEventListener() {}
+  };
+};
+
+/** 지금 화면에 보이는(뷰포트와 겹치는) 목록 행 중 바이낸스 행과 그 aggTrade 구독 여부. covered = 헤더(.hd)에 완전히 가려졌는데 보이는 행으로 잡힌 것 */
+const cover = (p) => p.evaluate(() => {
+  const q = JSON.parse(document.getElementById('hv').textContent).q;
+  const SEL = '#home .ix-i[data-t], #wl:not([hidden]) .wr[data-t], #pop:not([hidden]) .wr[data-t], #mv .wr[data-t]';
+  const hd = document.querySelector('.hd')?.getBoundingClientRect().bottom ?? 0;
+  const vis = [...document.querySelectorAll(SEL)].filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; });
+  const bn = vis.filter((e) => q[e.dataset.t]?.[5].startsWith('bn:'));
+  const sym = (e) => q[e.dataset.t][5].slice(3);
+  return {
+    vis: vis.length, bn: bn.length,
+    missing: bn.filter((e) => !window.__mk.has(sym(e).toLowerCase() + '@aggTrade')).map((e) => e.dataset.t),
+    covered: bn.filter((e) => e.getBoundingClientRect().bottom <= hd).map((e) => e.dataset.t),
+    partial: bn.filter((e) => { const r = e.getBoundingClientRect(); return r.top < hd && r.bottom > hd; }).length,
+    agg: [...window.__mk].filter((k) => k.endsWith('@aggTrade')).length,
+  };
+});
+/** 보이는 모든 바이낸스 행이 구독될 때까지 걸린 시간(ms, 최대 4초). 끝까지 빠지면 마지막 상태 */
+async function until(p, t0 = Date.now()) {
+  let c;
+  for (;;) {
+    c = await cover(p);
+    if ((c.bn && !c.missing.length) || Date.now() - t0 > 4000) return { ...c, ms: Date.now() - t0 };
+    await p.waitForTimeout(50);
+  }
+}
+
+const SITE = PROD ? 'https://weekendgap.com' : `http://localhost:${PORT}`;
+async function ctxFor(w, ls) {
+  const ctx = await b.newContext(w <= 430 ? { viewport: { width: w, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: 900 } });
+  if (PROD) { const { markInternal } = await import('./lib/internal.ts'); await markInternal(ctx); }
+  await ctx.addInitScript(live, { prod: PROD, rare: RARE, ls });
+  return ctx;
+}
+const fmt = (c) => `보임 ${c.vis}(바이낸스 ${c.bn}) · 체결 구독 ${c.agg} · 빠짐 ${c.missing.length ? c.missing.join(',') : 0} · 헤더에 가림 ${c.covered.length}${c.partial ? `(일부 ${c.partial})` : ''} · ${c.ms}ms`;
+
+async function subsCheck() {
+  const res = [];
+  const POP = 'p', SEEN2 = ['NVDA', 'SKHX', 'SMSN', 'SEMCO', 'NAVER', 'TSLA', 'AAPL', 'IONQ', 'PLTR', 'HYUNDAI', 'MSFT', 'AMZN', 'META', 'GOOGL', 'COIN', 'MSTR'];
+  for (const w of [390, 1280]) {
+    const ctx = await ctxFor(w, { 'wg:intro': '1', 'wg:tab': POP, 'wg:seen': SEEN2, 'wg:watch': ['SEMCO', 'NAVER', 'NVDA', 'SKHX', 'SMSN'], 'wg:wadd': ['SEMCO', 'NAVER', 'NVDA', 'SKHX', 'SMSN'] });
+    const p = await ctx.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    const step = async (name, act) => { const t0 = Date.now(); await act(); const c = await until(p, t0); res.push({ w, name, ...c }); console.log(`${c.missing.length || !c.bn ? '✗' : '✓'} ${w}px ${name}: ${fmt(c)}`); };
+    const goList = () => p.evaluate(() => { const r = document.getElementById('tabs').getBoundingClientRect(); scrollBy(0, r.top - 70); });
+    await step('인기(서버가 그린 행) 첫 진입', () => p.goto(`${SITE}/ko`));
+    await step('인기: 목록으로 스크롤', goList);
+    await step('인기: 한 화면 더 스크롤', () => p.evaluate(() => scrollBy(0, innerHeight * 0.8)));
+    await step('인기: 빠른 스크롤 끝까지 → 위로', async () => { for (let i = 0; i < 8; i++) { await p.evaluate(() => scrollBy(0, 300)); await p.waitForTimeout(30); } await goList(); });
+    await step('탭 전환 → 최근(브라우저가 그린 행)', () => p.click('#tabs [data-tab="r"]'));
+    await step('최근: 한 화면 스크롤', () => p.evaluate(() => scrollBy(0, innerHeight * 0.8)));
+    await step('탭 전환 → 관심', async () => { await goList(); await p.click('#tabs [data-tab="w"]'); });
+    await step('탭 전환 → 인기', () => p.click('#tabs [data-tab="p"]'));
+    await step('탭 전환 → 최근', () => p.click('#tabs [data-tab="r"]'));
+    // 종목 페이지로 갔다가 뒤로(사이트 내 이동: 라우터가 늦게 붙으므로 첫 가격 뒤 잠깐 기다린다)
+    await p.waitForTimeout(1500);
+    const t = await p.evaluate(() => document.querySelector('#wl:not([hidden]) .wr a, #pop:not([hidden]) .wr a')?.getAttribute('href'));
+    await p.click(`a[href="${t}"]`);
+    await p.waitForURL(/\/stock\//);
+    await p.waitForTimeout(1500);
+    await step('종목 페이지 → 뒤로(사이트 내 이동)', () => p.goBack());
+    await step('뒤로 뒤 스크롤', () => p.evaluate(() => scrollBy(0, innerHeight * 0.5)));
+    if (errs.length) { console.log('  오류', errs); res.push({ w, name: 'pageerror', missing: errs }); }
+    await ctx.close();
+  }
+  return res.filter((r) => r.missing.length || r.bn === 0).length;
+}
+
+/** (3) 같은 브라우저에서 홈(최근 탭: 행) + 종목 상세 2쪽(잦은 종목·뜸한 종목)을 같이 열고, 가격 글자가 바뀐 순간을 기록해 맞춘다 */
+async function sameCheck() {
+  const MS = PROD ? 60_000 : 12_000, PAIRS = [['NVDA', '잦은'], ['NAVER', '뜸한']];
+  const ctx = await ctxFor(1280, { 'wg:intro': '1', 'wg:tab': 'r', 'wg:seen': PAIRS.map((x) => x[0]) });
+  const rec = () => { window.__ch = []; const go = (sel, k) => { const el = document.querySelector(sel); if (!el) return setTimeout(() => go(sel, k), 100); let last = ''; new MutationObserver(() => { const t = el.textContent; if (t && t !== last && !el.closest('.sk')) { last = t; window.__ch.push([k, Date.now(), t]); } }).observe(el, { childList: true, characterData: true, subtree: true }); }; window.__go = go; };
+  const home = await ctx.newPage();
+  await home.goto(`${SITE}/ko`);
+  await home.evaluate(rec);
+  for (const [t] of PAIRS) await home.evaluate((t) => window.__go(`#wl .wr[data-t="${t}"] .px .c-usd`, t), t);
+  const det = [];
+  for (const [t] of PAIRS) { const p = await ctx.newPage(); await p.goto(`${SITE}/ko/stock/${t}`); await p.evaluate(rec); await p.evaluate(() => window.__go('#px > .c-usd', 'd')); det.push(p); }
+  await home.evaluate((t) => document.querySelector(`#wl .wr[data-t="${t}"]`)?.scrollIntoView({ block: 'center' }), PAIRS[0][0]);
+  await home.waitForTimeout(MS);
+  let fail = 0;
+  for (const [i, [t, kind]] of PAIRS.entries()) {
+    const row = (await home.evaluate(() => window.__ch)).filter((x) => x[0] === t), d = await det[i].evaluate(() => window.__ch);
+    // 상세의 가격 변화마다 같은 가격으로 바뀐 행 변화가 0.5초 안에 있는지(양쪽 다 기록 구간 안). 반대 방향도
+    const near = (a, b) => a.filter(([, at, px]) => b.some(([, bt, bp]) => bp === px && Math.abs(bt - at) <= 500)).length;
+    const sync = { detail: d.length, row: row.length, detailMatched: near(d, row), rowMatched: near(row, d) };
+    const lag = d.map(([, at, px]) => row.find(([, bt, bp]) => bp === px && Math.abs(bt - at) <= 500)).filter(Boolean).map((r, j) => r[1] - d.filter(([, at, px]) => row.some(([, bt, bp]) => bp === px && Math.abs(bt - at) <= 500))[j][1]);
+    const ok = sync.detail > 0 && sync.detailMatched >= sync.detail - 1 && sync.rowMatched >= sync.row - 1;
+    if (!ok) fail++;
+    lag.sort((a, z) => a - z);
+    console.log(`${ok ? '✓' : '✗'} 행·상세 같은 체결 ${t}(${kind}, ${MS / 1000}초): 상세 변화 ${sync.detail} · 행 변화 ${sync.row} · 같은 가격으로 0.5초 안 함께 바뀜 상세 ${sync.detailMatched}/${sync.detail}, 행 ${sync.rowMatched}/${sync.row} · 행−상세 시차 중앙값 ${lag.length ? lag[lag.length >> 1] : '—'}ms`);
+  }
+  await ctx.close();
+  return fail;
+}
+
+if (PROD) {
+  const { unreachable } = await import('./lib/reach.mjs');
+  if ((await unreachable([SITE, 'https://fapi.binance.com/fapi/v1/ping'])).length) { await b.close(); srv.close(); process.exit(0); }
+}
+if (ONLY.includes('subs')) bad += await subsCheck();
+if (ONLY.includes('same')) bad += await sameCheck();
 await b.close();
 srv.close();
 process.exit(bad ? 1 : 0);
