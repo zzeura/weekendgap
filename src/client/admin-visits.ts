@@ -5,7 +5,7 @@ import { todayCard, freqBands, returnBands, topN, weekday, ratio, type Agg } fro
 
 const V = JSON.parse(document.getElementById('avc')!.textContent!) as {
   unit: string; none: string; vsY: string; freqBands: string[]; retBands: string[]; kindName: Record<string, string>; ref: Record<string, string>;
-  th30: string[]; defFreq: string; exToday: string; ils: string; ion: string; ioff: string; dataUniverse: string; dataSnap: string; dataRefresh: string; dataPartial: string; dataNone: string;
+  th30: string[]; defFreq: string; exToday: string; ils: string; ion: string; ioff: string; dataUniverse: string; dataSnap: string; dataRefresh: string; dataBn: string; dataPartial: string; dataNone: string;
 };
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -78,16 +78,19 @@ async function loadDays() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) loadDays(); });
 loadDays();
 
-// ── 데이터 상태(빌드 때 기록). 마지막 자동 갱신이 2일 넘게 지났으면 경고 색
-interface St { mode?: string; universe?: number | null; partial?: string[]; universeDate?: string | null; snapshotTs?: number | null; refresh?: { date?: string; partial?: string[] } | null }
+// ── 데이터 상태(빌드 때 기록). 마지막 자동 갱신이 2일, 바이낸스 목록 확인(맥 예약 작업)이 3일 넘게 지났으면 경고 색
+interface St { mode?: string; universe?: number | null; partial?: string[]; universeDate?: string | null; snapshotTs?: number | null; bnChecked?: string | null; refresh?: { date?: string; partial?: string[] } | null }
 fetch('/admin/build-status.json', { cache: 'no-store', credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((s: St | null) => {
   const fmt = (ts: number) => { const d = new Date(ts + 9 * 3_600_000); return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)}`; };
   const rd = s?.refresh?.date ?? null;
   const old = rd ? (Date.now() - Date.parse(`${rd}T00:00:00Z`)) / 86_400_000 > 2 : true;
+  const bn = s?.bnChecked ? Date.parse(s.bnChecked) : NaN;
+  const bnOld = !(Date.now() - bn <= 3 * 86_400_000); // 기록 없음(NaN)도 경고
   const part = [...(s?.partial ?? []), ...(s?.refresh?.partial ?? [])];
   $('vds').innerHTML = [
     li(V.dataUniverse, s?.universeDate ?? V.dataNone),
     li(V.dataSnap, s?.snapshotTs ? fmt(s.snapshotTs) : V.dataNone),
+    `<li><b>${esc(V.dataBn)}</b><span class="num${bnOld ? ' warn' : ''}">${esc(bn ? fmt(bn) : V.dataNone)}</span></li>`,
     `<li><b>${esc(V.dataRefresh)}</b><span class="num${old ? ' warn' : ''}">${esc(rd ?? V.dataNone)}</span></li>`,
     ...(part.length ? [li(V.dataPartial, [...new Set(part)].join(', '))] : []),
   ].join('');

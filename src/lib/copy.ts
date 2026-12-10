@@ -241,7 +241,7 @@ export const ADMIN_COPY = {
   where: '어디서 오나', defWhere: '오늘 방문자 기준 유입 경로(첫 방문의 이전 페이지 도메인 분류).',
   days30: '최근 30일', defDays30: '날짜별 방문자·방문 횟수·1인당 평균·5회 이상 방문자 비율(측정 가능 기준).',
   th30: ['날짜', '방문자', '방문', '평균', '5회+'],
-  data: '데이터 상태', dataUniverse: '종목 목록 기준일', dataSnap: '스냅샷 생성', dataRefresh: '마지막 자동 갱신',
+  data: '데이터 상태', dataUniverse: '종목 목록 기준일', dataSnap: '스냅샷 생성', dataRefresh: '마지막 자동 갱신', dataBn: '바이낸스 목록 확인',
   dataPartial: '부분 갱신', dataNone: '확인 불가',
   liveHead: '실시간 접속',
 };

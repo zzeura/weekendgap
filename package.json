@@ -12,6 +12,8 @@
     "snapshot": "node scripts/build-snapshot.ts",
     "brand": "node scripts/build-brand.ts",
     "refresh": "node scripts/build-universe.ts; node scripts/build-all-symbols.ts && node scripts/build-snapshot.ts",
+    "mac:schedule": "bash scripts/mac-schedule.sh install",
+    "mac:unschedule": "bash scripts/mac-schedule.sh uninstall",
     "test": "vitest run",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p workers/cron && tsc --noEmit -p functions",

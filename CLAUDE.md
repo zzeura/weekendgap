@@ -43,9 +43,9 @@
 
 | 환경 | 할 수 있는 것 | 못 하는 것 |
 |---|---|---|
-| 맥 | 전부(데이터 갱신 `npm run refresh`, 측정, 운영 확인 — 운영은 wg_internal 표시) | |
+| 맥 | 전부(데이터 갱신 `npm run refresh`, 측정, 운영 확인 — 운영은 wg_internal 표시). **바이낸스 새 계약 반영은 맥 예약 작업만 한다**(launchd `com.weekendgap.refresh`, 매일 07:30 KST, `scripts/mac-refresh.sh` → 바뀌면 test·typecheck 후 main push, 설치·해제 `npm run mac:schedule`/`mac:unschedule`, 로그 `~/Library/Logs/weekendgap-refresh.log`, 자세히 `docs/mac-refresh.md`) | |
 | 클라우드 세션 | 코드·`npm test`·typecheck·`WG_SKIP_REFRESH=1` 빌드·`check:calls`(가짜 거래소)·main push(Pages·Workers Builds 자동 배포) | 바이낸스·weekendgap.com 접속: 측정 스크립트와 wait-deploy는 시작 때 접속을 확인해 "이 환경에서는 {주소}에 접속할 수 없어 건너뜀"으로 끝난다(통과 아님, wait-deploy는 종료 코드 3) |
-| GitHub Actions | 종목·로고 갱신(refresh-symbols, 바이낸스는 451이라 직전 목록 유지), IndexNow, Node 문법 검사 | 바이낸스 접속 |
+| GitHub Actions | 매일 06:00 KST refresh-symbols: **하이퍼리퀴드·미국 상장(SEC) 목록**·로고·상장 거래소 갱신(바이낸스 계약은 451이라 직전 목록 유지), 바이낸스 목록 확인 시각(`data/universe.json` `bnChecked`)이 3일 넘으면 알림 이슈 1건. IndexNow, Node 문법 검사 | 바이낸스 접속(새 바이낸스 계약 반영 불가 → 맥 담당) |
 | 폰 | 운영 화면·관리 화면 확인 | |
 
 - 비밀값(API 키·Deploy Hook 등)은 `.env`·Worker secret·GitHub Secrets에만. 저장소·로그·문서에 넣지 않는다.

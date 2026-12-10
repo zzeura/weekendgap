@@ -9,7 +9,7 @@ import { writeManifest } from './lib/indexnow-manifest.mjs';
 
 const run = (cmd, args) => spawnSync(cmd, args, { stdio: 'inherit' }).status ?? 1;
 
-/** 관리 화면 "데이터 상태"용(dist/admin/build-status.json, Access 뒤): 종목 목록 기준일·스냅샷 시각·마지막 자동 갱신 결과·이번 빌드의 부분 갱신 */
+/** 관리 화면 "데이터 상태"용(dist/admin/build-status.json, Access 뒤): 종목 목록 기준일·스냅샷 시각·바이낸스 목록 확인 시각·마지막 자동 갱신 결과·이번 빌드의 부분 갱신 */
 function writeStatus(st) {
   const rd = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const snap = rd('data/snapshot.json');
@@ -18,6 +18,7 @@ function writeStatus(st) {
     ...st,
     universeDate: git(['log', '-1', '--format=%cs', '--', 'data/universe.json']), // 얕은 클론이면 null
     snapshotTs: snap?.ts ?? null,
+    bnChecked: rd('data/universe.json')?.bnChecked ?? null, // 바이낸스 목록 마지막 확인(맥 예약 작업 scripts/mac-refresh.sh가 갱신)
     refresh: rd('data/refresh-status.json'), // refresh-symbols 워크플로가 매번 커밋(성공·부분 갱신 기록)
   };
   fs.mkdirSync('dist/admin', { recursive: true });

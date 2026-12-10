@@ -37,7 +37,8 @@ const writeJson = (f: string, v: unknown) => fs.writeFileSync(new URL(f, DATA), 
 
 const classify = readJson<any>('classify.json', {});
 const themes = readJson<Record<string, string>>('themes.json', {});
-const prev = readJson<{ baseline?: string; stocks: Stock[] }>('universe.json', { stocks: [] });
+// bnChecked = 바이낸스 exchangeInfo를 실제로 받아 목록을 만든 마지막 시각(ISO). 접속 못 한 날은 이전 값 유지 → 관리 화면·GitHub 작업이 멈춤 감지
+const prev = readJson<{ baseline?: string; bnChecked?: string; stocks: Stock[] }>('universe.json', { stocks: [] });
 const retired = readJson<Record<string, string>>('retired.json', {});
 const today = new Date().toISOString().slice(0, 10);
 // 기준선: 처음 생성한 날. 이날 잡힌 종목은 '새로 추가'로 보지 않는다
@@ -206,7 +207,8 @@ async function main() {
   }
 
   next.sort((a, b) => (a.mkt === b.mkt ? a.t.localeCompare(b.t) : a.mkt === 'KR' ? -1 : 1));
-  writeJson('universe.json', { baseline, stocks: next });
+  const bnChecked = binanceOk ? new Date().toISOString() : prev.bnChecked;
+  writeJson('universe.json', { baseline, ...(bnChecked ? { bnChecked } : {}), stocks: next });
   writeJson('retired.json', retired);
   writeJson('dexes.json', Object.fromEntries(dexes.map((d) => [d.name, d.fullName])));
 
