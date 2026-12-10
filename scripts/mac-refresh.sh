@@ -75,7 +75,8 @@ fail() {
   fi
   exit 1
 }
-skip() { log "— 건너뜀: $1"; stamp "skip"; exit 0; }
+# 건너뜀: 그날은 다시 돌지 않게 기록. 단 수동 실행(--now)은 기록하지 않음(시험 삼아 돌려도 그날 예약 실행이 막히지 않게)
+skip() { log "— 건너뜀: $1"; [ $NOW = 1 ] || stamp "skip"; exit 0; }
 
 log "=== 시작 ($([ $NOW = 1 ] && echo 수동 || echo 예약)) ==="
 cd "$REPO" || fail "저장소 폴더 없음: $REPO"
