@@ -10,7 +10,7 @@ import { pricePair, rateFor, pts, mask, compactUsd, type Lang } from '../lib/for
 import { localParts, marketTz } from '../lib/market';
 import { marketStatus, segLabels, usDayNote, basisWord, tradeCard, sessionSummary } from '../lib/market-session';
 import { venueShort, dupEx } from '../lib/venues';
-import { copy, STOCK_COPY } from '../lib/copy';
+import { copy, STOCK_COPY, TAPE_COPY } from '../lib/copy';
 import { t } from '../lib/i18n';
 import { hasIcon } from '../lib/icons';
 import { sourceLabel } from '../lib/eod';
@@ -74,6 +74,7 @@ const rows = [...s.quotes].sort((a, b) => (a.sym === s.headSym ? -1 : b.sym === 
 const head = s.headVenue;
 const plan: [string, string, number][] = head && !s.retired ? [[head.ex, head.sym, 1]] : [];
 const curm = isKR ? 'kr' : 'us';
+const tc = TAPE_COPY[lang];
 const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,000'];
 ---
 <Base lang={lang} title={title} description={desc} path={`/stock/${s.t}`} noindex={s.retiredNoindex} jsonLd={jsonLd} early={plan.length ? { plan } : undefined} stock={{ t: s.t }}>
@@ -134,15 +135,35 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
 
       {!s.retired && (
         <section class="card ch" id="ch" aria-label={ko ? '차트' : 'Chart'}>
+          {/* 기간 탭 줄 오른쪽 끝 = 차트 설명(출처·봉 간격, 폭이 모자라면 말줄임) */}
           <div class="tabs" role="group" aria-label={ko ? '기간' : 'Range'}>
             <button type="button" data-iv="1d" aria-pressed="true">{ko ? '1일' : '1D'}</button><button type="button" data-iv="1w" aria-pressed="false">{ko ? '1주' : '1W'}</button><button type="button" data-iv="1m" aria-pressed="false">{ko ? '1개월' : '1M'}</button>
+            <p class="sp-cap" id="spsrc">&nbsp;</p>
           </div>
           <div class="sp-box">
             <canvas class="sp-c" id="spark" role="img" aria-label={ko ? '가격 차트, 점선은 기준가' : 'Price chart, dashed line = base'}></canvas>
             <div class="sp-tip num" id="sptip" hidden></div>
             <p class="sp-wait">{ko ? '차트 준비 중' : 'Chart not ready'}</p>
           </div>
-          <p class="sp-cap" id="spsrc">&nbsp;</p>
+        </section>
+      )}
+
+      {!s.retired && head && (
+        /* 실시간 거래(메인 거래소 한 곳): 호가 한 줄 · 최근 5분 매수·매도 비중 · 체결 8줄. 높이 고정(CLS 0), 첫 값 전 스켈레톤. 채우기는 client/tape.ts(동적 import) */
+        <section class="card tc" id="tc" aria-labelledby="h-tc" data-ex={head.ex}>
+          <div class="tc-h">
+            <h2 class="ct" id="h-tc">{tc.title}<button class="ti" type="button" data-tip="tape" aria-label={tc.infoLabel}>ⓘ</button></h2>
+            <span class="tc-src">{venueShort(head, lang, dupEx(s.quotes, head.ex))} {tc.fut}</span>
+          </div>
+          <p class="tc-q num" id="tcq"><span class="sk" id="tcba">{tc.bid} 00.00 · {tc.ask} 00.00</span><span class="sk" id="tcsp">{tc.spread} 0.00%</span></p>
+          <div class="tc-w" id="tcw">
+            <p class="tc-r"><span class="up" id="tcb">{tc.buy} 00%</span><span class="tc-m sk" id="tcm">{tc.win(5)} · {tc.n(0)}</span><span class="down" id="tcs">{tc.sell} 00%</span></p>
+            <div class="tc-bar" aria-hidden="true"><i id="tcbb"></i><i id="tcsb"></i></div>
+          </div>
+          <div class="tc-l num" id="tcl">
+            <p class="tc-hd">{isIdx ? <span>{tc.px('')}</span> : <span><span class="c-usd">{tc.px('$')}</span><span class="c-krw">{tc.px(ko ? '원' : '₩')}</span></span>}<span>{tc.qty}</span><span>{tc.time}</span></p>
+            {Array.from({ length: 8 }, () => <p class="tc-i"><b class="sk">00.00</b><span class="sk">0.00</span><span class="sk">00:00:00</span></p>)}
+          </div>
         </section>
       )}
     </div>

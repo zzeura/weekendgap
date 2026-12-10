@@ -169,7 +169,13 @@ async function main() {
     const prevHead = prev.stocks.find((s) => s.t === g.t)?.head;
     const syms = g.venues.map((v) => v.sym);
     if (!binanceOk && prevHead && syms.includes(prevHead)) g.head = prevHead;
-    else g.head = [...g.venues].sort((a, b) => (vol.get(b.sym) ?? (b.ex === 'bn' && !binanceOk ? Infinity : 0)) - (vol.get(a.sym) ?? (a.ex === 'bn' && !binanceOk ? Infinity : 0)))[0]?.sym;
+    else {
+      const vv = (v: Venue) => vol.get(v.sym) ?? (v.ex === 'bn' && !binanceOk ? Infinity : 0);
+      const best = [...g.venues].sort((a, b) => vv(b) - vv(a))[0];
+      const pv = prevHead ? g.venues.find((v) => v.sym === prevHead) : undefined;
+      // 오락가락 방지: 새 후보가 직전 메인보다 24h 거래대금이 20% 이상 앞설 때만 교체(근소한 차이면 직전 메인 유지)
+      g.head = pv && best && best !== pv && vv(pv) > 0 && vv(best) < vv(pv) * 1.2 ? pv.sym : best?.sym;
+    }
     g.bm = g.venues.some((v) => v.dex === 'xyz') ? 'hl' : g.venues.some((v) => v.ex === 'bn') ? 'bn' : 'hlx';
   }
 

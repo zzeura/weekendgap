@@ -1,0 +1,77 @@
+// "실시간 거래" 카드의 체결 버퍼·최근 5분 집계(순수 로직: src/client/tape.ts와 테스트가 같이 쓴다).
+//  - 체결 한 건 = 거래소가 준 체결 그대로(Binance aggTrade = 집계 체결, Hyperliquid trades의 WsTrade). 거래소를 섞지 않는다
+//  - buy = 사는 쪽이 체결시킨 거래(Binance m=false, Hyperliquid side "B": 문서 Notation "Side is aggressing side for trades")
+//  - 중복 제거: 체결 ID(Binance 집계 체결 ID a, Hyperliquid 시각+tid: tid는 해시라 순서가 없고 문서가 (block_time, coin, tid)를 고유 ID로 안내)
+//  - rows: 최신 8건(최신이 앞). 집계: 최근 5분(now − t < 5분) 체결의 거래대금(가격×수량) 기준 매수·매도 비중.
+//    빠짐없이 받은 구간(from 이후)만 센다. 숨김·끊김으로 놓친 사이가 생기면 from을 다시 잡는다(gap)
+import type { Tr } from './tape-parse';
+export type { Tr } from './tape-parse';
+export { bnTr, hlTrades } from './tape-parse';
+export const ROWS = 8, WIN_MS = 5 * 60_000, MIN_N = 10;
+
+export class Tape {
+  rows: Tr[] = [];
+  /** 집계 구간의 체결(오래된 순) */
+  win: Tr[] = [];
+  /** 빠짐없이 받은 구간의 시작 시각(이전 체결은 집계에 넣지 않는다) */
+  from: number;
+  private ids = new Set<number | string>();
+  constructor(now: number) { this.from = now; }
+
+  /** 체결 넣기(순서 무관, 중복 무시). 맨 윗줄이 바뀌었으면 true */
+  add(xs: Tr[], now: number): boolean {
+    const top = this.rows[0];
+    let wch = false;
+    for (const x of xs) {
+      if (!(x.px > 0) || !(x.t > 0) || this.ids.has(x.id)) continue;
+      this.ids.add(x.id);
+      this.rows.push(x);
+      if (x.t >= this.from && now - x.t < WIN_MS) { this.win.push(x); wch = true; }
+    }
+    const ord = (a: Tr, b: Tr) => b.t - a.t || (typeof a.id === 'number' && typeof b.id === 'number' ? b.id - a.id : 0);
+    this.rows.sort(ord);
+    if (wch) this.win.sort((a, b) => ord(b, a));
+    this.rows.length = Math.min(this.rows.length, ROWS);
+    this.prune(now);
+    return this.rows[0] !== top;
+  }
+
+  /** REST로 받은 최근 체결 묶음(가장 최근 limit건): 그 가장 오래된 체결부터는 빠짐없음(지금 구간과 이어진다고 본다) */
+  rest(xs: Tr[], now: number) {
+    if (xs.length) this.from = Math.min(this.from, Math.min(...xs.map((x) => x.t)));
+    // from이 넓어졌으니 집계에 다시 넣는다(이미 있는 체결은 ID로 건너뜀)
+    const known = new Set(this.win.map((x) => x.id));
+    for (const x of xs) if (this.ids.has(x.id) && !known.has(x.id) && x.t >= this.from && now - x.t < WIN_MS) this.win.push(x);
+    this.win.sort((a, b) => a.t - b.t);
+    return this.add(xs, now);
+  }
+
+  /** 놓친 사이(숨김·끊김·구독 해제): 집계를 비우고 지금부터 다시. clear면 목록도 비운다(맞출 방법이 없는 거래소) */
+  gap(now: number, clear = false) {
+    this.win = [];
+    this.from = now;
+    if (clear) this.rows = [];
+    this.prune(now);
+  }
+
+  private prune(now: number) {
+    let i = 0;
+    while (i < this.win.length && now - this.win[i].t >= WIN_MS) i++;
+    if (i) this.win.splice(0, i);
+    // 중복 제거용 ID는 목록·집계에 남은 것 + 최근 5분(늦게 온 같은 체결 대비)만
+    if (this.ids.size > 4 * (this.win.length + ROWS) + 64) {
+      const keep = new Set<number | string>([...this.rows, ...this.win].map((x) => x.id));
+      this.ids = keep;
+    }
+  }
+
+  /** 최근 5분 집계. show = 비중 숫자·막대를 보일지(MIN_N건 이상) */
+  agg(now: number) {
+    this.prune(now);
+    let b = 0, s = 0;
+    for (const x of this.win) { const v = x.px * x.q; if (x.buy) b += v; else s += v; }
+    const n = this.win.length, tot = b + s;
+    const buyPct = tot > 0 ? Math.round((b / tot) * 100) : 50;
+    return { n, vol: tot, buyPct, sellPct: 100 - buyPct, show: n >= MIN_N && tot > 0, full: now - this.from >= WIN_MS };
+  }
+}

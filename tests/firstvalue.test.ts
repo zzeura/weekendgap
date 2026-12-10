@@ -9,7 +9,7 @@ vi.mock('../src/client/candles', () => ({
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
 const fetchMock = vi.fn(async (u: unknown) => String(u).includes('/ticker/24hr') ? new Response(JSON.stringify(
   { symbol: 'DETAILUSDT', lastPrice: '31.07', quoteVolume: '5000000', closeTime: 1_700_000_000_500 }), { status: 200 })
-  : String(u).includes('/trades?symbol=DETAILUSDT&limit=1') ? new Response(JSON.stringify([{ id: 7, price: '31.05', time: 1_700_000_000_400 }]), { status: 200 })
+  : String(u).includes('/aggTrades?symbol=DETAILUSDT&limit=100') ? new Response(JSON.stringify([{ a: 5, p: '31.00', q: '1', f: 5, l: 6, T: 1_700_000_000_300, m: true }, { a: 6, p: '31.05', q: '2', f: 7, l: 7, T: 1_700_000_000_400, m: false }]), { status: 200 })
   : new Response(JSON.stringify([
   { symbol: 'QUIETUSDT', price: '12.50', time: 1_700_000_000_000 },
   { symbol: 'OTHERUSDT', price: '3.00', time: 1_700_000_000_000 },
@@ -52,7 +52,7 @@ describe('Binance 첫 값(체결 없는 종목)', () => {
 });
 
 describe('종목 상세 첫 값 + 거래대금(체결 없는 종목)', () => {
-  it('종목 상세: ticker/24hr는 24h 거래대금만, 가격·체결 시각은 trades?limit=1 한 쌍', async () => {
+  it('종목 상세: ticker/24hr는 24h 거래대금만, 가격·체결 시각은 aggTrades?limit=100의 최신 1건 한 쌍', async () => {
     const st = await import('../src/client/store');
     st.watch({ ex: 'bn', sym: 'DETAILUSDT' }, 'detail', () => {});
     const m = await import('../src/client/seed24');

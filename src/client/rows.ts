@@ -2,7 +2,7 @@
 // - 종목마다 헤드라인 거래소(24h 거래대금 1위) 한 곳만 구독(행 수준). 거래소를 섞지 않는다.
 // - 화면에 보이는 행만 구독(위아래 한 화면 여유), 전체 상한 80. 화면 밖으로 나가면 소켓 구독만 해제(저장소 값은 남아 다시 보이면 즉시 그림).
 // - 첫 실시간 값 전에는 스켈레톤. 메모리 값은 "같은 소켓에서 받은 실시간 값"(store.get)일 때만 즉시 표시.
-// - 연결이 끊기면 마지막 값을 흐리게(.aged). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
+// - 연결이 끊기면 마지막 값을 "오래된 값"(행에 .old: 가격·등락 글자색 --lb, global.css). 헤드라인 거래소를 쓸 수 없으면(Binance 접속 불가) 다음 거래대금 순위 거래소로.
 import { pricePair, moveOf, rateFor, type Dir } from '../lib/format';
 import { setDigits } from './flash';
 import { watch, get, last, onState, isBinanceDown, isOld, type Ex } from './store';
@@ -69,8 +69,8 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     const els = document.querySelectorAll<HTMLElement>(`[data-t="${CSS.escape(t)}"]:not(button)`);
     dbg?.(els, v);
     if (!val) {
-      // 끊김: 마지막 값이 있으면 흐리게
-      if (last(v.sym)?.at) els.forEach((e) => e.classList.add('aged'));
+      // 끊김: 마지막 값이 있으면 "오래된 값"(행 .old)
+      if (last(v.sym)?.at) els.forEach((e) => e.classList.add('old'));
       return;
     }
     const bs = base.get(t) ?? null;
@@ -86,7 +86,7 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     lastPx.set(t, val.px);
     const old = isOld(val);
     els.forEach((row) => {
-      if (row.classList.contains('aged')) row.classList.remove('aged');
+      if (row.classList.contains('old')) row.classList.remove('old');
       const px = row.querySelector('.px');
       if (px) {
         const [cu, ck] = px.querySelectorAll('.c-usd, .c-krw');

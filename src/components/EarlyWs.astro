@@ -3,7 +3,7 @@
 // - 헤드라인 거래소만. Binance는 결합 스트림 URL 쿼리에 구독을 넣어(SUBSCRIBE 왕복 없음) /market을 연다
 //   (상세: aggTrade·ticker·markPrice, 행: miniTicker. 스트림 이름은 src/lib/feedplan.ts와 같아야 한다)
 // - 체결 스트림은 체결이 있을 때만 오므로 Binance 첫 값은 REST ticker/price(전 종목 1회)를 같이 보낸다(window.__wgTP → store.ts seedBn).
-//   종목 상세는 대신 그 심볼 하나의 ticker/24hr(체결가 + 24h 거래대금, window.__wgT24 → seed24).
+//   종목 상세는 대신 그 심볼 하나의 ticker/24hr(24h 거래대금, window.__wgT24 → seed24) + 최근 집계 체결 aggTrades?limit=100(window.__wgLT → seedLast).
 //   탭에서 60초 안에 받은 응답(sessionStorage wg:tp, wg:t24:심볼)이 있거나 차단 중(localStorage wg:ban:bn, src/lib/exrest.ts)이면 보내지 않는다
 // - 사이트 내 이동(ClientRouter)으로 다시 실행돼도 스토어(window.__wgS)가 있으면 아무것도 하지 않는다.
 // - 공용 가격 스토어(src/client/store.ts)가 엔드포인트별로 넘겨받는다.
@@ -20,5 +20,5 @@ function a(k){if(bm.indexOf(k)<0)bm.push(k)}p.forEach(function(x){var s=x[1],l=s
 function o(k,u,subs,msgs){var w=new WebSocket(u),b=[];w.onmessage=function(e){b.push(e.data)};if(msgs)w.onopen=function(){msgs.forEach(function(m){w.send(JSON.stringify(m))})};M[k]={ws:w,buf:b,subs:subs,t0:t0}}
 if(hl.length)o('hl','wss://api.hyperliquid.xyz/ws',hl,hl.map(function(k){var a=k.split('|');return{method:'subscribe',subscription:{type:'activeAssetCtx',coin:a[1]}}}));
 if(bm.length){o('bn:market','wss://fstream.binance.com/market/stream?streams='+bm.join('/'),bm);
-try{var F='https://fapi.binance.com/fapi/v1/ticker/',N=Date.now(),f=function(k){var c=JSON.parse(sessionStorage.getItem(k)||'null');return !(c&&N-c.at<6e4)},q=function(u){return fetch(F+u).catch(function(){return null})};if(!(+localStorage.getItem('wg:ban:bn')>N)){if(bd&&f('wg:t24:'+bd))window.__wgT24={sym:bd,p:q('24hr?symbol='+bd)};if(bd)window.__wgLT={sym:bd,p:fetch('https://fapi.binance.com/fapi/v1/trades?symbol='+bd+'&limit=1').catch(function(){return null})};if(br&&f('wg:tp'))window.__wgTP=q('price')}}catch(e){}}}catch(e){}})();
+try{var F='https://fapi.binance.com/fapi/v1/ticker/',N=Date.now(),f=function(k){var c=JSON.parse(sessionStorage.getItem(k)||'null');return !(c&&N-c.at<6e4)},q=function(u){return fetch(F+u).catch(function(){return null})};if(!(+localStorage.getItem('wg:ban:bn')>N)){if(bd&&f('wg:t24:'+bd))window.__wgT24={sym:bd,p:q('24hr?symbol='+bd)};if(bd)window.__wgLT={sym:bd,p:fetch('https://fapi.binance.com/fapi/v1/aggTrades?symbol='+bd+'&limit=100').catch(function(){return null})};if(br&&f('wg:tp'))window.__wgTP=q('price')}}catch(e){}}}catch(e){}})();
 </script>

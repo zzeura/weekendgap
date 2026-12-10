@@ -1,7 +1,8 @@
-// 종목·지수 페이지: 헤드라인 거래소(24h 거래대금 1위) 마크가 하나만 크게. 차트도 항상 같은 거래소(섞지 않음).
+// 종목·지수 페이지: 대표 가격 = 메인 거래소(24h 거래대금 1위)의 마지막 체결가(체결 시각과 같은 체결 한 쌍, Hyperliquid는 아직 마크가: src/lib/feedplan.ts).
+// 하나만 크게. 차트·"실시간 거래" 카드도 항상 같은 거래소(섞지 않음).
 // - 첫 가격: 스토어 메모리 값(같은 소켓의 실시간 값)이 있으면 즉시, 없으면 <head>에서 미리 연 연결의 첫 메시지.
 //   다른 거래소는 첫 가격 표시 뒤 유휴 시간에 구독한다.
-// - 연결 끊김: 점 회색 + "재연결 중", 마지막 값 흐리게, 10초 넘으면 스켈레톤.
+// - 연결 끊김: 점 회색 + "재연결 중", 마지막 값은 "오래된 값"(.old, 글자색 --lb), 10초 넘으면 스켈레톤.
 // - 메인 거래소 값 없음·점검: 다음 거래대금 순위 거래소로 헤드라인 전환(상태 줄 거래소명·차트도 전환).
 // - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
 import { pricePair, moveOf, rateFor, compactUsd, type Lang, type Dir } from '../lib/format';
@@ -119,12 +120,12 @@ onPage('stock', (root) => {
       reportFirstPrice(performance.now() - pageStart(), vOf(headSym).ex, startedWithMemory ? 'memory' : v.kind, entryMode());
       // 첫 가격을 보인 뒤 유휴 시간에: 다른 거래소 구독 + 차트
       const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 200));
-      idle(() => { for (const x of byVol) sub(x); loadChart(); });
+      idle(() => { for (const x of byVol) sub(x); loadChart(); loadTape(); });
     }
     lastRep = v.px;
     lostAt = 0;
-    if (pxEl && (pxEl.classList.contains('sk') || pxEl.classList.contains('dim'))) pxEl.classList.remove('sk', 'dim');
-    // 숨김 복귀 등 놓친 사이가 있고 60초 넘은 값, 또는 이전 방문의 값(진입 REST 응답 전): 보조색으로 흐리게
+    if (pxEl?.classList.contains('sk')) pxEl.classList.remove('sk');
+    // 오래된 값(.old): 숨김 복귀 등 놓친 사이가 있고 60초 넘은 값, 또는 이전 방문의 값(진입 REST 응답 전). 끊김도 같은 표시(status)
     const fresh = isFresh(v);
     pxEl?.classList.toggle('old', isOld(v) || !fresh);
     pairSet(pxEl, fmtU(v.px), fmtK(v.px), flash, up);
@@ -157,10 +158,10 @@ onPage('stock', (root) => {
     const vn = venueShort(vOf(headSym), lang, dupEx(q.venues, vOf(headSym).ex));
     if (svn && svn.textContent !== vn) { svn.textContent = vn; fitStl(); }
     if (!ok && shown) {
-      // 마지막 값은 흐리게, 10초 넘게 끊기면 스켈레톤
+      // 마지막 값은 "오래된 값"(.old), 10초 넘게 끊기면 스켈레톤
       if (!lostAt) { lostAt = Date.now(); b.add(clock.after(10_500, status)); }
       const px = el('px');
-      if (px && !px.classList.contains('dim')) px.classList.add('dim');
+      if (px && !px.classList.contains('old')) px.classList.add('old');
       if (Date.now() - lostAt > 10_000) { px?.classList.add('sk'); el('chg')?.classList.add('sk'); }
     }
   }
@@ -187,6 +188,7 @@ onPage('stock', (root) => {
     paint();
     for (const x of q.venues) paintVenue(x.sym);
     loadChart(true);
+    if (tapeOn) { tapeOff(); tapeOn = false; loadTape(); }
   }
 
   // ── 거래소별 가격 카드
@@ -291,6 +293,25 @@ onPage('stock', (root) => {
   // 첫 틱이 늦으면 4초 뒤에라도
   const lateT = window.setTimeout(() => loadChart(), 4000);
   b.add(() => clearTimeout(lateT));
+
+  // ── 실시간 거래 카드(메인 거래소 한 곳, 첫 가격과 무관해 동적 import: client/tape.ts). 메인 거래소가 바뀌면 다시 시작
+  let tapeOn = false, tapeOff: () => void = () => {};
+  b.add(() => tapeOff());
+  function loadTape() {
+    if (tapeOn || !el('tc')) return;
+    tapeOn = true;
+    const v = vOf(headSym);
+    const src = root.querySelector('.tc-src');
+    if (src) src.textContent = `${venueShort(v, lang, dupEx(q.venues, v.ex))} ${C.fut}`;
+    import('./tape').then((m) => {
+      if (!tapeOn || vOf(headSym).sym !== v.sym) return;
+      tapeOff = m.startTape({
+        venue: v, lang,
+        fmt: (px) => fmt(px).replace(/^[$₩]/, ''), // 머리 줄이 "가격($)"/"가격(원)"이라 기호 없이
+        stale: () => { const x = get(v.sym); return !x || isOld(x) || !isFresh(x); },
+      });
+    }).catch(() => { tapeOn = false; });
+  }
 
   // ── 최근 24시간 범위 막대 "최근 24시간 저 ₩178,900 — 고 ₩189,800" + 현재 위치 점.
   //    이미 받은 헤드라인 캔들(차트 탭 데이터) + 실시간 값으로 계산(추가 요청 없음). 차트 데이터가 24시간을 덮지 못하면(1일 탭 전 등) 있는 만큼

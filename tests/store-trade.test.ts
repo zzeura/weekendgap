@@ -74,7 +74,7 @@ describe('재진입: 진입마다 REST 최근 체결, 응답 전 이전 값은 �
   it('30초 안 재진입에도 ticker/price를 다시 부르고 더 최신 체결로 갱신, 5초 안 중복은 하나로', async () => {
     const calls: string[] = [];
     let price = '31.00', time = Date.now() + 1_000;
-    (globalThis as any).fetch = vi.fn(async (u: string) => { calls.push(String(u)); return new Response(JSON.stringify([{ id: 900, price, time }]), { status: 200 }); });
+    (globalThis as any).fetch = vi.fn(async (u: string) => { calls.push(String(u)); return new Response(JSON.stringify([{ a: 800, p: price, q: '1', f: 900, l: 900, T: time, m: false }]), { status: 200 }); });
     const seed = await import('../src/client/seed24');
     // 첫 방문: 상세 구독 + 진입 REST
     const rel = S.watch({ ex: 'bn', sym: 'IONQUSDT' }, 'detail', () => {});
@@ -88,12 +88,12 @@ describe('재진입: 진입마다 REST 최근 체결, 응답 전 이전 값은 �
     expect(S.isFresh(S.get('IONQUSDT'))).toBe(false); // 응답 전: 이전 방문의 값 → 시각 숨김·흐리게
     price = '30.70'; time = Date.now() + 2_000;
     await seed.seedLast('IONQUSDT');
-    expect(calls.filter((u) => u.includes('trades?symbol=IONQUSDT&limit=1')).length).toBe(2); // 캐시 없이 다시 호출
+    expect(calls.filter((u) => u.includes('aggTrades?symbol=IONQUSDT&limit=100')).length).toBe(2); // 캐시 없이 다시 호출
     expect(S.get('IONQUSDT')).toMatchObject({ px: 30.7, tt: time });
     expect(S.isFresh(S.get('IONQUSDT'))).toBe(true);
     // 5초 안 연속 재진입은 같은 요청을 함께 쓴다
     await seed.seedLast('IONQUSDT');
-    expect(calls.filter((u) => u.includes('trades?symbol=IONQUSDT&limit=1')).length).toBe(2);
+    expect(calls.filter((u) => u.includes('aggTrades?symbol=IONQUSDT&limit=100')).length).toBe(2);
   });
 });
 
