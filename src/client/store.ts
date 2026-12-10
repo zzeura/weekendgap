@@ -257,10 +257,10 @@ function idleCheck(key: SockKey, list: () => string[]) {
   idleT[key] = window.setTimeout(() => { if (!list().length) socks[key]?.close(); }, IDLE_CLOSE_MS);
 }
 
-// Hyperliquid: activeAssetCtx(마크·오라클·펀딩·24h 거래대금) + "실시간 거래" 카드의 trades·bbo. 키 = '종류|coin'(<head> 인라인과 같은 'ctx|coin')
-//  trades·bbo는 숨김 탭에서 바로 해제하고 보이면 다시 구독한다(숨김 중 메시지는 해석하지 않으므로 그 사이는 카드가 놓친 사이로 처리)
+// Hyperliquid: activeAssetCtx(마크·오라클·펀딩·24h 거래대금) + "실시간 거래" 카드의 trades·l2Book(최우선 호가만 씀). 키 = '종류|coin'(<head> 인라인과 같은 'ctx|coin')
+//  trades·l2Book은 숨김 탭에서 바로 해제하고 보이면 다시 구독한다(숨김 중 메시지는 해석하지 않으므로 그 사이는 카드가 놓친 사이로 처리)
 const hlSent = new Set<string>();
-const HL_TYPE: Record<string, string> = { ctx: 'activeAssetCtx', trades: 'trades', bbo: 'bbo' };
+const HL_TYPE: Record<string, string> = { ctx: 'activeAssetCtx', trades: 'trades', l2: 'l2Book' };
 const hlMsg = (k: string, on: boolean) => { const i = k.indexOf('|'); return { method: on ? 'subscribe' : 'unsubscribe', subscription: { type: HL_TYPE[k.slice(0, i)], coin: k.slice(i + 1) } }; };
 const hlWanted = () => wanted('hl|').filter((k) => !document.hidden || k.startsWith('ctx|'));
 function hlSync() {
@@ -275,7 +275,7 @@ function hlSync() {
     onMessage(m) {
       const d = m.data;
       if (m.channel === 'trades') { const xs = hlTrades(d); if (xs.length) sink.tr?.(d[0].coin, xs, false); return; }
-      if (m.channel === 'bbo') { const [b, a] = d?.bbo ?? []; if (b && a) sink.bk?.(d.coin, +b.px, +a.px); return; }
+      if (m.channel === 'l2Book') { const [b, a] = d?.levels ?? []; if (b?.[0] && a?.[0]) sink.bk?.(d.coin, +b[0].px, +a[0].px); return; } // 최우선 호가만
       if (m.channel !== 'activeAssetCtx') return;
       const c = d.ctx;
       put(d.coin, 'hl', +c.markPx, +c.oraclePx, +c.funding, 'mark');
@@ -403,7 +403,7 @@ const bnStreams = (k: BnKey) => (document.hidden ? [] : wanted(`${k}|`));
 document.addEventListener('visibilitychange', () => {
   const hidden = document.hidden;
   if (hidden) for (const v of vals.values()) if (v.key === 'bn:market') v.live = false;
-  if (socks.hl) hlSync(); // HL 카드 구독(trades·bbo)도 숨김이면 해제, 보이면 다시
+  if (socks.hl) hlSync(); // HL 카드 구독(trades·l2Book)도 숨김이면 해제, 보이면 다시
   if (socks['bn:public']) bnSync('bn:public');
   if (!socks['bn:market']) return;
   bnSync('bn:market');
@@ -443,10 +443,10 @@ function diffBn(k: BnKey, send: (m: object) => void) {
 }
 
 /** 구독 키: 목록 행 = <sym>@miniTicker(화면 근처 행만, rows.ts), 상세 = aggTrade + ticker(거래대금) + markPrice(펀딩). 첫 값은 seedBn
- *  카드: tape = 체결(Binance는 상세의 aggTrade 그대로, HL trades), book = 최우선 호가(Binance /public bookTicker, HL bbo) */
+ *  카드: tape = 체결(Binance는 상세의 aggTrade 그대로, HL trades), book = 최우선 호가(Binance /public bookTicker, HL l2Book 첫 줄) */
 function streamKeys(v: VenueRef, level: Level): string[] {
   if (level === 'tape') return [v.ex === 'hl' ? `hl|trades|${v.sym}` : `bn:market|${bnTrade(v.sym)}`];
-  if (level === 'book') return [v.ex === 'hl' ? `hl|bbo|${v.sym}` : `bn:public|${bnBook(v.sym)}`];
+  if (level === 'book') return [v.ex === 'hl' ? `hl|l2|${v.sym}` : `bn:public|${bnBook(v.sym)}`];
   if (v.ex === 'hl') return [`hl|ctx|${v.sym}`];
   if (level === 'row') return [`bn:market|${bnMini(v.sym)}`];
   return [`bn:market|${bnTrade(v.sym)}`, `bn:market|${bnTicker(v.sym)}`, `bn:market|${bnMark(v.sym)}`];

@@ -3,6 +3,8 @@
 //    페이지당 분당 최대 20건. 그 거래소 REST 차단 기록이 있으면 요청하지 않는다
 //  - SVG(축·숫자 없음): 등락 색 선 + 기준가 위치의 아주 옅은 점선. 받기 전에는 같은 크기의 옅은 스켈레톤.
 //    실패·차단·한도 대기면 빈 회색 박스 대신 기준선(점선)만 그리고, 차단이 풀리거나 다시 화면에 들어오면(1분 뒤) 다시 시도
+//  - 화면에 보인 뒤 2초가 지나도 스켈레톤이면(정보 없음·대기·실패 등 어떤 경로든) 기준선만 그린다. 캔들이 오면 그때 선으로 바꾼다
+//  - 보임 여부는 요소마다 센다(같은 종목이 숨은 목록에도 있으면 그 "안 보임"이 보이는 행을 지우지 않게)
 //  - 색은 그 행 등락 숫자와 같은 move().dir(info.dir)만. 방향이 바뀌면 tone()으로 svg class만 바꾼다(다시 그리지 않음)
 import { getCandles, cachedCandles } from './candles';
 import { blockedUntil } from '../lib/exrest';
@@ -11,7 +13,7 @@ import type { Dir } from '../lib/format';
 
 /** 캔들이 없을 때(실패·차단·대기): 기준선만 */
 export const BASE_ONLY = '<svg viewBox="0 0 100 28" preserveAspectRatio="none" class="flat"><line x1="0" x2="100" y1="14" y2="14" class="wsp-b" vector-effect="non-scaling-stroke"/></svg>';
-const CAP = 20, GAP_MS = 300, RETRY_MS = 60_000;
+const CAP = 20, GAP_MS = 300, RETRY_MS = 60_000, SK_MAX_MS = 2_000;
 
 export interface WlInfo { v: { ex: 'hl' | 'bn'; sym: string } | null; baseTs: number | null; base: number | null; dir: Dir }
 
@@ -20,7 +22,8 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
   const queue: string[] = [];
   const sent: number[] = [];
   const asked = new Map<string, number>(); // 티커 → 요청(또는 실패) 시각. 실패한 것은 RETRY_MS 뒤 다시
-  const vis = new Set<string>(); // 지금 화면에 보이는 자리
+  const visEl = new Set<HTMLElement>(); // 지금 화면에 보이는 자리(요소)
+  const vis = { has: (t: string) => { for (const el of visEl) if (el.dataset.t === t) return true; return false; } };
   let running = false;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,9 +42,9 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
     const bl = base ? `<line x1="0" x2="100" y1="${y(base)}" y2="${y(base)}" class="wsp-b" vector-effect="non-scaling-stroke"/>` : '';
     return `<svg viewBox="0 0 100 28" preserveAspectRatio="none" class="${cls}">${bl}<polyline points="${pts}" vector-effect="non-scaling-stroke"/></svg>`;
   }
+  /** 캔들이 있으면 선, 점이 모자라면 기준선만 */
   function paint(t: string) {
-    const h = svg(t);
-    if (h) put(t, h);
+    put(t, svg(t) ?? BASE_ONLY);
   }
   function put(t: string, h: string) {
     document.querySelectorAll(`.wsp[data-t="${t}"]`).forEach((el) => { if (el.innerHTML !== h) el.innerHTML = h; el.classList.remove('sk'); });
@@ -83,7 +86,7 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
   function want(t: string) {
     if (series.has(t)) return paint(t);
     const i = info(t);
-    if (!i?.v || !i.baseTs) return;
+    if (!i?.v || !i.baseTs) return flat(t); // 그릴 데이터를 구할 수 없음: 기준선만
     const c = cachedCandles(i.v.sym, i.baseTs);
     if (c) { series.set(t, structuredClone(c)); return paint(t); }
     const a = asked.get(t);
@@ -96,13 +99,21 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
   // 보이는 스파크라인 자리만(표·카드 중 숨겨진 보기는 교차하지 않는다)
   const io = new IntersectionObserver((es) => {
     for (const e of es) {
-      const t = (e.target as HTMLElement).dataset.t!;
-      if (e.isIntersecting) { vis.add(t); want(t); } else vis.delete(t);
+      const el = e.target as HTMLElement, t = el.dataset.t!;
+      if (e.isIntersecting) { visEl.add(el); want(t); skGuard(el); } else visEl.delete(el);
     }
   });
+  // 보인 뒤 2초 지나도 스켈레톤이면 기준선만(요청 대기·실패·정보 없음 모두)
+  function skGuard(el: HTMLElement) {
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      if (el.isConnected && el.classList.contains('sk')) { el.innerHTML = svg(el.dataset.t!) ?? BASE_ONLY; el.classList.remove('sk'); }
+    }, SK_MAX_MS);
+    timers.add(id);
+  }
   const observe = () => {
     io.disconnect();
-    vis.clear();
+    visEl.clear();
     document.querySelectorAll<HTMLElement>('.wsp[data-t]').forEach((el) => {
       if (series.has(el.dataset.t!)) { const h = svg(el.dataset.t!); if (h) { el.innerHTML = h; el.classList.remove('sk'); } }
       io.observe(el);

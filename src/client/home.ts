@@ -99,21 +99,29 @@ onPage('home', () => {
   if (edBtn) b.on(edBtn, 'click', () => setEditing(!editing));
   b.add(() => { if (editing) import('./wl-edit').then((m) => m.stopEdit()); });
 
-  // ── 스파크라인 일관성: 모든 행 같은 폭(56px). 한 행이라도 공간이 모자라면(이름이 너무 좁아지거나 가격이 밀리면) 목록 전체에서 함께 숨긴다.
-  //    이름이 먼저 말줄임된다(CSS). 크기가 바뀔 때만(ResizeObserver) 다시 계산
+  // ── 목록 폭 맞추기(목록 전체에 같이 적용, 행마다 다르게 하지 않는다). 가격 칸 폭·스파크라인 세로 정렬은 CSS(subgrid)가 맡는다.
+  //    1) 한 행이라도 "TICKER · 기준 값"이 말줄임되면 목록 전체에서 기준가를 빼고 티커만(.nob)
+  //    2) 그래도 이름 칸이 96px 미만이거나 가격이 밀리면 스파크라인을 목록 전체에서 숨김(.nosp). 이름 b가 먼저 말줄임된다(CSS)
+  //    다시 재는 때: 목록 크기 변화, 목록 교체(render), 통화 전환, 기준가 글자 변화, 이름 칸 폭 변화(가격 자릿수가 늘어 가격 열이 넓어질 때 등). 값마다 재지 않는다
   let fitRaf = 0;
+  const nameEl = new Map<string, Element>();
   function fitRows() {
     cancelAnimationFrame(fitRaf);
     fitRaf = requestAnimationFrame(() => {
       for (const id of ['wl', 'pop']) {
         const ul = $(id);
         if (!ul || ul.hidden) continue;
-        ul.classList.remove('nosp');
-        const tight = [...ul.querySelectorAll<HTMLElement>('.wr')].some((li) => {
-          const n = li.querySelector('.wr-n'), p = li.querySelector('.wr-p'), a = li.querySelector('.wr-a');
-          return !!n && !!p && !!a && (n.getBoundingClientRect().width < 96 || p.getBoundingClientRect().right > a.getBoundingClientRect().right + 1);
+        ul.classList.remove('nosp', 'nob');
+        const li = [...ul.querySelectorAll<HTMLElement>('.wr')];
+        if (li.some((x) => { const s = x.querySelector('.wr-n small'); return !!s && s.scrollWidth > s.clientWidth + 0.5; })) ul.classList.add('nob');
+        const tight = li.some((x) => {
+          const n = x.querySelector<HTMLElement>('.wr-n'), p = x.querySelector('.wr-p'), a = x.querySelector('.wr-a');
+          return !!n && !!p && !!a && (n.clientWidth - (parseFloat(getComputedStyle(n).paddingRight) || 0) < 96 || p.getBoundingClientRect().right > a.getBoundingClientRect().right + 1);
         });
         if (tight) ul.classList.add('nosp');
+        // 이름 칸 폭 감시(첫 행 하나: subgrid라 모든 행이 같은 폭). 같은 요소면 다시 등록하지 않는다(등록 직후 알림으로 도는 것 방지)
+        const n0 = li[0]?.querySelector('.wr-n');
+        if (n0 && nameEl.get(id) !== n0) { const o = nameEl.get(id); if (o) ro.unobserve(o); nameEl.set(id, n0); ro.observe(n0); }
       }
     });
   }
@@ -121,6 +129,8 @@ onPage('home', () => {
   const box = $('wlbox');
   if (box) ro.observe(box);
   fitRows();
+  b.on(document, 'wg:cur', fitRows);
+  b.add(rows.onBase(fitRows));
   b.add(() => { ro.disconnect(); cancelAnimationFrame(fitRaf); });
 
   // ── 기준가: 서버 값·이 브라우저 캐시가 없는 행(지수 타일 포함)만 직접 계산(첫 실시간 가격 표시 뒤 유휴 시간에). 마감이 지나면 다시

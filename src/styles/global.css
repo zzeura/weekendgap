@@ -374,6 +374,20 @@ html[data-theme=light] .toast button[data-a=i]{color:var(--link)}
 .wl.nosp .wsp{display:none}
 .wl .wr-p{flex:none;min-width:0}
 .wl .star{width:40px;height:64px}
+/* 같은 목록의 가격 칸 폭 = 가장 넓은 행(subgrid: 열 폭을 목록 전체가 나눠 씀) → 스파크라인이 세로 한 줄. 값·통화·자릿수가 바뀌어도 CSS가 맞춘다(측정 없음).
+   열: 로고 | 이름(남는 폭) | 스파크라인 | 가격 | ☆ | 편집 핸들 | 삭제. 칸 사이 8px는 여백으로(스파크라인을 숨겨도 빈 열에 간격이 두 번 생기지 않게) */
+@supports (grid-template-columns:subgrid){
+  .wl{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto auto auto}
+  .wl>.wr{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center}
+  .wl .wr-a{display:grid;grid-column:1/5;grid-template-columns:subgrid;column-gap:0;align-items:center}
+  .wl .wr-a>.ic{grid-column:1;margin-right:8px}
+  .wl .wr-n{grid-column:2;padding-right:8px}
+  .wl .wsp{grid-column:3;margin-right:8px}
+  .wl .wr-p{grid-column:4}
+  .wl .star{grid-column:5}.wl .wh{grid-column:6}.wl .wdel{grid-column:7}
+}
+/* 한 행이라도 "TICKER · 기준 값"이 잘리면 목록 전체에서 기준가를 빼고 티커만(.nob, home.ts fitRows) */
+.wl.nob .wb{display:none}
 /* 거래 시간 카드: 지금 = 앰버 채움, 다음 = 앰버 테두리, 칸 위 작은 표식 */
 .nx-bar span{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;overflow:hidden;padding:4px 2px}
 .nx-bar span i{font-style:normal;font-size:10px;line-height:12px;height:12px;color:var(--lb)}

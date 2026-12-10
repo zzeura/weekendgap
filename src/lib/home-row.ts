@@ -23,7 +23,7 @@ export function rowHtml(t: string, x: RowData, lang: 'ko' | 'en', edit = false):
   const ko = lang === 'ko';
   const BW = ko ? '기준' : 'Base', ADD = ko ? '관심종목에 추가' : 'Add to watchlist', DEL = ko ? '삭제' : 'Remove';
   return `<li class="wr m-${x[1]}" data-t="${t}"><a class="wr-a" href="/${lang}/stock/${t}"${x[5] ? ` data-h="${x[5]}"` : ''}>${iconHtml(t, !!x[4], 36)}`
-    + `<span class="wr-n"><b>${esc(x[0])}</b><small>${t} · ${BW} <span class="c-usd">${x[2]}</span><span class="c-krw">${x[3]}</span></small></span>`
+    + `<span class="wr-n"><b>${esc(x[0])}</b><small>${t}<span class="wb"> · ${BW} <span class="c-usd">${x[2]}</span><span class="c-krw">${x[3]}</span></span></small></span>`
     + `<span class="wsp sk" data-t="${t}" aria-hidden="true"></span><span class="wr-p"><span class="px sk"><span class="c-usd">${x[6]}</span><span class="c-krw">${x[7]}</span></span><span class="chg sk">▲0.00%</span></span></a>`
     + `<button class="star" type="button" data-t="${t}" aria-pressed="false" aria-label="${ADD}: ${esc(x[0])}"></button>`
     + (edit ? `<span class="wh" aria-hidden="true">≡</span><button class="wdel" type="button" data-del="${t}" aria-label="${DEL} ${esc(x[0])}">−</button>` : '')

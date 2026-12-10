@@ -37,7 +37,7 @@ export function venueOf(r: HvRow) {
 }
 
 export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
-  const dirs = new Map<string, Dir>(), toneCbs = new Set<(t: string, d: Dir) => void>();
+  const dirs = new Map<string, Dir>(), toneCbs = new Set<(t: string, d: Dir) => void>(), baseCbs = new Set<() => void>();
   const b = bag();
   let rate = hv.fx;
   // 기준가는 "지금 기준 직전 정규장 마감"의 값만 쓴다(미국 16:00 ET, 한국 15:30 KST 선물 가격으로 추정한 종가). 빌드 때 값이 그 마감이 아니면 쓰지 않는다
@@ -112,11 +112,13 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
     const bs = base.get(t) ?? null;
     const est = bs && own.has(t) ? ' 추정' : '';
     const [u, k] = bs ? priceTexts(r, bs, rt(t)).map((x) => x + est) : ['—', '—'];
+    let ch = false;
     document.querySelectorAll(`.wr[data-t="${CSS.escape(t)}"] .wr-n small`).forEach((sm) => {
       const [a, c] = sm.querySelectorAll('.c-usd, .c-krw');
-      if (a && a.textContent !== u) a.textContent = u;
-      if (c && c.textContent !== k) c.textContent = k;
+      if (a && a.textContent !== u) { a.textContent = u; ch = true; }
+      if (c && c.textContent !== k) { c.textContent = k; ch = true; }
     });
+    if (ch) baseCbs.forEach((f) => f()); // 글자가 바뀌면 홈 목록 폭 다시 맞춤(home.ts fitRows)
   }
 
   function sub(t: string) {
@@ -232,5 +234,5 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   /** 화면 범위(위아래 한 화면 여유 포함)에 있는 행 */
   const nearby = () => [...near.keys()];
 
-  return { dir: (t: string): Dir => dirs.get(t) ?? 'flat', onTone: (f: (t: string, d: Dir) => void) => { toneCbs.add(f); return () => toneCbs.delete(f); }, needsEst, nearby, onClose: (f: () => void) => { closeCbs.add(f); return () => closeCbs.delete(f); }, rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
+  return { dir: (t: string): Dir => dirs.get(t) ?? 'flat', onTone: (f: (t: string, d: Dir) => void) => { toneCbs.add(f); return () => toneCbs.delete(f); }, needsEst, nearby, onClose: (f: () => void) => { closeCbs.add(f); return () => closeCbs.delete(f); }, onBase: (f: () => void) => { baseCbs.add(f); return () => baseCbs.delete(f); }, rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
 }

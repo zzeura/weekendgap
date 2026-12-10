@@ -1,0 +1,97 @@
+// 화면 확인(수동, 로컬 빌드 전용): "실시간 거래" 카드의 호가 줄이 조용한 종목에서도 비지 않는지(가짜 소켓, 거래소 호출 없음).
+//   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-tape-book.mjs
+// - Hyperliquid(BB): l2Book은 구독 중 0.5초마다 스냅숏(공식 문서 WsBook "pushed on each block that is at least 0.5 since last push") →
+//   진입 직후·화면 이탈 10초 뒤 복귀 모두 1초 안에 호가 줄이 채워져야 한다
+// - Binance(IONQ): bookTicker가 구독 직후 한 번만 오고 이후 변화 없음 → 진입 직후 채워짐, 이탈 뒤 복귀는 스켈레톤(접지 않음)
+// - Binance(AAPL): bookTicker가 오지 않음 → 3초 뒤 호가 줄을 접는다
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const ROOT = 'dist', PORT = 4397;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+const srv = http.createServer((q, r) => {
+  const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]));
+  for (const c of [f, `${f}.html`, path.join(f, 'index.html')]) if (fs.existsSync(c) && fs.statSync(c).isFile()) { r.writeHead(200, { 'content-type': TYPES[path.extname(c)] ?? 'application/octet-stream' }); return fs.createReadStream(c).pipe(r); }
+  r.writeHead(404); r.end();
+}).listen(PORT);
+
+const stub = () => {
+  const W = window, orig = W.fetch;
+  W.fetch = async (u, o) => {
+    u = String(u);
+    const m = u.match(/aggTrades\?symbol=(\w+)/);
+    if (m) { const now = Date.now(); return new Response(JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ a: 1000 + i, p: '30.00', q: '1', f: 1, l: 2000 + i, T: now - (100 - i) * 2000, m: i % 3 === 0 }))), { status: 200 }); }
+    if (u.includes('ticker/24hr')) return new Response(JSON.stringify({ symbol: u.split('symbol=')[1], lastPrice: '30', quoteVolume: '1000000', closeTime: Date.now() }), { status: 200 });
+    if (u.includes('fapi') || u.includes('hyperliquid')) return new Response('[]', { status: 200 });
+    return orig(u, o);
+  };
+  const once = new Set();
+  W.WebSocket = class {
+    constructor(url) {
+      this.url = url; this.readyState = 0; this.subs = new Set((url.split('streams=')[1] || '').split('/').filter(Boolean)); this.hl = new Set();
+      setTimeout(() => { this.readyState = 1; this.onopen?.({}); this.bk(); }, 30);
+      const send = (o) => this.onmessage?.({ data: JSON.stringify(o) });
+      this.tm = setInterval(() => {
+        if (this.readyState !== 1) return;
+        for (const st of this.subs) if (st.endsWith('@aggTrade')) send({ stream: st, data: { e: 'aggTrade', s: st.split('@')[0].toUpperCase(), a: W.__gid = (W.__gid ?? 90000) + 1, p: '30.00', q: '1', l: 900000 + W.__gid, T: Date.now(), m: false } }); // 체결은 계속(메인 거래소 유지)
+        for (const c of this.hl) send({ channel: 'l2Book', data: { coin: c, time: Date.now(), levels: [[{ px: '29.99', sz: '3', n: 1 }], [{ px: '30.01', sz: '2', n: 1 }]] } });
+      }, 500);
+    }
+    // 구독 직후 bookTicker 한 번(종목당 페이지에서 한 번뿐, AAPL은 안 옴)
+    bk() { for (const s of this.subs) if (s.endsWith('@bookTicker') && !once.has(s) && !s.startsWith('aapl')) { once.add(s); const sym = s.split('@')[0].toUpperCase(); setTimeout(() => this.onmessage?.({ data: JSON.stringify({ stream: s, data: { e: 'bookTicker', s: sym, b: '29.98', a: '30.02' } }) }), 50); } }
+    send(m) {
+      const x = JSON.parse(m);
+      if (x.method === 'SUBSCRIBE') { x.params.forEach((k) => this.subs.add(k)); this.bk(); }
+      if (x.method === 'UNSUBSCRIBE') x.params.forEach((k) => this.subs.delete(k));
+      const t = x.subscription?.type, c = x.subscription?.coin;
+      if (t === 'l2Book') { if (x.method === 'subscribe') this.hl.add(c); else this.hl.delete(c); }
+      if (t === 'activeAssetCtx' && x.method === 'subscribe') setTimeout(() => this.onmessage?.({ data: JSON.stringify({ channel: 'activeAssetCtx', data: { coin: c, ctx: { markPx: '30', oraclePx: '30', funding: '0', dayNtlVlm: '1' } } }) }), 20);
+    }
+    close() { this.readyState = 3; clearInterval(this.tm); this.onclose?.({}); }
+    addEventListener() {}
+  };
+};
+
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 390, height: 200 } }); // 카드 감시 여유 300px 밖으로 벗어나게 낮은 화면
+await ctx.addInitScript(stub);
+const p = await ctx.newPage();
+const errs = [];
+p.on('pageerror', (e) => errs.push(e.message));
+// 호가 줄 상태: filled(숫자) · sk(스켈레톤) · folded(접힘) · empty(글자 없는 빈 줄 = 구멍)
+const q = () => p.evaluate(() => {
+  const l = document.getElementById('tcq'), ba = document.getElementById('tcba');
+  if (!l) return 'none';
+  if (l.hidden || getComputedStyle(l).display === 'none') return 'folded';
+  if (ba.classList.contains('sk')) return 'sk';
+  return /\d/.test(ba.textContent) ? 'filled' : 'empty';
+});
+const until = async (want, ms) => { const t0 = Date.now(); let s; while ((s = await q()) !== want && Date.now() - t0 < ms) await p.waitForTimeout(50); return { st: s, ms: Date.now() - t0 }; };
+const show = () => p.evaluate(() => document.getElementById('tc').scrollIntoView({ block: 'center', behavior: 'instant' }));
+const away = () => p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+const res = [];
+for (const [t, entry, back] of [['BB', 'filled', 'filled'], ['IONQ', 'filled', 'sk'], ['AAPL', 'folded', 'folded']]) {
+  await p.goto(`http://localhost:${PORT}/ko/stock/${t}`);
+  await p.waitForFunction(() => !!document.getElementById('tc'));
+  await p.waitForTimeout(1500); // 카드는 첫 가격 뒤 동적 import
+  await show();
+  const r1 = await until(entry, entry === 'folded' ? 4000 : 1000);
+  res.push([`${t} 진입`, r1, r1.st === entry]);
+  await away();
+  const top = await p.evaluate(() => document.getElementById('tc').getBoundingClientRect().top);
+  await p.waitForTimeout(11_000); // 화면 이탈 10초 뒤 호가를 비운다
+  if (process.env.DBG) console.log('  이탈 중', await q(), await p.evaluate(() => document.getElementById('tcba').className + '|' + document.getElementById('tcba').textContent));
+  await show();
+  const r2 = await until(back, 1000);
+  res.push([`${t} 이탈 11초 뒤 복귀(카드 top ${Math.round(top)}px)`, r2, r2.st === back]);
+}
+let bad = errs.length;
+for (const [k, v, ok] of res) { if (!ok) bad++; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
+if (errs.length) console.log('페이지 오류', errs);
+await b.close();
+srv.close();
+process.exit(bad ? 1 : 0);

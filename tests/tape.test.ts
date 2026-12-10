@@ -1,6 +1,7 @@
 // "실시간 거래" 카드: 체결 버퍼(8줄·최신순·ID 중복 제거), 최근 5분 집계(경계·10건 미만 숨김), Hyperliquid 체결 파싱
 import { describe, it, expect } from 'vitest';
-import { Tape, bnTr, hlTrades, ROWS, WIN_MS, type Tr } from '../src/lib/tape';
+import { Tape, bnTr, hlTrades, fmtQ, ROWS, WIN_MS, type Tr } from '../src/lib/tape';
+import { TAPE_COPY } from '../src/lib/copy';
 
 const T0 = 1_700_000_000_000;
 const tr = (id: number, t: number, buy = true, px = 10, q = 1): Tr => ({ id, px, q, t, buy });
@@ -12,7 +13,7 @@ describe('체결 버퍼', () => {
     expect(x.rows).toHaveLength(ROWS);
     expect(x.rows.map((r) => r.id)).toEqual([12, 11, 10, 9, 8, 7, 6, 5]);
     // 순서가 섞여 와도 시각 순(같은 시각이면 ID 큰 쪽이 위)
-    x.add([tr(14, T0 + 30_000), tr(13, T0 + 30_000)], T0 + 31_000);
+    x.add([tr(14, T0 + 30_000), tr(13, T0 + 30_000, true, 11)], T0 + 31_000); // 같은 순간이어도 가격이 다르면 다른 줄
     expect(x.rows.slice(0, 3).map((r) => r.id)).toEqual([14, 13, 12]);
   });
 
@@ -83,5 +84,47 @@ describe('Hyperliquid 체결 파싱(WsTrade[])', () => {
   it('형식이 다르면 버린다', () => {
     expect(hlTrades(null)).toEqual([]);
     expect(hlTrades([{ side: 'X', px: '1', sz: '1', time: T0, tid: 1 }, { side: 'B', px: '0', sz: '1', time: T0, tid: 2 }])).toEqual([]);
+  });
+});
+
+describe('같은 순간 체결 합치기(표시용)', () => {
+  it('같은 ms·가격·방향만 한 줄로(수량 합), 집계는 원래 체결 기준', () => {
+    const x = new Tape(T0);
+    const t = T0 + 10_000;
+    // 같은 순간 7건(같은 가격·방향) + 같은 순간 다른 가격 1건 + 같은 순간 반대 방향 1건 + 이전 체결 1건
+    x.add([...Array.from({ length: 7 }, (_, i) => tr(100 + i, t, true, 10, 0.1 * (i + 1))), tr(200, t, true, 10.5, 1), tr(201, t, false, 10, 2), tr(50, T0 + 1000)], t + 100);
+    expect(x.rows).toHaveLength(4);
+    const same = x.rows.find((r) => r.px === 10 && r.buy && r.t === t)!;
+    expect(same.q).toBeCloseTo(2.8);
+    expect(x.rows.filter((r) => r.t === t)).toHaveLength(3);
+    expect(x.agg(t + 100).n).toBe(10);
+  });
+  it('REST 묶음과 스트림의 같은 체결(같은 ID)은 한 번만', () => {
+    const x = new Tape(T0);
+    const d = { a: 7, p: '10', q: '0.5', T: T0 + 1000, m: false };
+    x.rest([bnTr(d)], T0 + 2000);
+    x.add([bnTr({ ...d })], T0 + 2000);
+    expect(x.rows).toHaveLength(1);
+    expect(x.rows[0].q).toBe(0.5);
+    expect(x.agg(T0 + 2000).n).toBe(1);
+  });
+  it('합친 뒤 최신 8줄', () => {
+    const x = new Tape(T0);
+    const xs = Array.from({ length: 30 }, (_, i) => tr(i + 1, T0 + Math.floor(i / 3) * 1000)); // 3건씩 같은 순간 → 10줄
+    x.add(xs, T0 + 20_000);
+    expect(x.rows).toHaveLength(ROWS);
+    expect(x.rows[0]).toMatchObject({ t: T0 + 9000, q: 3 });
+    expect(x.agg(T0 + 20_000).n).toBe(30);
+  });
+});
+
+describe('카드 표시', () => {
+  it('수량은 소수 둘째 자리 고정', () => {
+    expect([0.6, 0.19, 0.5, 11.95, 3, 1234.5].map(fmtQ)).toEqual(['0.60', '0.19', '0.50', '11.95', '3.00', '1,234.50']);
+  });
+  it('0건이면 "체결 없음"(받은 구간이 5분 미만이면 그 분)', () => {
+    expect(TAPE_COPY.ko.none(5)).toBe('최근 5분 체결 없음');
+    expect(TAPE_COPY.ko.none(2)).toBe('최근 2분 체결 없음');
+    expect(TAPE_COPY.en.none(5)).toBe('No trades in the last 5 min');
   });
 });

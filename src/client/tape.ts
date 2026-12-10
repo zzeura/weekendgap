@@ -1,13 +1,15 @@
 // 종목 상세 "실시간 거래" 카드(첫 가격과 무관 → stock.ts가 첫 가격 뒤 동적 import).
 //  - 메인 거래소 한 곳만(거래소 섞지 않음). Binance: 체결 = 상세가 이미 구독 중인 aggTrade + 진입 REST aggTrades 100건(seed24.ts seedLast),
-//    호가 = /public <sym>@bookTicker. Hyperliquid: trades·bbo 구독(REST 없음). 체결 버퍼·집계 규칙은 src/lib/tape.ts
-//  - 체결 구독은 카드가 있는 동안, 호가 구독은 카드가 화면 근처일 때만(벗어나고 10초 지나면 호가는 비운다: 다시 구독해도 바뀌기 전엔 안 온다)
+//    호가 = /public <sym>@bookTicker(호가가 바뀔 때만 옴). Hyperliquid: trades + l2Book(블록마다 최소 0.5초 간격 스냅숏 → 구독 직후 첫 값, REST 없음).
+//    체결 버퍼·집계·같은 순간 체결 합치기 규칙은 src/lib/tape.ts
+//  - 체결 구독은 카드가 있는 동안, 호가 구독은 카드가 화면 근처일 때만(벗어나고 10초 지나면 호가는 비운다)
+//  - 호가 줄: 카드 시작 3초 안에 호가를 한 번도 못 받으면 줄 자리를 접는다(빈 구멍 대신). 한 번 받은 뒤에는 접지 않고, 비운 동안은 스켈레톤
 //  - 화면 갱신은 250ms로 묶는다(체결마다 DOM을 건드리지 않음). 숨김 탭은 스토어가 구독을 해제하고, 보이면 기존 복귀 보정(REST)이 체결 묶음을 다시 넣는다
 //  - 연결이 끊겼거나 이전 방문의 값이면 숫자를 "오래된 값"(.old, 글자색 --lb)으로. 높이는 8줄 고정(빈 줄 유지)
 import { TAPE_COPY } from '../lib/copy';
 import { compactUsd, type Lang } from '../lib/format';
 import { kstHMS } from '../lib/bn-trade';
-import { Tape, ROWS } from '../lib/tape';
+import { Tape, ROWS, fmtQ } from '../lib/tape';
 import { watch, sink, pend, recentRest, subSince, connected, onState, type VenueRef } from './store';
 import { restDiag } from './seed24';
 import type { Tr } from '../lib/tape';
@@ -32,7 +34,7 @@ export function startTape(o: TapeOpts): () => void {
   if (!card) return () => {};
   const rows = [...card.querySelectorAll<HTMLElement>('.tc-i')];
   let tape = new Tape(subSince(v));
-  let bid = 0, ask = 0, got = false, flash = false, lost = false;
+  let bid = 0, ask = 0, got = false, flash = false, lost = false, bookSeen = false, bookFold = false;
   const offs: (() => void)[] = [];
 
   // REST 묶음 넣기. cont = 지금 구독이 이어지는 동안 받은 묶음(그 가장 오래된 체결부터 빠짐없음 → 집계 구간 확장), 아니면 목록에만
@@ -65,6 +67,7 @@ export function startTape(o: TapeOpts): () => void {
   sink.bk = (sym, b, a) => {
     if (sym !== v.sym || !(b > 0) || !(a >= b) || (b === bid && a === ask)) return;
     bid = b; ask = a;
+    if (!bookSeen) { bookSeen = true; render(); return; } // 첫 호가는 바로(접힌 줄 펴기 포함)
     dirty();
   };
   offs.push(() => { sink.tr = undefined; sink.bk = undefined; clearTimeout(t); });
@@ -101,10 +104,13 @@ export function startTape(o: TapeOpts): () => void {
   // 집계는 체결이 없어도 시간이 지나면 바뀐다(5분 창)
   offs.push(clock.every(5_000, render));
   // 체결이 한참 없으면(REST도 없음) "체결 대기 중"
-  offs.push(clock.after(WAIT_MS, () => { if (!got) { got = true; render(); } }));
+  offs.push(clock.after(WAIT_MS, () => { if (!got) got = true; if (!bookSeen) bookFold = true; render(); }));
 
   const set = (el: Element | null | undefined, s: string) => { if (el && el.textContent !== s) el.textContent = s; };
   const unsk = (el: Element | null) => { if (el?.classList.contains('sk')) el.classList.remove('sk'); };
+  const sk = (el: Element | null) => { if (el && !el.classList.contains('sk')) el.classList.add('sk'); };
+  // (다시) 시작: 이전 카드(메인 거래소 교체 전)의 호가 글자를 남기지 않는다
+  { const q0 = $('tcq'); if (q0) q0.hidden = false; sk($('tcba')); sk($('tcsp')); }
   const vis = (el: HTMLElement | null, on: boolean) => { if (el) { const x = on ? '' : 'hidden'; if (el.style.visibility !== x) el.style.visibility = x; } };
 
   function render() {
@@ -112,20 +118,21 @@ export function startTape(o: TapeOpts): () => void {
     if (document.hidden) return;
     const now = Date.now();
     card!.classList.toggle('old', !connected(v.ex) || o.stale());
-    // 호가 한 줄: 못 받으면 글자 없이 자리만(카드 높이 고정)
+    // 호가 한 줄: 3초 안에 한 번도 못 받으면 접는다. 받은 뒤 비운 동안(화면 이탈·숨김 복귀)은 스켈레톤
     const q = $('tcq'), ba = $('tcba'), sp = $('tcsp');
+    if (q && q.hidden !== (bookFold && !bookSeen)) q.hidden = bookFold && !bookSeen;
     if (bid > 0 && ask > 0) {
       set(ba, `${C.bid} ${o.fmt(bid)} · ${C.ask} ${o.fmt(ask)}`);
       set(sp, `${C.spread} ${(((ask - bid) / ((ask + bid) / 2)) * 100).toFixed(2)}%`);
-      unsk(ba); unsk(sp); vis(q, true);
-    } else if (got) vis(q, false);
+      unsk(ba); unsk(sp);
+    } else if (bookSeen) { sk(ba); sk(sp); }
     if (!got) return; // 첫 값 전: 스켈레톤 그대로
     // 최근 5분: 건수·거래대금, 10건 이상이면 매수·매도 비중과 막대
     const a = tape.agg(now);
     const span = now - tape.from;
-    const win = C.win(a.full ? 5 : Math.max(1, Math.floor(span / 60_000)));
+    const mins = a.full ? 5 : Math.max(1, Math.floor(span / 60_000));
     const m = $('tcm');
-    set(m, `${win} · ${C.n(a.n)}${a.vol > 0 ? ` · ${compactUsd(a.vol)}` : ''}`); unsk(m);
+    set(m, a.n ? `${C.win(mins)} · ${C.n(a.n)}${a.vol > 0 ? ` · ${compactUsd(a.vol)}` : ''}` : C.none(mins)); unsk(m);
     const bb = $('tcb'), ss = $('tcs'), bar = card!.querySelector<HTMLElement>('.tc-bar');
     if (a.show) {
       set(bb, `${C.buy} ${a.buyPct}%`); set(ss, `${C.sell} ${a.sellPct}%`);
@@ -155,7 +162,3 @@ export function startTape(o: TapeOpts): () => void {
   render();
   return () => { while (offs.length) offs.pop()!(); tape = new Tape(Date.now()); };
 }
-
-const qf = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-/** 수량: 거래소가 준 값, 단위 없이 소수 둘째 자리까지 */
-const fmtQ = (q: number) => qf.format(q);

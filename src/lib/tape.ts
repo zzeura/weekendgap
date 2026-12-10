@@ -2,15 +2,37 @@
 //  - 체결 한 건 = 거래소가 준 체결 그대로(Binance aggTrade = 집계 체결, Hyperliquid trades의 WsTrade). 거래소를 섞지 않는다
 //  - buy = 사는 쪽이 체결시킨 거래(Binance m=false, Hyperliquid side "B": 문서 Notation "Side is aggressing side for trades")
 //  - 중복 제거: 체결 ID(Binance 집계 체결 ID a, Hyperliquid 시각+tid: tid는 해시라 순서가 없고 문서가 (block_time, coin, tid)를 고유 ID로 안내)
-//  - rows: 최신 8건(최신이 앞). 집계: 최근 5분(now − t < 5분) 체결의 거래대금(가격×수량) 기준 매수·매도 비중.
+//  - rows: 화면 8줄(최신이 앞). 거래소 시각(ms)·가격·방향이 모두 같은 체결은 한 줄로 합치고 수량을 더한다(표시용).
+//    합치기 전 원래 체결은 raw(최신 100건)에 두고, 집계(win)는 합치지 않은 원래 체결 기준. 집계: 최근 5분(now − t < 5분) 체결의 거래대금(가격×수량) 기준 매수·매도 비중.
 //    빠짐없이 받은 구간(from 이후)만 센다. 숨김·끊김으로 놓친 사이가 생기면 from을 다시 잡는다(gap)
 import type { Tr } from './tape-parse';
 export type { Tr } from './tape-parse';
 export { bnTr, hlTrades } from './tape-parse';
-export const ROWS = 8, WIN_MS = 5 * 60_000, MIN_N = 10;
+export const ROWS = 8, WIN_MS = 5 * 60_000, MIN_N = 10, RAW = 100;
+
+/** 같은 순간(ms)·같은 가격·같은 방향 체결을 한 줄로(수량 합). 입력·출력 모두 최신이 앞 */
+export function mergeRows(xs: Tr[], n = ROWS): Tr[] {
+  const out: Tr[] = [], at = new Map<string, Tr>();
+  for (const x of xs) {
+    const k = `${x.t}|${x.px}|${x.buy ? 1 : 0}`, y = at.get(k);
+    if (y) { y.q += x.q; continue; }
+    if (out.length >= n && x.t < out[out.length - 1].t) break; // 정렬돼 있어 같은 줄 후보는 같은 시각뿐
+    const z = { ...x };
+    at.set(k, z);
+    out.push(z);
+  }
+  return out.slice(0, n);
+}
+
+/** 수량: 단위 없이 소수 둘째 자리 고정(0.60, 11.95) */
+const qf = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const fmtQ = (q: number) => qf.format(q);
 
 export class Tape {
+  /** 화면 8줄(합친 뒤) */
   rows: Tr[] = [];
+  /** 받은 체결 원본(최신 100건, 최신이 앞) */
+  raw: Tr[] = [];
   /** 집계 구간의 체결(오래된 순) */
   win: Tr[] = [];
   /** 빠짐없이 받은 구간의 시작 시각(이전 체결은 집계에 넣지 않는다) */
@@ -20,20 +42,22 @@ export class Tape {
 
   /** 체결 넣기(순서 무관, 중복 무시). 맨 윗줄이 바뀌었으면 true */
   add(xs: Tr[], now: number): boolean {
-    const top = this.rows[0];
+    const top = this.rows[0], topQ = top?.q;
     let wch = false;
     for (const x of xs) {
       if (!(x.px > 0) || !(x.t > 0) || this.ids.has(x.id)) continue;
       this.ids.add(x.id);
-      this.rows.push(x);
+      this.raw.push(x);
       if (x.t >= this.from && now - x.t < WIN_MS) { this.win.push(x); wch = true; }
     }
     const ord = (a: Tr, b: Tr) => b.t - a.t || (typeof a.id === 'number' && typeof b.id === 'number' ? b.id - a.id : 0);
-    this.rows.sort(ord);
+    this.raw.sort(ord);
     if (wch) this.win.sort((a, b) => ord(b, a));
-    this.rows.length = Math.min(this.rows.length, ROWS);
+    this.raw.length = Math.min(this.raw.length, RAW);
+    this.rows = mergeRows(this.raw);
     this.prune(now);
-    return this.rows[0] !== top;
+    const t0 = this.rows[0];
+    return t0?.id !== top?.id || t0?.q !== topQ;
   }
 
   has(id: number | string) { return this.ids.has(id); }
@@ -52,7 +76,7 @@ export class Tape {
   gap(now: number, clear = false) {
     this.win = [];
     this.from = now;
-    if (clear) this.rows = [];
+    if (clear) this.rows = this.raw = [];
     this.prune(now);
   }
 
@@ -61,8 +85,8 @@ export class Tape {
     while (i < this.win.length && now - this.win[i].t >= WIN_MS) i++;
     if (i) this.win.splice(0, i);
     // 중복 제거용 ID는 목록·집계에 남은 것 + 최근 5분(늦게 온 같은 체결 대비)만
-    if (this.ids.size > 4 * (this.win.length + ROWS) + 64) {
-      const keep = new Set<number | string>([...this.rows, ...this.win].map((x) => x.id));
+    if (this.ids.size > 2 * (this.win.length + RAW) + 64) {
+      const keep = new Set<number | string>([...this.raw, ...this.win].map((x) => x.id));
       this.ids = keep;
     }
   }
