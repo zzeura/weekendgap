@@ -1,0 +1,4 @@
+{
+ "_note": "build-icons가 Logo.dev API로 받은 로고의 etag(같으면 다시 받지 않음). status = 로고 없음(not_found 브랜드 없음, no_logo 로고 없음, faint 흰 배경에서 안 보임 → 대체 아이콘)",
+ "icons": {}
+}

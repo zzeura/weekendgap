@@ -29,6 +29,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
         <li><b>Hyperliquid HIP-3</b>: 주식 무기한선물을 운영하는 dex 중 지금 쓰는 곳: {dexList}. 상장폐지(isDelisted) 코인은 가격이 멈춰 있으므로 쓰지 않아요.</li>
         <li><b>Binance USDⓈ-M</b>: exchangeInfo에서 <code>contractType = TRADIFI_PERPETUAL</code>이고 <code>underlyingType</code>이 <code>EQUITY</code>(미국 상장) 또는 <code>KR_EQUITY</code>(한국 상장)인 USDT 계약만 써요. 원자재·FX·비상장(PREMARKET)·홍콩/대만/중국 주식은 제외해요.</li>
         <li>지원 종목은 미국 {nUS}개, 한국 {nKR}개예요. HL 코인은 Binance가 주식으로 분류했거나 SEC 상장사·펀드 목록에 있을 때만 주식/ETF로 봐요. 원유(CL)·금(GOLD)처럼 SEC 티커와 우연히 겹치는 원자재·FX·금리 종목은 수동으로 제외해요.</li>
+        <li><b>종목 로고</b>: <a href="https://logo.dev" rel="noopener" target="_blank">Logo.dev</a> 제공이에요. 각 로고의 권리는 해당 회사에 있고, 종목을 알아보기 쉽게 하는 용도로만 써요. 권리자가 요청하면 바로 지워요. 문의는 <a href="https://github.com/zzeura/weekendgap/issues" rel="noopener" target="_blank">GitHub 저장소 이슈</a>로 남겨 주세요.</li>
       </ul>
 
       <h2 id="realtime">실시간 갱신</h2>
@@ -123,6 +124,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <h2 id="sources">Sources</h2>
       <p>{WHY_OFFSHORE.en}</p>
       <p>Hyperliquid HIP-3 dexes ({dexList}) and Binance USDⓈ-M contracts with <code>contractType = TRADIFI_PERPETUAL</code> and <code>underlyingType</code> EQUITY or KR_EQUITY. {nUS} US and {nKR} Korean tickers.</p>
+      <p>Ticker logos are provided by <a href="https://logo.dev" rel="noopener" target="_blank">Logo.dev</a>. Each logo belongs to its company and is used only to identify the ticker. We remove any logo at the rights holder's request; please open an issue on our <a href="https://github.com/zzeura/weekendgap/issues" rel="noopener" target="_blank">GitHub repository</a>.</p>
       <h2 id="formula">Formula</h2>
       <p>Price = each exchange's latest trade, the same number its app shows in the header (Binance: last trade; Hyperliquid: the header Mark price), from the top-24h-volume exchange. Change = price / base − 1, where base is the estimated last regular-session close (DST and holidays applied); it can differ from the exchange app's 24h change. Indices are shown in points.</p>
       <h2 id="metrics">Exchange table</h2>

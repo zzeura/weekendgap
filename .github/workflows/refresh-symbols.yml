@@ -20,7 +20,7 @@ jobs:
     env:
       DART_API_KEY: ${{ secrets.DART_API_KEY }}
       SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-      LOGO_DEV_TOKEN: ${{ secrets.LOGO_DEV_TOKEN }}
+      LOGO_DEV_SECRET_KEY: ${{ secrets.LOGO_DEV_SECRET_KEY }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +44,7 @@ jobs:
           node scripts/build-all-symbols.ts 2>&1 | tee symbols.log
           echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
 
-      # 신규 종목 아이콘만 추가로 받는다(LOGO_DEV_TOKEN 없으면 스크립트가 건너뜀).
+      # 신규 종목 아이콘만 Logo.dev API로 추가로 받는다(LOGO_DEV_SECRET_KEY 없으면 스크립트가 건너뜀, 실행당 조회 상한 200).
       # 실패를 삼키지 않는다: 종료 코드를 기록해 두고 목록 갱신·커밋은 계속한 뒤, 마지막 단계에서 실행을 실패로 표시한다
       - name: build-icons
         id: icons
@@ -91,7 +91,7 @@ jobs:
 
       - name: Commit if changed
         run: |
-          git add data/universe.json data/retired.json data/dexes.json data/all-symbols.json data/exchanges.json public/icons
+          git add data/universe.json data/retired.json data/dexes.json data/all-symbols.json data/exchanges.json data/icon-etags.json public/icons
           if git diff --cached --quiet; then
             echo "변경 없음"
             exit 0

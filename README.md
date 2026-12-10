@@ -60,7 +60,7 @@
 | OpenDART corpCode + 기업개황 | 한국 종목 이름·코드·영문명(현재 상장: corp_cls Y·K) | 약관에 상업 이용·재가공 금지 조항 없음(저작권 금감원, 공공데이터법 준용). 이름·코드만 사용, 출처 표기. 키는 `DART_API_KEY`(.env·GitHub Secrets) |
 | Nasdaq Trader 상장 파일 | (ETF 후보) | 사용하지 않음(ETF는 SEC company_tickers_mf로 충분) |
 | Hyperliquid·Binance 공개 API/WS | 선물 가격 | 기존 방식 유지(브라우저 직결) |
-| logo.dev | 로고 | 기존(푸터 "Logos provided by Logo.dev") |
+| Logo.dev API | 종목 로고(자체 보관) | 문서(Self-hosting·Fair use)대로 API로 받아 보관, 식별 용도만. 무료 플랜 상업 사이트는 푸터 "Logos provided by Logo.dev" 링크 필수 |
 
 ## 구조
 
@@ -122,9 +122,14 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 - **라이선스**: 조사한 무료 플랜(Tiingo, Massive/Polygon, Alpha Vantage, FMP, Twelve Data, EODHD) 중 공개 웹사이트 표시를 허용하는 곳은 없었습니다. 운영 표시에는 공급자의 재배포/상업 라이선스가 필요합니다. 한국(KRX) 종가도 KRX 정보이용계약 없이는 게시할 수 없어 현재는 임시 기준가로 둡니다.
 
 ### 종목 아이콘
-- `scripts/build-icons.ts`가 logo.dev에서 64×64 WebP로 받아 `public/icons/<티커>.webp`에 저장합니다(없는 것만, `--force`로 전체). 런타임에 외부 로고 서버를 부르지 않습니다.
-- logo.dev 약관: 모든 플랜에서 받은 로고 저장 가능. 무료 Community 플랜을 상업 사이트에서 쓰면 "Logos provided by Logo.dev" 링크가 보여야 합니다(아이콘이 하나라도 있으면 푸터에 자동 표시).
-- 키: `LOGO_DEV_TOKEN`(publishable key, `.env`·GitHub Secrets). 로고가 없는 종목은 티커 첫 글자 원형 대체 아이콘(CSS, 이미지 요청 없음).
+- `scripts/build-icons.ts`가 **Logo.dev API**로 로고를 받아 64×64 WebP로 `public/icons/<티커>.webp`에 저장합니다. 런타임에 외부 로고 서버를 부르지 않습니다.
+  - 경로(Logo.dev 문서 Self-hosting): `GET https://api.logo.dev/v2/brands/logo?ticker=<티커>`(한국·ETF 운용사·지수는 `data/icon-domains.json`의 `domain=`), 헤더 `Authorization: Bearer <비밀 키>` → JSON의 임시 다운로드 `url`(약 24시간 유효)에 `size=128&format=png`를 붙여 받습니다. 이미지 CDN(`img.logo.dev`)에서 받아 사본을 만드는 것은 Logo.dev fair use 위반이라 쓰지 않습니다.
+  - 키: `LOGO_DEV_SECRET_KEY`(비밀 키 `sk_`, `.env`·GitHub Secrets에만). 없으면 내려받기를 건너뛰고 기존 아이콘을 그대로 둡니다.
+  - etag: `data/icon-etags.json`(커밋). 종목별 조회 기준·etag·날짜, 로고 없음(`status`)을 기록합니다. 기본 실행은 아이콘도 기록도 없는 종목만 조회하고, `--refresh`는 전부 조회해 etag가 바뀐 것만 다시 받고, `--force`는 etag를 무시하고 전부 다시 받습니다. `--max <n>`(기본 200)은 실행당 API 조회 상한입니다.
+  - 비용(문서 API credits·Rate limits·Pricing, 2026-12): 로고 조회 2크레딧(1크레딧 = 1¢), 같은 브랜드 도메인은 24시간에 1번만 과금, 브랜드 없음(404 not_found)·색인 중(202)은 무료, 브랜드는 있지만 로고 없음(404)은 과금, 임시 URL 다운로드는 무료. Community(무료) 월 $5 크레딧(≈ 로고 250회), 분당 100회·동시 5개 → 순차·700ms 간격. 크레딧이 없으면 402로 멈춥니다.
+  - `refresh-symbols` 워크플로(매일)가 신규 종목만 받아 커밋합니다(`LOGO_DEV_SECRET_KEY` Secret).
+- 무료 Community 플랜을 상업 사이트에서 쓰면 "Logos provided by Logo.dev" 링크가 보여야 합니다(아이콘이 하나라도 있으면 모든 페이지 공용 푸터에 자동 표시). 로고 권리는 각 회사에 있고 종목 식별 용도로만 쓰며, 권리자 요청 시 삭제합니다(가격 안내 출처 항목).
+- 로고가 없는 종목은 티커 첫 글자 원형 대체 아이콘(CSS, 이미지 요청 없음). 매칭이 의심스러운 종목은 `data/icon-overrides.json`의 `fallback`으로 고정합니다.
 - 홈 첫 화면 즉시 로드 이미지는 50KB 이하로 빌드 시 검사합니다(장당 6KB 상한으로 재인코딩).
 
 ### Binance와 서버 IP (2026-12-06 실측)
