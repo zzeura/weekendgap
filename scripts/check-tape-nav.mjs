@@ -23,14 +23,14 @@ const srv = http.createServer((q, r) => {
   r.writeHead(404); r.end();
 }).listen(PORT);
 
-// 브라우저 안 가짜 거래소: aggTrades 100건(150ms), 상세 aggTrade 가끔, 행 miniTicker
+// 브라우저 안 가짜 거래소: aggTrades 100건(150ms, 같은 체결 = 같은 ID: ID는 체결 시각에서 → 다시 불러도 겹치는 체결만 같은 ID), 상세 aggTrade 가끔, 행 miniTicker
 const stub = () => {
   const W = window, orig = W.fetch;
   W.__agg = [];
   W.fetch = async (u, o) => {
     u = String(u);
     const m = u.match(/aggTrades\?symbol=(\w+)/);
-    if (m) { W.__agg.push(m[1]); await new Promise((r) => setTimeout(r, 150)); const now = Date.now(); return new Response(JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ a: 1000 + i, p: '30.00', q: '1', f: 1, l: 2000 + i, T: now - (100 - i) * 2000, m: i % 3 === 0 }))), { status: 200 }); }
+    if (m) { W.__agg.push(m[1]); await new Promise((r) => setTimeout(r, 150)); const now = Date.now(); return new Response(JSON.stringify(Array.from({ length: 100 }, (_, i) => { const T = Math.floor(now / 2000) * 2000 - (100 - i) * 2000, a = T / 2000; return { a, p: '30.00', q: '1', f: a, l: a, T, m: a % 3 === 0 }; })), { status: 200 }); }
     if (u.includes('ticker/bookTicker')) { const sym = u.split('symbol=')[1]; (W.__bt ??= []).push(sym); return new Response(JSON.stringify({ symbol: sym, bidPrice: '29.97', bidQty: '1', askPrice: '30.03', askQty: '1', time: Date.now() - 60_000 }), { status: 200 }); }
     if (u.includes('ticker/24hr')) return new Response(JSON.stringify({ symbol: u.split('symbol=')[1], lastPrice: '30', quoteVolume: '1000000', closeTime: Date.now() }), { status: 200 });
     if (u.includes('fapi') || u.includes('hyperliquid')) return new Response('[]', { status: 200 });
@@ -39,6 +39,7 @@ const stub = () => {
   let gid = 50000;
   W.WebSocket = class {
     constructor(url) {
+      (W.__socks ??= []).push(this);
       this.url = url; this.readyState = 0; this.subs = new Set((url.split('streams=')[1] || '').split('/').filter(Boolean));
       setTimeout(() => { this.readyState = 1; this.onopen?.({}); }, W.__wsDelay ?? 30); // 복귀 시나리오: 휴대폰처럼 다시 연결이 REST(150ms)보다 늦게(800ms)
       if (url.includes('binance')) setInterval(() => {
@@ -46,7 +47,7 @@ const stub = () => {
         for (const s of this.subs) {
           const sym = s.split('@')[0].toUpperCase(), send = (data) => this.onmessage?.({ data: JSON.stringify({ stream: s, data }) });
           if (s.endsWith('@miniTicker')) send({ e: '24hrMiniTicker', s: sym, c: '30.00', q: '1000000', E: Date.now() });
-          if (s.endsWith('@aggTrade') && Math.random() < 0.3) { const a = gid++; send({ e: 'aggTrade', s: sym, a, p: '30.01', q: '1', l: 900000 + a, T: Date.now(), m: false }); }
+          if (s.endsWith('@aggTrade') && Math.random() < (W.__aggP ?? 0.3)) { const a = gid++; send({ e: 'aggTrade', s: sym, a, p: '30.01', q: '1', l: 900000 + a, T: Date.now(), m: false }); }
         }
       }, 500);
     }
@@ -137,10 +138,59 @@ const res2 = [];
   }
   await c2.close();
 }
+// ── 불변 조건: 줄에 최근 N분 안의 체결이 있으면 집계 자리에 "최근 N분 체결 없음"이 나오면 안 된다(2026-12-10 운영 IONQ 증상).
+//    체결 스트림이 조용한 종목(진입 뒤 새 체결 없음, IONQ처럼)으로 경로마다 100ms 간격으로 화면을 본다
+const res3 = [];
+{
+  const c3 = await b.newContext({ viewport: { width: 390, height: 900 } });
+  await c3.addInitScript(stub);
+  await c3.addInitScript(() => {
+    window.__aggP = 0; // 스트림 체결 없음(REST 묶음만)
+    window.__viol = []; window.__none = 0;
+    setInterval(() => {
+      const m = document.getElementById('tcm');
+      const x = m && !m.classList.contains('sk') ? m.textContent.match(/최근 (\d+)분 체결 없음|No trades in the last (\d+) min/) : null;
+      if (!x) return;
+      window.__none++;
+      const N = +(x[1] ?? x[2]);
+      const kst = (Date.now() / 1000 + 9 * 3600) % 86400;
+      for (const e of document.querySelectorAll('.tc-i')) {
+        const t = e.textContent.match(/(\d\d):(\d\d):(\d\d)/);
+        if (!t || e.querySelector('.sk')) continue;
+        const age = (kst - (+t[1] * 3600 + +t[2] * 60 + +t[3]) + 86400) % 86400;
+        if (age < N * 60) { window.__viol.push(`${m.textContent} · 줄 ${t[0]}(${Math.round(age)}초 전)`); break; }
+      }
+    }, 100);
+  });
+  const q = await c3.newPage();
+  q.on('pageerror', (e) => errs.push(e.message));
+  const vis3 = (h) => q.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);
+  const take = () => q.evaluate(() => { const v = window.__viol.slice(); window.__viol.length = 0; return v; });
+  const check = async (name, f, wait = 5000) => { await take(); await f(); await q.waitForTimeout(wait); const v = await take(); res3.push([name, { 어긋남: v.length, 예: v[0] ?? null }, v.length === 0]); };
+  const tcOn = () => q.waitForFunction(() => !!document.getElementById('tc'));
+  await check(`직접 진입 ${A}`, async () => { await q.goto(`http://localhost:${PORT}/ko/stock/${A}`); await tcOn(); });
+  await q.waitForTimeout(3000); // 라우터 지연 로딩
+  await check('숨김 3초 → 복귀', async () => { await vis3(true); await q.waitForTimeout(3000); await vis3(false); });
+  await check('숨김 20초 → 복귀', async () => { await vis3(true); await q.waitForTimeout(20000); await vis3(false); });
+  await check('보이는 중 웹소켓 재연결', async () => { await q.evaluate(() => { for (const w of window.__socks) if (w.url.includes('/market') && w.readyState === 1) w.close(); }); });
+  const H = 'NVDA'; // 홈 기본 목록에 보이는 종목
+  await check(`홈 목록 행 눌러 진입(${H}, 보이는 행 체결 구독)`, async () => {
+    await q.goto(`http://localhost:${PORT}/ko`); await q.waitForTimeout(4000);
+    await q.evaluate((t) => document.querySelector(`a[href$="/stock/${t}"]`)?.click(), H);
+    await q.waitForURL(`**/stock/${H}*`); await tcOn();
+  });
+  await check(`종목 → 종목 이동(${H} → 검색 → ${D})`, async () => {
+    if (await q.locator('#sbtn').isVisible()) await q.click('#sbtn');
+    await q.fill('.sr-in', D); const it = `.dd-i:has(.dd-t:text-is("${D}"))`; await q.waitForSelector(it); await q.click(it);
+    await q.waitForURL(`**/stock/${D}*`); await tcOn();
+  });
+  await c3.close();
+}
 await b.close();
 srv.close();
 let bad = errs.length > 0;
 for (const [k, v] of res) { const ok = v.rows === 8 && v.agg >= 10; if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
 for (const [k, v, ok] of res2) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
+for (const [k, v, ok] of res3) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} 줄·집계 일치 — ${k}: ${JSON.stringify(v)}`); }
 for (const e of errs) console.log('page error:', e);
 process.exit(bad ? 1 : 0);

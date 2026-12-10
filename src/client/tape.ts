@@ -102,7 +102,7 @@ export function startTape(o: TapeOpts): () => void {
   io.observe(card);
   offs.push(() => { io.disconnect(); relBook?.(); clearTimeout(dropT); });
 
-  // 놓친 사이: 숨김 복귀·재연결이면 집계를 지금부터 다시(Binance는 복귀 보정 REST 묶음이 다시 채운다, HL은 목록도 비운다)
+  // 놓친 사이: 숨김 복귀·재연결이면 Binance는 가진 체결을 두고 보정 REST 묶음을 기다려 빈 사이를 메운다(오지 않으면 가진 체결로 센다), HL은 줄·집계를 함께 비운다
   //  Binance는 보정 묶음을 기다리는 동안(최대 HOLD_MS) 집계 줄 스켈레톤, 기한이 지나면 다시 그린다. 호가는 REST로 바로 다시
   //  재연결 순서 문제: 숨김 중 소켓이 닫히면(구독 없는 소켓 30초 규칙·5분 넘게 숨김·휴대폰 백그라운드) 보일 때 복귀 보정 REST가 먼저 도착하고
   //  소켓은 그 뒤 다시 열린다 → 재연결 resync가 방금 복원한 집계를 지웠다("최근 1분 체결 없음"). 그래서 재연결 resync는
@@ -158,10 +158,12 @@ export function startTape(o: TapeOpts): () => void {
     if (!got) return; // 첫 값 전: 스켈레톤 그대로
     // 최근 5분: 건수·거래대금, 10건 이상이면 매수·매도 비중과 막대
     const a = tape.agg(now);
-    const span = now - tape.from;
-    const mins = a.full ? 5 : Math.max(1, Math.floor(span / 60_000));
+    const mins = a.full ? 5 : Math.max(1, Math.floor((now - a.start) / 60_000)); // 시작 = 가진 체결의 가장 오래된 시각까지(src/lib/tape.ts)
     const m = $('tcm');
-    if (a.pending) sk(m); else set(m, a.n ? `${C.win(mins)} · ${C.n(a.n)}${a.vol > 0 ? ` · ${compactUsd(a.vol)}` : ''}` : C.none(mins)), unsk(m);
+    // 불변 조건: 줄에 최근 N분 안의 체결이 있으면 "체결 없음"을 보이지 않는다(같은 목록이라 생기면 안 됨 → 개발 빌드 경고, 화면은 스켈레톤)
+    const odd = !a.n && tape.rowsWithin(now, mins * 60_000);
+    if (odd && import.meta.env.DEV) console.warn('[wg] 실시간 거래: 줄에는 최근 체결이 있는데 집계가 0건', { mins, rows: tape.rows.length });
+    if (a.pending || odd) sk(m); else set(m, a.n ? `${C.win(mins)} · ${C.n(a.n)}${a.vol > 0 ? ` · ${compactUsd(a.vol)}` : ''}` : C.none(mins)), unsk(m);
     const bb = $('tcb'), ss = $('tcs'), bar = card!.querySelector<HTMLElement>('.tc-bar');
     if (a.show) {
       set(bb, `${C.buy} ${a.buyPct}%`); set(ss, `${C.sell} ${a.sellPct}%`);

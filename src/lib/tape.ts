@@ -4,9 +4,12 @@
 //  - 중복 제거: 체결 ID(Binance 집계 체결 ID a, Hyperliquid 시각+tid: tid는 해시라 순서가 없고 문서가 (block_time, coin, tid)를 고유 ID로 안내)
 //  - rows: 화면 8줄(최신이 앞). 거래소 시각(ms)·가격·방향이 모두 같은 체결은 한 줄로 합치고 수량을 더한다(표시용).
 //    합치기 전 원래 체결은 raw(최신 100건)에 두고, 집계(win)는 합치지 않은 원래 체결 기준. 집계: 최근 5분(now − t < 5분) 체결의 거래대금(가격×수량) 기준 매수·매도 비중.
-//    빠짐없이 받은 구간(from 이후)만 센다. 숨김·끊김으로 놓친 사이가 생기면 from을 다시 잡는다(gap)
-//  - 복원 대기(hold): REST 보정이 오는 거래소(Binance)는 gap 뒤 보정 묶음(rest)이 올 때까지(최대 HOLD_MS) 집계를 "모름"(agg().pending)으로 둔다.
-//    그 사이 "최근 N분 체결 없음" 같은 단정 문구를 보이지 않기 위해서. 보정이 안 오면 HOLD_MS 뒤 지금 규칙(from부터 센 값)
+//  - 줄과 집계는 같은 체결 목록에서: 카드가 가진 체결(REST 묶음 + 그 뒤 받은 체결) 중 최근 5분 것은 모두 win에 있다(줄 ⊂ raw, raw의 5분 안 체결 ⊂ win).
+//    "최근 N분"의 시작(agg().start) = 이어받기 시작(from)과 가진 체결의 가장 오래된 시각 중 이른 쪽 → 줄에 있는 체결이 집계 구간 밖으로 빠지지 않는다.
+//    (2026-12-10 운영 IONQ: 보이는 중 웹소켓 재연결이 집계만 비우고 줄은 남겨 "최근 1분 체결 없음"과 1분 안 체결 줄이 함께 보였다)
+//  - 놓친 사이(gap): Binance는 가진 체결을 그대로 두고 보정 묶음(rest)이 오면 빈 사이를 메운다(ID로 중복 무시). HL은 맞출 방법이 없어 줄·집계를 함께 비운다
+//  - 복원 대기(hold): Binance는 gap 뒤 보정 묶음이 올 때까지(최대 HOLD_MS) 집계를 "모름"(agg().pending, 스켈레톤)으로 둔다(놓친 체결이 빠진 숫자를 잠깐이라도 보이지 않게).
+//    보정이 안 오면(보이는 중 재연결처럼 REST가 없는 경로) HOLD_MS 뒤 가진 체결로 센 값
 import type { Tr } from './tape-parse';
 import type { Dir } from './format';
 export type { Tr } from './tape-parse';
@@ -56,7 +59,7 @@ export class Tape {
       if (!(x.px > 0) || !(x.t > 0) || this.ids.has(x.id)) continue;
       this.ids.add(x.id);
       this.raw.push(x);
-      if (x.t >= this.from && now - x.t < WIN_MS) { this.win.push(x); wch = true; }
+      if (now - x.t < WIN_MS) { this.win.push(x); wch = true; }
     }
     const ord = (a: Tr, b: Tr) => b.t - a.t || (typeof a.id === 'number' && typeof b.id === 'number' ? b.id - a.id : 0);
     this.raw.sort(ord);
@@ -74,22 +77,19 @@ export class Tape {
   rest(xs: Tr[], now: number) {
     this.hold = 0;
     if (xs.length) this.from = Math.min(this.from, Math.min(...xs.map((x) => x.t)));
-    // from이 넓어졌으니 집계에 다시 넣는다(이미 있는 체결은 ID로 건너뜀)
-    const known = new Set(this.win.map((x) => x.id));
-    for (const x of xs) if (this.ids.has(x.id) && !known.has(x.id) && x.t >= this.from && now - x.t < WIN_MS) this.win.push(x);
-    this.win.sort((a, b) => a.t - b.t);
     return this.add(xs, now);
   }
 
-  /** 놓친 사이(숨김·끊김·구독 해제): 집계를 비우고 지금부터 다시. clear면 목록도 비운다(맞출 방법이 없는 거래소),
-   *  wait면 보정 묶음(rest)을 HOLD_MS까지 기다린다(그동안 agg().pending) */
+  /** 놓친 사이(숨김·끊김·구독 해제). clear면 줄·집계를 함께 비우고 지금부터(맞출 방법이 없는 거래소),
+   *  아니면 가진 체결은 그대로 두고 wait면 보정 묶음(rest)을 HOLD_MS까지 기다린다(그동안 agg().pending) */
   gap(now: number, clear = false, wait = false) {
-    this.win = [];
-    this.from = now;
     this.hold = wait ? now + HOLD_MS : 0;
-    if (clear) this.rows = this.raw = [];
+    if (clear) { this.win = []; this.rows = this.raw = []; this.from = now; this.ids = new Set(); } // 다시 구독하며 오는 최근 체결(HL 첫 메시지)이 줄·집계를 함께 채우게
     this.prune(now);
   }
+
+  /** 줄(화면 8줄)에 now 기준 ms 안의 체결이 있는지(불변 조건 확인용) */
+  rowsWithin(now: number, ms: number) { return this.rows.some((x) => now - x.t < ms); }
 
   private prune(now: number) {
     let i = 0;
@@ -102,13 +102,14 @@ export class Tape {
     }
   }
 
-  /** 최근 5분 집계. show = 비중 숫자·막대를 보일지(MIN_N건 이상), pending = 보정 묶음을 기다리는 중(집계 줄은 스켈레톤) */
+  /** 최근 5분 집계. show = 비중 숫자·막대를 보일지(MIN_N건 이상), start = "최근 N분"의 시작, pending = 보정 묶음을 기다리는 중(집계 줄은 스켈레톤) */
   agg(now: number) {
     this.prune(now);
     let b = 0, s = 0;
     for (const x of this.win) { const v = x.px * x.q; if (x.buy) b += v; else s += v; }
     const n = this.win.length, tot = b + s;
     const buyPct = tot > 0 ? Math.round((b / tot) * 100) : 50;
-    return { n, vol: tot, buyPct, sellPct: 100 - buyPct, show: n >= MIN_N && tot > 0, full: now - this.from >= WIN_MS, pending: now < this.hold };
+    const start = Math.min(this.from, this.win[0]?.t ?? this.from);
+    return { n, vol: tot, buyPct, sellPct: 100 - buyPct, show: n >= MIN_N && tot > 0, start, full: now - start >= WIN_MS, pending: now < this.hold };
   }
 }

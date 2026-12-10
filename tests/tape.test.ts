@@ -57,17 +57,18 @@ describe('최근 5분 집계', () => {
     expect(y.agg(now).show).toBe(false);
   });
 
-  it('놓친 사이 뒤에는 그때부터 다시 세고, REST 묶음이 오면 그 가장 오래된 체결부터 센다', () => {
+  it('놓친 사이(Binance) 뒤에도 가진 체결은 집계에 남고, REST 묶음이 오면 빈 사이를 메운다(ID 중복 무시)', () => {
     const x = new Tape(T0);
     x.add([tr(1, T0 + 1000), tr(2, T0 + 2000)], T0 + 3000);
     x.gap(T0 + 10_000);
-    expect(x.agg(T0 + 11_000).n).toBe(0);
-    x.add([tr(3, T0 + 9_000)], T0 + 11_000); // 놓친 사이(from 이전) 체결: 목록엔, 집계엔 안 넣음
-    expect(x.agg(T0 + 11_000).n).toBe(0);
-    x.rest([tr(2, T0 + 2000), tr(3, T0 + 9_000), tr(4, T0 + 10_500)], T0 + 11_000);
+    expect(x.agg(T0 + 11_000).n).toBe(2);
+    x.add([tr(3, T0 + 9_000)], T0 + 11_000); // 놓친 사이에 있었던 체결도 받으면 센다
     expect(x.agg(T0 + 11_000).n).toBe(3);
-    x.gap(T0 + 12_000, true);
+    x.rest([tr(2, T0 + 2000), tr(3, T0 + 9_000), tr(4, T0 + 10_500)], T0 + 11_000);
+    expect(x.agg(T0 + 11_000).n).toBe(4);
+    x.gap(T0 + 12_000, true); // HL: 줄·집계 함께 비움
     expect(x.rows).toHaveLength(0);
+    expect(x.agg(T0 + 12_000).n).toBe(0);
   });
 });
 
@@ -136,36 +137,75 @@ describe('놓친 사이 뒤 집계 복원(hold)', () => {
   it('Binance(wait): 보정 묶음 전엔 pending, 묶음이 오면 from = 가장 오래된 체결, 건수 복원', () => {
     const x = seen(), back = T0 + 40_000;
     x.gap(back, false, true);
-    expect(x.agg(back)).toMatchObject({ pending: true, n: 0 });
+    expect(x.agg(back).pending).toBe(true);
     expect(x.agg(back + HOLD_MS - 1).pending).toBe(true);
     const batch = Array.from({ length: 100 }, (_, i) => tr(1000 + i, back - 200_000 + i * 2000)); // 복귀 보정: 놓친 사이 포함 최근 100건
     x.rest(batch, back + 150);
     const a = x.agg(back + 150);
     expect(a.pending).toBe(false);
-    expect(x.from).toBe(back - 200_000);
-    expect(a.n).toBe(100);
+    expect(x.from).toBe(Math.min(T0 - 180_000, back - 200_000)); // gap은 이어받기 시작을 되돌리지 않는다(가진 체결을 그대로 셈)
+    expect(a.n).toBe(100 + x.win.filter((y) => +y.id < 1000).length); // 진입 묶음 중 5분 안 체결 + 보정 묶음
   });
-  it('Binance(wait): 보정이 HOLD_MS 안에 안 오면 지금 규칙(from = 복귀 시각, 0건)', () => {
+  it('Binance(wait): 보정이 HOLD_MS 안에 안 오면(보이는 중 재연결) 가진 체결로 센다 — "체결 없음"이 아님', () => {
     const x = seen(), back = T0 + 40_000;
     x.gap(back, false, true);
-    expect(x.agg(back + HOLD_MS)).toMatchObject({ pending: false, n: 0 });
-    expect(x.from).toBe(back);
+    const a = x.agg(back + HOLD_MS);
+    expect(a.pending).toBe(false);
+    expect(a.n).toBeGreaterThan(0);
+    expect(a.start).toBeLessThanOrEqual(x.rows[x.rows.length - 1].t);
   });
-  it('Hyperliquid(wait 없음): 바로 지금 규칙, 목록도 비움', () => {
+  it('Hyperliquid(wait 없음): 바로 지금 규칙, 줄·집계 함께 비움', () => {
     const x = seen(), back = T0 + 40_000;
     x.gap(back, true);
     expect(x.agg(back)).toMatchObject({ pending: false, n: 0 });
     expect(x.rows).toHaveLength(0);
   });
-  it('다시 gap(재연결)하면 기다림도 다시, 그 뒤 같은 묶음을 다시 넣어도 복원(ID 중복 무시)', () => {
+  it('다시 gap(재연결)하면 기다림도 다시, 그 뒤 같은 묶음을 다시 넣어도 건수가 늘지 않음(ID 중복 무시)', () => {
     const x = seen(), back = T0 + 40_000;
     const batch = Array.from({ length: 100 }, (_, i) => tr(1000 + i, back - 200_000 + i * 2000));
     x.gap(back, false, true); x.rest(batch, back + 150);
+    const n1 = x.agg(back + 150).n;
     x.gap(back + 800, false, true); // 소켓 재연결 → 놓친 사이 다시
-    expect(x.agg(back + 800)).toMatchObject({ pending: true, n: 0 });
+    expect(x.agg(back + 800).pending).toBe(true);
     x.rest(batch, back + 800); // 끊긴 뒤 받은 묶음을 다시 넣음(tape.ts resync)
-    expect(x.agg(back + 800)).toMatchObject({ pending: false, n: 100 });
-    expect(x.from).toBe(back - 200_000);
+    expect(x.agg(back + 800)).toMatchObject({ pending: false, n: n1 });
+    expect(x.from).toBe(Math.min(T0 - 180_000, back - 200_000)); // gap은 이어받기 시작을 되돌리지 않는다(가진 체결을 그대로 셈)
+  });
+});
+
+describe('줄과 집계의 일치(불변 조건)', () => {
+  // 최근 N분 안의 체결이 줄에 하나라도 있으면 집계는 0건이 아니다. N = 화면 문구와 같은 계산(src/client/tape.ts)
+  const minsOf = (a: ReturnType<Tape['agg']>, now: number) => (a.full ? 5 : Math.max(1, Math.floor((now - a.start) / 60_000)));
+  const holds = (x: Tape, now: number) => { const a = x.agg(now); return a.n > 0 || !x.rowsWithin(now, minsOf(a, now) * 60_000); };
+  it('재현 경로: REST 묶음으로 채운 뒤 조용한 종목, 보이는 중 재연결(보정 없음) → 3초 뒤에도 줄과 집계가 일치', () => {
+    const now = T0;
+    const x = new Tape(now);
+    x.rest(Array.from({ length: 100 }, (_, i) => tr(i + 1, now - 200_000 + i * 2000)), now); // 가장 최근 체결 2초 전
+    for (const dt of [0, 30_000, 60_000]) expect(holds(x, now + dt)).toBe(true);
+    const rc = now + 60_000;
+    x.gap(rc, false, true); // 재연결 resync(REST 없음)
+    for (const dt of [0, HOLD_MS, HOLD_MS + 5_000, 50_000]) expect(holds(x, rc + dt), `+${dt}`).toBe(true);
+    expect(x.agg(rc + HOLD_MS).n).toBeGreaterThan(0);
+  });
+  it('여러 경로(초기화 → 복원)를 섞어도 항상 일치', () => {
+    const x = new Tape(T0);
+    let t = T0, id = 1;
+    const step = (ms: number) => { t += ms; expect(holds(x, t), `t+${t - T0}`).toBe(true); };
+    x.add([tr(id++, t - 500)], t); step(1000);
+    x.gap(t, false, true); step(HOLD_MS);
+    x.add([tr(id++, t - 100), tr(id++, t - 50)], t); step(20_000);
+    x.gap(t, false, true); x.rest([tr(id++, t - 90_000), tr(id++, t - 1000)], t); step(10);
+    x.gap(t, false, false); step(70_000);
+    x.gap(t, true); step(0); // HL: 줄도 비움
+    x.add([tr(id++, t)], t); step(30_000);
+  });
+  it('5분이 지난 체결은 줄에만 남고 집계·N분 구간 밖(체결 없음 표시 가능)', () => {
+    const x = new Tape(T0);
+    x.add([tr(1, T0)], T0);
+    const later = T0 + WIN_MS + 1000;
+    const a = x.agg(later);
+    expect(a.n).toBe(0);
+    expect(x.rowsWithin(later, 5 * 60_000)).toBe(false);
   });
 });
 
