@@ -1,6 +1,7 @@
 // "실시간 거래" 카드: 체결 버퍼(8줄·최신순·ID 중복 제거), 최근 5분 집계(경계·10건 미만 숨김), Hyperliquid 체결 파싱
 import { describe, it, expect } from 'vitest';
-import { Tape, bnTr, hlTrades, fmtQ, ROWS, WIN_MS, HOLD_MS, type Tr } from '../src/lib/tape';
+import { Tape, bnTr, hlTrades, fmtQ, ROWS, WIN_MS, HOLD_MS, rowTone, type Tr } from '../src/lib/tape';
+import { moveOf } from '../src/lib/format';
 import { TAPE_COPY } from '../src/lib/copy';
 
 const T0 = 1_700_000_000_000;
@@ -165,5 +166,29 @@ describe('놓친 사이 뒤 집계 복원(hold)', () => {
     x.rest(batch, back + 800); // 끊긴 뒤 받은 묶음을 다시 넣음(tape.ts resync)
     expect(x.agg(back + 800)).toMatchObject({ pending: false, n: 100 });
     expect(x.from).toBe(back - 200_000);
+  });
+});
+
+describe('체결 줄 색(한국식)', () => {
+  // 가격 칸 판정은 큰 가격과 같은 moveOf(표시값 기준). 기준가를 모르면 null
+  const us = (px: number, base: number | null) => (base === null ? null : moveOf('stock', 'US', px, base, 1400).dir);
+  const kr = (px: number, base: number | null) => (base === null ? null : moveOf('stock', 'KR', px, base, 1400).dir);
+  it('가격: 기준가 위 빨강(up)·아래 파랑(down)·같음/모름 본문색', () => {
+    expect(rowTone(us(31.2, 30), true)[0]).toBe('up');
+    expect(rowTone(us(29.5, 30), true)[0]).toBe('down');
+    expect(rowTone(us(30.001, 30), true)[0]).toBe(''); // 화면 $30.00 = 기준가
+    expect(rowTone(us(31, null), true)[0]).toBe('');
+  });
+  it('국내 종목은 원화 표시가(KRX 호가 단위) 기준', () => {
+    // 기준 100.00달러 × 1400 = 140,000원. 100.0001달러 = 140,000.14원 → 140,000원(같음), 100.05달러 = 140,070원 → 140,100원(위)
+    expect(rowTone(kr(100.0001, 100), false)[0]).toBe('');
+    expect(rowTone(kr(100.05, 100), false)[0]).toBe('up');
+    expect(rowTone(kr(99.9, 100), false)[0]).toBe('down');
+  });
+  it('수량: 사는 쪽 체결 빨강(up), 파는 쪽 파랑(down) — 가격 색과 독립', () => {
+    expect(rowTone('down', true)[1]).toBe('up');
+    expect(rowTone('up', false)[1]).toBe('down');
+    expect(rowTone(null, true)).toEqual(['', 'up']);
+    expect(rowTone('flat', false)).toEqual(['', 'down']);
   });
 });

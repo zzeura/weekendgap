@@ -8,8 +8,12 @@
 //  - 복원 대기(hold): REST 보정이 오는 거래소(Binance)는 gap 뒤 보정 묶음(rest)이 올 때까지(최대 HOLD_MS) 집계를 "모름"(agg().pending)으로 둔다.
 //    그 사이 "최근 N분 체결 없음" 같은 단정 문구를 보이지 않기 위해서. 보정이 안 오면 HOLD_MS 뒤 지금 규칙(from부터 센 값)
 import type { Tr } from './tape-parse';
+import type { Dir } from './format';
 export type { Tr } from './tape-parse';
 export { bnTr, hlTrades } from './tape-parse';
+/** 체결 줄 색(한국식): [가격 칸, 수량 칸] class. 가격 = 기준가 대비 방향(큰 가격과 같은 move/moveOf의 dir, 표시값 기준) → 높으면 up·낮으면 down,
+ *  같거나(flat) 기준가를 모르면(null) ''(본문색). 수량 = 체결 방향: 사는 쪽이 체결시킴 up, 파는 쪽 down */
+export const rowTone = (dir: Dir | null, buy: boolean): [string, string] => [dir === 'up' || dir === 'down' ? dir : '', buy ? 'up' : 'down'];
 export const ROWS = 8, WIN_MS = 5 * 60_000, MIN_N = 10, RAW = 100, HOLD_MS = 3_000;
 
 /** 같은 순간(ms)·같은 가격·같은 방향 체결을 한 줄로(수량 합). 입력·출력 모두 최신이 앞 */

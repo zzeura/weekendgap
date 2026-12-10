@@ -7,11 +7,13 @@
 //  - 호가 줄: 카드 시작 3초 안에 호가를 한 번도 못 받으면 줄 자리를 접는다(빈 구멍 대신). 한 번 받은 뒤에는 접지 않고, 비운 동안은 스켈레톤
 //  - 화면 갱신은 250ms로 묶는다(체결마다 DOM을 건드리지 않음). 숨김 탭은 스토어가 구독을 해제하고, 보이면 기존 복귀 보정(REST)이 체결 묶음을 다시 넣는다
 //  - 놓친 사이(숨김 복귀·재연결) 뒤 Binance는 보정 묶음이 올 때까지(최대 3초, src/lib/tape.ts hold) 집계 줄을 스켈레톤으로(단정 문구 "체결 없음" 금지)
+//  - 체결 줄 색(한국식, src/lib/tape.ts rowTone): 가격 칸 = 기준가 대비(큰 가격과 같은 moveOf, 표시값 기준) 높으면 빨강·낮으면 파랑·같거나 모르면 본문색,
+//    수량 칸 = 사는 쪽이 체결시키면 빨강·파는 쪽이면 파랑(굵기는 본문). 통화 전환·기준가 변경 때 보이는 8줄을 다시 판정. 하이퍼리퀴드도 같음
 //  - 연결이 끊겼거나 이전 방문의 값이면 숫자를 "오래된 값"(.old, 글자색 --lb)으로. 높이는 8줄 고정(빈 줄 유지)
 import { TAPE_COPY } from '../lib/copy';
-import { compactUsd, type Lang } from '../lib/format';
+import { compactUsd, type Lang, type Dir } from '../lib/format';
 import { kstHMS } from '../lib/bn-trade';
-import { Tape, ROWS, fmtQ, HOLD_MS } from '../lib/tape';
+import { Tape, ROWS, fmtQ, HOLD_MS, rowTone } from '../lib/tape';
 import { watch, sink, pend, recentRest, subSince, connected, onState, type VenueRef } from './store';
 import { restDiag } from './seed24';
 import { seedBook } from './book-seed';
@@ -22,6 +24,10 @@ export interface TapeOpts {
   venue: VenueRef;
   /** 카드용 가격 글자($/원 토글 반영, 통화 기호 없이) */
   fmt: (px: number) => string;
+  /** 기준가 대비 방향(큰 가격과 같은 moveOf, 표시값 기준). 기준가를 모르면 null */
+  dir: (px: number) => Dir | null;
+  /** 기준가가 바뀌면 부를 다시 그리기 함수를 넘겨받는다(stock.ts showBase) */
+  re: (f: () => void) => void;
   lang: Lang;
   /** 대표 가격이 이전 방문의 값·놓친 사이를 맞추는 중인지(오래된 값 표시) */
   stale: () => boolean;
@@ -171,16 +177,19 @@ export function startTape(o: TapeOpts): () => void {
       for (const c of [pb, qs, ts]) unsk(c);
       if (x) {
         set(pb, o.fmt(x.px)); set(qs, fmtQ(x.q)); set(ts, kstHMS(x.t));
-        const cls = x.buy ? 'up' : 'down';
-        if (pb.className !== cls) pb.className = cls;
+        const [pc, qc] = rowTone(o.dir(x.px), x.buy); // 통화 전환(wg:cur)·기준가 변경(o.re) 때마다 다시 판정
+        if (pb.className !== pc) pb.className = pc;
+        if (qs.className !== qc) qs.className = qc;
       } else {
         set(pb, i === 0 && !tape.rows.length ? C.wait : ''); set(qs, ''); set(ts, '');
         if (pb.className !== 'tc-wt') pb.className = 'tc-wt';
+        if (qs.className) qs.className = '';
       }
     }
     if (flash && rows[0]) { const f = rows[0]; f.classList.remove('nw'); void f.offsetWidth; f.classList.add('nw'); }
     flash = false;
   }
   render();
-  return () => { while (offs.length) offs.pop()!(); tape = new Tape(Date.now()); };
+  o.re(render);
+  return () => { o.re(() => {}); while (offs.length) offs.pop()!(); tape = new Tape(Date.now()); };
 }

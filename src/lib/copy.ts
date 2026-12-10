@@ -171,17 +171,15 @@ export const STOCK_COPY = {
   },
 };
 
-/** 종목 페이지 "실시간 거래" 카드(src/client/tape.ts). info = ⓘ 설명 3줄(src/lib/terms.ts 'tape'로 기존 ⓘ 팝업에 쓴다) */
+/** 종목 페이지 "실시간 거래" 카드(src/client/tape.ts). ⓘ 설명은 src/lib/terms.ts 'tape'(ⓘ 팝업 청크에만 실리게) */
 export const TAPE_COPY = {
   ko: {
     title: '실시간 거래', fut: '선물', bid: '매수', ask: '매도', spread: '차이', buy: '매수', sell: '매도',
     win: (m: number) => `최근 ${m}분`, n: (n: number) => `${n}건`, none: (m: number) => `최근 ${m}분 체결 없음`, px: (cur: string) => (cur ? `가격(${cur})` : '가격'), qty: '수량', time: '시각', wait: '체결 대기 중', infoLabel: '실시간 거래 설명',
-    info: ['빨강은 사는 쪽이, 파랑은 파는 쪽이 먼저 나서서 체결시킨 거래예요.', '수량은 선물 계약 단위예요. 주식 수와 같지 않을 수 있어요.', '매수·매도 가격 차이가 작을수록 거래가 활발해요.'],
   },
   en: {
     title: 'Live trades', fut: 'futures', bid: 'Bid', ask: 'Ask', spread: 'Spread', buy: 'Buy', sell: 'Sell',
     win: (m: number) => `Last ${m} min`, n: (n: number) => `${n} trades`, none: (m: number) => `No trades in the last ${m} min`, px: (cur: string) => (cur ? `Price (${cur})` : 'Price'), qty: 'Size', time: 'Time', wait: 'Waiting for trades', infoLabel: 'About live trades',
-    info: ['Red trades were started by a buyer, blue ones by a seller.', 'Size is in futures contract units, which may not equal shares.', 'The smaller the bid-ask gap, the more active the trading.'],
   },
 };
 

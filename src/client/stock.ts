@@ -295,7 +295,7 @@ onPage('stock', (root) => {
   b.add(() => clearTimeout(lateT));
 
   // ── 실시간 거래 카드(메인 거래소 한 곳, 첫 가격과 무관해 동적 import: client/tape.ts). 메인 거래소가 바뀌면 다시 시작
-  let tapeOn = false, alive = true, tapeOff: () => void = () => {};
+  let tapeOn = false, alive = true, tapeOff: () => void = () => {}, tapeRe = () => {};
   // 페이지 정리 뒤에는 늦게 끝난 import가 카드를 시작하지 않게(다음 페이지의 카드·sink를 덮어쓰지 않음)
   b.add(() => { alive = false; tapeOn = false; tapeOff(); });
   function loadTape() {
@@ -310,6 +310,8 @@ onPage('stock', (root) => {
         venue: v, lang,
         fmt: (px) => fmt(px).replace(/^[$₩]/, ''), // 머리 줄이 "가격($)"/"가격(원)"이라 기호 없이
         stale: () => { const x = get(v.sym); return !x || isOld(x) || !isFresh(x); },
+        dir: (px) => (base === null ? null : mv(px).dir), // 체결 줄 가격 색 = 큰 가격과 같은 판정
+        re: (f) => { tapeRe = f; },
       });
     }).catch(() => { tapeOn = false; });
   }
@@ -376,7 +378,7 @@ onPage('stock', (root) => {
     const k = el('nxk');
     if (k) k.textContent = tc.close;
     const nl = lastClose(q.lst, now);
-    if (nl.close !== lc.close) { lc = nl; base = null; baseFx = null; loadBase(); }
+    if (nl.close !== lc.close) { lc = nl; base = null; baseFx = null; tapeRe(); loadBase(); }
     const bt = el('basis-t');
     if (bt) bt.textContent = basisWord(lc.date, now, lang);
   }
@@ -390,6 +392,7 @@ onPage('stock', (root) => {
     pairSet(el('basis-v'), fmtU(px), fmtK(px));
     spark?.redraw();
     paint();
+    tapeRe();
   }
   // 기준가 출처: 'server' = /api/base(서버 기록·크라우드 확정), 'own' = 이 브라우저가 같은 방식으로 계산한 추정값
   //  - 서버 값이 아직 없으면(마감 직후, 바이낸스 전용 종목의 크라우드 확정 전 등) 이 브라우저 값을 바로 기준가로 쓰고 "추정"으로 둔다
