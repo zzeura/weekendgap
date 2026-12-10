@@ -184,3 +184,67 @@ JS 최대 25.0KB gzip(dist/en/stock/LGE.html).
 - "프리마켓·애프터마켓은 거래가 적어 변동이 크다" — 근거 없음.
 - 넥스트레이드 거래 가능 종목 범위 — 저장소에 없음.
 - 기준가 실측 평균 오차 숫자 — data/close-check.json에 있지만 날마다 바뀌어 넣지 않음.
+
+---
+
+## 4단계 — 운영 점검·관리 화면
+
+상태: **끝남**(da87462). 테스트 236개 통과, typecheck·check:seo 통과, 호출 수 기준과 같음(아래 표), JS 최대 25.0KB(늘지 않음). Pages 배포 확인(x-wg-build = da87462), Workers Builds(weekendgap-cron, D1 마이그레이션 0012 포함) 성공. 운영 사이트 확인은 wait-deploy 한 번(/, /ko/privacy).
+
+### 4-A 운영 점검
+
+**빌드가 옛 데이터로 넘어가지 않게**
+- `scripts/pages-build.mjs`: 종목 목록(universe) 종료 코드 1·2 → 빌드 실패. 코드 3(바이낸스 차단으로 직전 바이낸스 목록 유지)은 **의도된 부분 경로**라 실패시키지 않고 `partial: ["universe:binance"]`로 기록.
+- `scripts/build-snapshot.ts`: 실패하면 exit 1(전에는 직전 스냅숏으로 넘어감) → 빌드 실패.
+- 빌드 상태는 `dist/admin/build-status.json`(`at, mode, universe, snapshot, partial, universeDate, snapshotTs, refresh`)에 남고 /admin/live "데이터 상태" 줄에 표시. 마지막 갱신이 2일 넘으면 경고 색.
+- `.github/workflows/refresh-symbols.yml`: "Record refresh status" 단계가 `data/refresh-status.json`(각 스크립트 종료 코드·부분 경로)을 같이 커밋. 첫 값은 12-10 실행 결과로 채움(universe 3, symbols 3 = `universe:binance`, `symbols:dart`).
+
+**CI Node 문법 검사**
+- `scripts/check-node-syntax.mjs` + `.github/workflows/node-check.yml`: 스크립트와 그 상대 import를 따라가며 `node --check`(Node 22 타입 제거 방식에서 깨지는 문법 잡기), 확장자 없는 상대 import도 잡음(`import type` 제외). 지금 문제 없음.
+
+**바이낸스 새 계약 감지(분석·제안만, 코드 변경 없음)**
+- GitHub 러너는 바이낸스 451, Cloudflare Worker도 403 → CI의 universe는 매번 코드 3(직전 바이낸스 목록 유지). 새 계약은 지금 (1) 방문자 브라우저 신고 `/api/listing/report`(서로 다른 IP 2곳 확인) (2) 맥에서 `npm run refresh`로만 들어옴.
+- "cron Worker에서 exchangeInfo 조회"는 Worker도 막혀 안 됨. 제안: 맥에서 주 1회 `npm run refresh` 유지, 또는 브라우저 신고 기준(2곳)을 관리 화면에 "확인 대기" 목록으로 보여 주기. 결정은 사람이.
+
+**Anthropic 종목**
+- 바이낸스 ANTHROPICUSDT: PREMARKET·SETTLING(상장 전 정산 상태) → 계속 제외.
+- ANTUSDT는 EQUITY·TRADING이고 ANT는 이미 목록에 있음(xyz:ANT + 바이낸스).
+- 하이퍼리퀴드 io:ANTH·para:ANTH는 메타데이터에 기초자산 종류가 없어 무엇을 따라가는지 확인 못 함 → 추가 안 함.
+
+**메인 거래소 20% 규칙**
+- `scripts/build-universe.ts`(177행 근처)에 이미 히스테리시스가 있음: 직전 메인보다 거래대금 20% 이상 앞설 때만 교체, 바이낸스가 막힌 빌드는 직전 메인 유지. 코드 변경 없음.
+- 거래대금 비율(로컬 스냅숏 12-10 13:29Z, 24h, USD):
+
+| 종목 | xyz | 바이낸스 | xyz/바이낸스 |
+|---|---:|---:|---:|
+| EWZ | 746,735 | 451,491 | 1.65 |
+| GME | 3,382,276 | 2,488,463 | 1.36 |
+| NET | 30,188,793 | 10,312,484 | 2.93 |
+| RIVN | 1,488,645 | 1,093,798 | 1.36 |
+
+- 넷 모두 지금은 20%를 넉넉히 넘어 교체가 오가는 경계가 아님. 제안(미적용): 하루치 거래대금 대신 "연속 2회 빌드에서 앞설 때" 또는 며칠 평균으로 바꾸면 하루 튐에 덜 흔들림.
+
+**새 ETF 로고**: NVD, DAMD, ANUU, ANDD 모두 12-10 CI 실행에서 이미 채워짐(ANUU·ANDD는 같은 로고). 할 일 없음.
+
+### 4-B 내부 접속 제외
+- /admin/live에 "이 기기 집계 제외" 스위치(기본 켜짐). 켜 두면 관리 화면을 여는 것만으로 이 기기에 내부 표시(쿠키 + localStorage)가 붙음. 끄면 `wg:adm-excl=0`.
+- 자동 제외: `navigator.webdriver`, localhost, `*.pages.dev`(브라우저 쪽 `autoInternal` → 방문 신호에 내부 표시). 서버 쪽 `functions/_internal-req.ts`가 쿠키·pages.dev·localhost면 /api/visit·telemetry·search-miss·telemetry/fp를 204로 무시. 빌드 검사 도구는 원래대로 markInternal.
+- 오늘 제외 건수: 카드에 "오늘 제외된 방문 N"(내부로 표시된 방문 신호 수).
+- **한계(기록)**: webdriver를 서버 비콘에서도 빼려면 모든 공개 페이지 head에 쿠키 설정 코드가 필요(+32B)해 넣지 않음. 그래서 webdriver 브라우저는 방문 수에선 빠지지만 인기 종목·텔레메트리 비콘에는 아직 잡힐 수 있음.
+
+### 4-C 방문 집계
+- 브라우저: localStorage `wg:vs` `{d(마지막 날), n(방문 수), days(최근 방문일), f(첫 방문일), ls(마지막 활동)}`. 30분이 아니라 **마지막 활동 후 5분(VISIT_GAP)** 지나 돌아오면 새 방문. 새 방문이 시작될 때만 기존 presence 연결로 한 번 보냄(새 연결·새 요청 없음).
+- 보내는 값 `{f: 첫 방문 여부, n: 누적 방문 수, d7: 최근 7일 방문일 수, nw: 새 방문, k: 페이지 종류, t?: 내부, r?: 돌아온 방문, u?: 측정 불가}`. 방문자 id·IP·User-Agent 없음. localStorage를 못 쓰면 `u:1` 한 번만.
+- 서버(presence Durable Object): 값 검사(`cleanV`: 범위·종류 밖이면 버림), 연결당 5분에 1번만 받음, 내부 표시면 제외 건수만 올림. 날짜별 합계를 상태에 두고 /tick 때 D1 `visit_daily(date PK, data JSON, ts)`에 저장(날짜가 바뀌면 전날 값도 1번 더). cron prune이 90일 지난 줄 삭제.
+- JS: 코드는 presence 번들(지연 로드) 안에만 → 공개 페이지 첫 JS 증가 0.
+
+### 4-D 관리 화면
+- /admin/live 새 카드: 오늘 방문·새 방문·돌아온 방문·측정 불가, 방문 빈도 구간, 재방문 간격 구간, 많이 본 페이지 종류, 요일별, 최근 31일 표(`/admin/api/visits`). 숫자마다 아래에 정의 한 줄(copy.ts ADMIN_COPY).
+- "데이터 상태" 줄: 빌드 시각·부분 경로·마지막 종목 갱신일(build-status.json).
+- 관리 화면 스크립트(`admin-visits.ts`)는 admin 페이지에서만 로드.
+
+### 4-E 개인정보처리방침
+- 한국어(합니다체)·영어에 방문 집계 문단 추가: 기기 안(localStorage)에만 방문 횟수·날짜를 두고, 서버에는 날짜별 합계만, 개인 식별값 없음, 90일 보관.
+
+### 호출 수(기준 대비)
+home·종목 상세(IONQ)·삼전닉스 시나리오 REST·웹소켓 수 기준과 같음(home ticker/price 1·klines 4·WS 2연결, IONQ REST 5·WS 3). home 60초 구독 메시지 7/6은 원래 있던 측정 흔들림(재실행 시 6).
