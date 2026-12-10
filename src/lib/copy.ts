@@ -130,8 +130,8 @@ const extra = {
     common: { close: '닫기', disclaimer: ko.disclaimer },
     home: {
       intro: '위켄드갭은 장이 닫힌 시간에도 주식 선물 가격을 실시간으로 보여줘요.',
-      title: `위켄드갭 WeekendGap | ${ko.tagline}`,
-      desc: '위켄드갭(WeekendGap)은 미국 개별주와 한국 주요 종목의 주말·야간 참고 시세를 가장 빠르고 정직하게 보여줘요.',
+      title: '주말·야간 미국주식·한국주식 시세 실시간 | 위켄드갭',
+      desc: '위켄드갭(WeekendGap)은 장이 닫힌 주말·야간에도 미국주식·한국주식의 해외 선물 가격을 실시간으로 보여줘요. 참고 시세를 가장 빠르고 정직하게 확인할 수 있어요.',
       status: '장 상태', us: '미국', kr: '한국',
       summary: (n: number, up: number, down: number) => `주식 선물 ${n}개 · 상승 ${up} · 하락 ${down}`,
       listTitle: '종목', tabW: '관심', tabR: '최근', tabP: '인기', edit: '편집', done: '완료',
@@ -143,7 +143,7 @@ const extra = {
     common: { close: 'Close', disclaimer: en.disclaimer },
     home: {
       intro: 'WeekendGap shows live stock futures prices, even when the market is closed.',
-      title: `WeekendGap | ${en.tagline}`,
+      title: 'Weekend & overnight stock prices, live | WeekendGap',
       desc: en.siteDesc,
       status: 'Market status', us: 'US', kr: 'Korea',
       summary: (n: number, up: number, down: number) => `${n} stock futures · ${up} up · ${down} down`,
