@@ -271,7 +271,7 @@ export function afterHoursQA(mkt: Market, name: string, lang: 'ko' | 'en'): { q:
   if (mkt === 'KR') {
     const af = r.after;
     return lang === 'ko'
-      ? { q: `${name} 애프터마켓(NXT)이 끝난 밤에도 가격을 볼 수 있나요?`, a: `네. 한국 주식의 애프터마켓은 넥스트레이드(NXT) 기준 평일 ${af.start}~${af.end}이고, 그 뒤 밤과 주말에는 주식시장이 닫혀 있어요. 이 페이지는 그 시간에도 해외 거래소에서 24시간 거래되는 ${name} 선물 가격을 보여줘요. 주식시장의 시세가 아니라 선물 가격이라, 다음 거래일 시작 가격과 다를 수 있어요.` }
+      ? { q: `${name} 시간외 거래·애프터마켓(NXT)이 끝난 밤에도 가격을 볼 수 있나요?`, a: `네. 한국 주식의 장 마감 뒤 거래(시간외 거래) 중 넥스트레이드(NXT) 애프터마켓은 평일 ${af.start}~${af.end}이고, 그 뒤 밤과 주말에는 주식시장이 닫혀 있어요. 이 페이지는 그 시간에도 해외 거래소에서 24시간 거래되는 ${name} 선물 가격을 보여줘요. 주식시장의 시세가 아니라 선물 가격이라, 다음 거래일 시작 가격과 다를 수 있어요.` }
       : { q: `Can I see the ${name} price at night, after NXT after-hours trading ends?`, a: `Yes. Korean after-hours trading runs ${af.start}–${af.end} KST on weekdays (Nextrade, NXT); after that, the stock market is closed overnight and on weekends. This page keeps showing the ${name} futures price from offshore venues that trade 24 hours. It is a futures price, not a stock market quote, so it can differ from the next session's opening price.` };
   }
   const t = (x: SessionRange) => `${x.start}~${x.end}`, ts = (x: SessionRange) => `${x.startS}~${x.endS}`;

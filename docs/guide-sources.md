@@ -1,10 +1,10 @@
 # 안내 글 근거 목록
 
-공개 5편(`src/lib/guides.ts`, 목록 `/ko/guide`, 글 `/ko/guide/…`, 색인 대상·sitemap 포함)의 문장마다 근거. 이 파일은 `WG_GUIDE_SOURCES=1 npx vitest run tests/guides.test.ts`로 다시 만든다.
+공개 5편(`src/lib/guides.ts`, 목록 `/ko/guide`, 글 `/ko/guide/…`, 색인 대상·sitemap 포함)과 초안 2편(`/ko/draft/…`, 공개 안 함)의 문장마다 근거. 이 파일은 `WG_GUIDE_SOURCES=1 npx vitest run tests/guides.test.ts`로 다시 만든다.
 
 ## 주말에 주식 시세를 보는 방법
 
-주소: /ko/guide/weekend-stock-price · 690자
+주소: /ko/guide/weekend-stock-price · 685자
 
 | 문장 | 근거 |
 |---|---|
@@ -16,7 +16,7 @@
 | 이 선물은 주말·야간·휴장 중에도 24시간 거래돼요. | src/lib/faq.ts stockFaq(주말·야간·휴장 중에도 선물은 24시간 거래) |
 | 그래서 주식시장이 닫힌 동안에도 선물 가격은 계속 움직여요. | src/components/pages/Methodology.astro "한계" 목록 |
 | 위쪽 검색창에 종목 이름이나 티커를 넣고 종목 페이지로 들어가면 돼요. | 이 사이트 동작(src/components/StockPage.astro·Header.astro: 검색창, 종목 페이지 구성) |
-| 종목 페이지의 큰 가격은 24시간 거래대금이 가장 큰 해외 거래소(메인)의 선물 가격이에요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계) |
+| 종목 페이지의 큰 가격은 24시간 거래대금으로 정한 메인 거래소의 선물 가격이에요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계) |
 | 바이낸스는 최근 체결가, 하이퍼리퀴드는 화면 상단의 Mark 가격을 보여 줘요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계) |
 | 등락률은 정규장이 끝난 순간의 선물 가격과 지금 선물 가격을 비교한 값이에요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계) |
 | 이 가격은 공식 거래소 시세가 아니라 해외 거래소 선물 가격이에요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계) |
@@ -103,6 +103,63 @@
 | 한국 종목의 원화 가격은 기준가를 정할 때의 환율로 고정해 계산하고, 주말에는 외환시장도 닫혀 있어요. | src/components/pages/Methodology.astro "원화 환산" |
 | 거래소 장애나 가격 지연으로 값이 멈추거나 빠질 수도 있어요. | src/components/pages/Methodology.astro "한계" 목록 |
 | 주말갭은 휴장 뒤 첫 거래일마다 개장 직전 선물 가격과 개장 직후 비교값을 기록해 정확도 기록에 공개해요. | src/components/pages/Methodology.astro "정확도 기록" |
+
+# 초안(공개 전, `/ko/draft/…`)
+
+`src/lib/guides.ts` guideDrafts(). noindex·sitemap 제외·사이트 어디에서도 링크하지 않음. 공개하려면 아래 "미확인" 문장을 공식 출처로 확인하거나 빼야 한다.
+
+## (초안) 야선이 뭔가요? 야간선물과 해외 24시간 선물의 차이
+
+주소: /ko/draft/night-futures · 700자 · noindex
+
+| 문장 | 근거 |
+|---|---|
+| '야선'은 보통 야간선물을 줄여 부르는 말로, 한국거래소가 운영하는 야간 시간대의 선물 거래를 가리켜요. | 미확인: 저장소·공식 출처로 확인하지 못함(일반적인 용어 설명) |
+| 주말갭에서 보는 해외 거래소의 24시간 선물과 어떻게 다른지 정리했어요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계) |
+| 야간 거래가 열리는 시간과 거래할 수 있는 상품은 한국거래소가 정해요. | 미확인: 저장소·공식 출처로 확인하지 못함(일반적인 용어 설명) |
+| 국내 거래소의 개별 주식선물은 정규장 시간에만 거래돼요. | src/lib/copy.ts WHY_OFFSHORE(국내 KRX 주식선물은 정규장에만 거래) |
+| 그래서 개별 종목의 밤사이 선물 가격은 국내 거래소에서 볼 수 없어요. | src/lib/copy.ts WHY_OFFSHORE(국내 KRX 주식선물은 정규장에만 거래) |
+| 바이낸스·하이퍼리퀴드 같은 해외 거래소에는 미국·한국 주식과 지수를 기초로 한 무기한 선물이 상장돼 있어요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계) |
+| 이 선물은 만기가 없고, 주말·야간·휴장 중에도 24시간 거래돼요. | https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications ("perpetuals are derivatives products without expiration date")<br>https://www.binance.com/en/support/faq/what-are-perpetual-futures-contracts-360033524991 ("There is no expiration or settlement of Perpetual Contracts.")<br>src/lib/faq.ts stockFaq(주말·야간·휴장 중에도 선물은 24시간 거래) |
+| 가격은 달러 기준이라 한국 종목은 환율로 바꿔 원화 가격을 함께 보여 줘요. | src/lib/copy.ts WHY_OFFSHORE(국내 KRX 주식선물은 정규장에만 거래)<br>src/components/pages/Methodology.astro "원화 환산" |
+| 거래소와 상품이 다르니 같은 시각에도 야간선물과 해외 선물의 가격은 다를 수 있어요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계)<br>https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals ("setting oracle prices"는 시장을 연 배포자 책임) |
+| 해외 선물은 주말에도 거래돼서 주말 동안의 움직임도 볼 수 있어요. | src/lib/faq.ts stockFaq(주말·야간·휴장 중에도 선물은 24시간 거래) |
+| 다만 장이 닫힌 동안의 선물 가격은 현물과 직접 이어지지 않아 다음 거래일 시세와 다를 수 있어요. | src/components/pages/Methodology.astro "한계" 목록 |
+| 종목 페이지의 큰 가격은 메인 거래소의 무기한 선물 가격이에요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계) |
+| 코스피200 페이지도 한국거래소의 야간선물이 아니라 해외 거래소 선물 가격을 보여 줘요. | src/lib/seo.ts indexDiff(코스피200 페이지: 한국거래소 야간선물이 아니라 해외 거래소 선물) |
+| 공식 시세가 아니라 참고용 가격이니 분위기를 살펴보는 용도로 봐 주세요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계)<br>src/components/pages/Methodology.astro "한계" 목록 |
+
+## (초안) 월요일 시초가는 주말 선물 가격대로 열릴까요?
+
+주소: /ko/draft/monday-gap · 885자 · noindex
+
+| 문장 | 근거 |
+|---|---|
+| 주말에 해외 선물 가격이 크게 움직이면 월요일 주식도 그 가격대로 시작할지 궁금해지기 쉬워요. | src/components/pages/Methodology.astro "한계" 목록 |
+| 갭상승·갭하락이라는 말의 뜻과, 주말 선물 가격이 실제로 얼마나 맞았는지 확인하는 방법을 정리했어요. | src/components/pages/Accuracy.astro(정확도 기록: 비교 시각·비교값·오차·방향 일치 정의) + functions/api/accuracy.ts |
+| 갭상승은 시초가가 직전 거래일 종가보다 높게 시작하는 것을 말해요. | 미확인: 저장소·공식 출처로 확인하지 못함(일반적인 용어 설명) |
+| 반대로 갭하락은 시초가가 직전 종가보다 낮게 시작하는 것을 말해요. | 미확인: 저장소·공식 출처로 확인하지 못함(일반적인 용어 설명) |
+| 주말갭의 등락률은 정규장이 끝난 순간의 선물 가격을 기준으로 계산해서, 주말 선물이 그 뒤 얼마나 움직였는지 볼 수 있어요. | src/components/pages/Methodology.astro "기준가(종가 · 추정)" |
+| 주식시장이 닫힌 동안 선물 가격은 선물 거래 참여자들의 수요에 따라 움직여요. | src/components/pages/Methodology.astro "한계" 목록 |
+| 월요일 시초가는 주식시장에 모인 주문으로 정해져서 주말 선물 가격과 다를 수 있어요. | src/components/pages/Methodology.astro "한계" 목록 |
+| 거래가 적은 종목은 몇 건의 주문만으로도 선물 가격이 크게 움직일 수 있어요. | src/components/pages/Methodology.astro "한계" 목록 |
+| 한국 종목의 원화 가격은 기준가를 정할 때의 환율로 고정해 계산하고, 주말에는 외환시장도 닫혀 있어요. | src/components/pages/Methodology.astro "원화 환산" |
+| 주말갭은 휴장 뒤 첫 거래일마다 정규장 개장 직전 선물 가격과 개장 직후 비교값을 기록해요. | src/components/pages/Accuracy.astro(정확도 기록: 비교 시각·비교값·오차·방향 일치 정의) + functions/api/accuracy.ts |
+| 오차는 주말 선물 가격을 비교값으로 나눈 뒤 1을 뺀 값이고, 방향 일치는 기준가보다 오르고 내린 방향이 같았는지를 봐요. | src/components/pages/Accuracy.astro(정확도 기록: 비교 시각·비교값·오차·방향 일치 정의) + functions/api/accuracy.ts |
+| 최근 4주 평균 오차는 한국 종목 ○○%, 미국 종목 ○○%, 지수 ○○%였어요. | 미확인: 운영 D1 정확도 기록(/api/accuracy의 최근 4주 평균) — 클라우드 세션에서 읽지 못함, 맥에서 확인 후 숫자를 채운다 |
+| 미국 종목의 비교값은 공식 체결가가 아닌 하이퍼리퀴드 오라클 가격이고, 한국 종목은 공식 시초가가 아닌 개장 직후 선물 체결가예요. | src/components/pages/Accuracy.astro(정확도 기록: 비교 시각·비교값·오차·방향 일치 정의) + functions/api/accuracy.ts |
+| 기준가도 공식 종가가 아닌 추정값이라 실제 종가와 조금 차이가 나요. | src/components/pages/Methodology.astro "기준가(종가 · 추정)"<br>data/close-check.json(npm run check:close 실측: 종목·시장별 평균 오차가 다름) |
+| 주말 선물 가격은 공식 시세가 아니라 해외 거래소 선물 가격이에요. | src/components/pages/Methodology.astro(가격 안내: 출처·가격·등락률·기준가·한계) |
+| 월요일 시초가를 알려 주는 값이 아니라 주말 동안의 분위기를 살펴보는 참고용으로 봐 주세요. | src/components/pages/Methodology.astro "한계" 목록 |
+
+## 초안의 미확인 문장
+
+- (야선이 뭔가요? 야간선물과 해외 24시간 선물의 차이) "'야선'은 보통 야간선물을 줄여 부르는 말로, 한국거래소가 운영하는 야간 시간대의 선물 거래를 가리켜요." — 미확인: 저장소·공식 출처로 확인하지 못함(일반적인 용어 설명)
+- (야선이 뭔가요? 야간선물과 해외 24시간 선물의 차이) "야간 거래가 열리는 시간과 거래할 수 있는 상품은 한국거래소가 정해요." — 미확인: 저장소·공식 출처로 확인하지 못함(일반적인 용어 설명)
+- (월요일 시초가는 주말 선물 가격대로 열릴까요?) "갭상승은 시초가가 직전 거래일 종가보다 높게 시작하는 것을 말해요." — 미확인: 저장소·공식 출처로 확인하지 못함(일반적인 용어 설명)
+- (월요일 시초가는 주말 선물 가격대로 열릴까요?) "반대로 갭하락은 시초가가 직전 종가보다 낮게 시작하는 것을 말해요." — 미확인: 저장소·공식 출처로 확인하지 못함(일반적인 용어 설명)
+- (월요일 시초가는 주말 선물 가격대로 열릴까요?) "최근 4주 평균 오차는 한국 종목 ○○%, 미국 종목 ○○%, 지수 ○○%였어요." — 미확인: 운영 D1 정확도 기록(/api/accuracy의 최근 4주 평균) — 클라우드 세션에서 읽지 못함, 맥에서 확인 후 숫자를 채운다
+- (야선 글) 한국거래소 야간 거래의 시간·상품 이름 — 공식 출처(한국거래소)를 이 환경에서 확인하지 못해 숫자·상품명 없이 "한국거래소가 운영하는 야간 시간대의 선물 거래"로만 적음.
 
 ## 미확인으로 뺀 문장
 

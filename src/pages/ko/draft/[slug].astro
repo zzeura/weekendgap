@@ -1,0 +1,25 @@
+---
+// 안내 글 초안(한국어만, 공개 전 검토용): noindex, sitemap 제외(sitemap.xml.ts는 guides()만), 사이트 어디에서도 링크하지 않음.
+// 문장은 src/lib/guides.ts guideDrafts()(문장마다 근거, 미확인 근거는 docs/guide-sources.md "미확인" 목록)
+import Base from '../../../layouts/Base.astro';
+import { guideDrafts, type Guide } from '../../../lib/guides';
+import { guideTitle, guideDesc } from '../../../lib/seo';
+import { GUIDE_COPY } from '../../../lib/copy';
+export function getStaticPaths() { return guideDrafts().map((g) => ({ params: { slug: g.slug }, props: { g } })); }
+interface Props { g: Guide }
+const { g } = Astro.props;
+---
+<Base lang="ko" title={guideTitle(g.title)} path={`/draft/${g.slug}`} oneLang noindex description={guideDesc(g.lead)}>
+  <article class="doc">
+    <p class="note">공개 전 초안이에요.</p>
+    <h1>{g.title}</h1>
+    <p>{g.lead.map((x) => x[0]).join(' ')}</p>
+    {g.sections.map((x) => (
+      <Fragment>
+        <h2>{x.h}</h2>
+        <p>{x.s.map((y) => y[0]).join(' ')}</p>
+      </Fragment>
+    ))}
+    <p class="disc">{GUIDE_COPY.disc}</p>
+  </article>
+</Base>

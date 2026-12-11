@@ -85,12 +85,26 @@ const guideIn = [['ko.html', 'href="/ko/guide"'], ['ko/methodology.html', '<p><a
   .filter(([f, want]) => !fs.existsSync(path.join(DIST, f)) || !rd(f).includes(want)).map(([f]) => f)
   .concat(pub.filter((p) => p.url.startsWith(`${SITE}/en`) && /href="\/ko\/guide/.test(p.h)).slice(0, 3).map((p) => `${p.f}(영문에 링크)`));
 rows.push(['안내 글로 들어오는 링크(푸터·가격 안내·종목 거래 시간 표)', ok(!guideIn.length), guideIn.join(', ') || '푸터(한국어)·가격 안내 끝·종목 거래 시간 표(상장 시장 기준, EWY=미국) 모두 있음, 영문 없음']);
+// 안내 글 초안(/ko/draft/…): noindex·sitemap 제외·다른 페이지에서 링크 없음(src/lib/guides.ts guideDrafts)
+const drafts = pages.filter((p) => p.url.startsWith(`${SITE}/ko/draft/`));
+const draftBad = drafts.filter((p) => !p.noindex || inSm.has(p.url)).map((p) => p.f)
+  .concat(pages.filter((p) => /href="\/ko\/draft/.test(p.h)).slice(0, 3).map((p) => `${p.f}(초안에 링크)`));
+rows.push([`안내 글 초안 ${drafts.length}편: noindex·sitemap 제외·링크 없음`, ok(!draftBad.length), draftBad.slice(0, 3).join(', ') || drafts.map((p) => p.url.replace(SITE, '')).join(', ')]);
+// 검색어 반복: 보이는 글(+title·description)에 "야선"·"바이낸스"가 한 페이지 5번 넘게 나오면 경고(구조화 데이터·스크립트 제외)
+const TERMS = ['야선', '바이낸스'], TERM_MAX = 5;
+const textOf = (p) => `${p.title ?? ''} ${p.desc ?? ''} ${ent(p.h.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' '))}`;
+const termOver = [], termMax = Object.fromEntries(TERMS.map((t) => [t, 0]));
+for (const p of pub.filter((x) => !x.noindex)) {
+  const tx = textOf(p);
+  for (const t of TERMS) { const n = tx.split(t).length - 1; termMax[t] = Math.max(termMax[t], n); if (n > TERM_MAX) termOver.push(`${p.f} ${t}×${n}`); }
+}
+rows.push([`검색어 반복: ${TERMS.join('·')} 페이지당 ${TERM_MAX}번 이하(색인 페이지)`, termOver.length ? '⚠' : '✓', termOver.length ? `${termOver.length}건: ${termOver.slice(0, 5).join(', ')}` : `최대 ${TERMS.map((t) => `${t} ${termMax[t]}번`).join(', ')}`]);
 rows.push(['robots.txt: /api/·/admin/ 막힘', ok(/Disallow: \/api\//.test(rb) && /Disallow: \/admin\//.test(rb)), rb.split('\n').filter((l) => l.startsWith('Disallow')).join(' · ')]);
 
 // ── canonical·hreflang(짝: ko ↔ en, x-default = ko)
 const badCan = pub.filter((p) => p.canonical !== p.url).map((p) => p.f);
 // 한 언어에만 있는 페이지(src/layouts/Base.astro oneLang, 예: /ko/samsung-skhynix): hreflang 없음이 정상
-const ONE_LANG = { has: (u) => u === `${SITE}/ko/samsung-skhynix` || u === `${SITE}/ko/guide` || u.startsWith(`${SITE}/ko/guide/`) }; // 안내 글도 한국어만
+const ONE_LANG = { has: (u) => u === `${SITE}/ko/samsung-skhynix` || u === `${SITE}/ko/guide` || u.startsWith(`${SITE}/ko/guide/`) || u.startsWith(`${SITE}/ko/draft/`) }; // 안내 글·초안도 한국어만
 const badAlt = pub.filter((p) => !ONE_LANG.has(p.url)).filter((p) => {
   const sub = p.url.replace(/^https:\/\/weekendgap\.com\/(ko|en)/, '');
   return p.alt.ko !== `${SITE}/ko${sub}` || p.alt.en !== `${SITE}/en${sub}` || p.alt['x-default'] !== `${SITE}/ko${sub}`;

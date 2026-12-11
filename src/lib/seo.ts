@@ -19,7 +19,7 @@ export const pageTitle = (lang: Lang, head: string) => `${head} | ${BRAND[lang]}
 // ── 홈 ───────────────────────────────────────────────────────────
 export const homeTitle = (lang: Lang) => (lang === 'ko' ? pageTitle('ko', '주말 주식 시세 · 야간 24시간 실시간') : pageTitle('en', 'Weekend & overnight stock prices, live'));
 export const homeDesc = (lang: Lang, n: number) => (lang === 'ko'
-  ? `주말갭은 장이 닫힌 주말·야간에도 미국주식과 한국주식 가격을 해외 거래소 선물이 체결되는 순간 보여줘요. 삼성전자, SK하이닉스, 엔비디아 등 ${n}종목을 24시간 실시간으로 확인하세요.`
+  ? `주말갭은 장이 닫힌 주말·야간에도 미국주식과 한국주식 가격을 바이낸스·하이퍼리퀴드 선물이 체결되는 순간 보여줘요. 삼성전자, SK하이닉스, 엔비디아 등 ${n}종목을 24시간 실시간으로 확인하세요.`
   : `WeekendGap shows US and Korean stock prices on nights and weekends, the moment an offshore futures trade fills. Follow ${n} tickers, including Samsung Electronics, SK hynix and NVIDIA, 24/7.`);
 
 // ── 종목·지수 ────────────────────────────────────────────────────
@@ -41,19 +41,25 @@ export function stockTitle(s: Pick<StockVM, 't' | 'ko' | 'en' | 'kind' | 'lst' |
 }
 
 /** 종목 메타 설명(두 문장, 80~110자 목표). 이름·티커(한국 종목은 종목코드)와 주말·야간·24시간·선물·체결 */
-export function stockDesc(s: Pick<StockVM, 't' | 'ko' | 'en' | 'kind' | 'lst' | 'mkt' | 'code'>, lang: Lang): string {
+export function stockDesc(s: Pick<StockVM, 't' | 'ko' | 'en' | 'kind' | 'lst' | 'mkt' | 'code'> & { headVenue?: { ex: string; dex?: string } | null }, lang: Lang): string {
   const name = nameOf(s, lang);
   if (lang === 'en') {
     if (s.kind === 'index') return `${name} futures price, live the moment a trade fills. Offshore futures trade 24 hours, so you can follow ${name} on nights and weekends with trades and trading hours on one page.`;
     return `${name} (${s.t}) weekend and overnight price, live the moment a trade fills. See the ${name} 24-hour price from offshore futures, recent trades and trading hours on one page.`;
   }
-  if (s.kind === 'index') return `${name} 선물 가격을 체결되는 순간 보여줘요. 현물 지수가 멈춘 주말·야간에도 해외 거래소에서 24시간 거래되는 ${name} 선물 시세와 체결 내역을 한 화면에서 확인하세요.`;
+  // 메인 거래소 이름을 한국어로 한 번(2026-12-11, "바이낸스 선물 가격" 등). 110자를 넘으면 짧은 틀로
+  const v = s.headVenue ? venueShort(s.headVenue, 'ko') : null;
+  const fit = (xs: (string | null)[], last: string) => xs.find((x): x is string => !!x && len(x) <= 110) ?? last;
+  if (s.kind === 'index') {
+    const base = (w: string) => `${name} 선물 가격을 체결되는 순간 보여줘요. 현물 지수가 멈춘 주말·야간에도 ${w}에서 24시간 거래되는 ${name} 선물 시세와 체결 내역을 한 화면에서 확인하세요.`;
+    return fit([v ? base(`해외 거래소 ${v}`) : null], base('해외 거래소'));
+  }
   const id = listingOf(s) === 'KR' && s.code ? `${name}(종목코드 ${s.code})` : `${name}(${s.t})`;
   const a = `${id} 주말·야간 가격을 체결되는 순간 보여줘요.`;
-  const long = `${a} 해외 거래소 선물로 보는 ${name} 24시간 시세와 체결 내역, 거래 시간을 한 화면에서 확인할 수 있어요.`;
-  const short = `${a} 해외 거래소 선물로 보는 ${name} 24시간 시세와 체결 내역을 한 화면에서.`;
-  const shorter = `${a} 해외 선물로 보는 ${name} 24시간 시세예요.`;
-  return [long, short].find((x) => len(x) <= 110) ?? shorter;
+  const long = (w: string) => `${a} ${w} 선물로 보는 ${name} 24시간 시세와 체결 내역, 거래 시간을 한 화면에서 확인할 수 있어요.`;
+  const short = (w: string) => `${a} ${w} 선물로 보는 ${name} 24시간 시세와 체결 내역을 한 화면에서.`;
+  const shorter = (w: string) => `${a} ${w} 선물로 보는 ${name} 24시간 시세예요.`;
+  return fit(v ? [long(`해외 거래소 ${v}`), short(`해외 거래소 ${v}`), short(v), shorter(v)] : [long('해외 거래소'), short('해외 거래소')], shorter('해외'));
 }
 
 /**
@@ -143,7 +149,8 @@ export const bundleIntro = (b: Bundle, lang: Lang, n: number): string[] => (lang
   ? b === 'us'
     ? [`미국 정규장이 닫힌 야간과 주말에도 해외 거래소에서는 미국 주식 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 보여줘요.`,
       `아래는 거래대금이 큰 미국 종목 순서예요. 전체 ${n}종목은 전체 종목 페이지에서 볼 수 있어요.`]
-    : [`한국거래소 정규장이 끝난 야간과 주말에도 해외 거래소에서는 삼성전자·SK하이닉스 같은 한국 주식 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 원화로 함께 보여줘요.`,
+    : [`한국거래소 정규장이 끝난 야간과 주말에도 해외 거래소(바이낸스·하이퍼리퀴드)에서는 삼성전자·SK하이닉스 같은 한국 주식 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 원화로 함께 보여줘요.`,
+      `흔히 '야선'이라 부르는 한국거래소의 야간 시간대 선물 거래와는 다른 상품이에요.`,
       `미국에 상장된 한국 관련 ETF도 함께 모았어요. 공식 시세가 아니라 해외 거래소 선물 가격이에요.`]
   : b === 'us'
     ? [`Offshore venues trade US stock futures 24 hours a day, even when the US market is closed. WeekendGap shows those prices the moment a trade fills.`,
@@ -160,7 +167,8 @@ export const skTitle = pageTitle('ko', '삼전닉스 주말 시세 · 삼성전�
 export const skDesc = '삼전닉스(삼성전자·SK하이닉스) 주말 시세와 야간 시세를 24시간 실시간으로 볼 수 있어요. 해외 거래소에서 거래되는 두 종목의 선물 가격을 체결되는 순간 보여줘요.';
 export const skIntro = [
   '삼전닉스는 삼성전자와 SK하이닉스를 함께 부르는 말이에요.',
-  '한국거래소 정규장이 끝난 야간과 주말에도 해외 거래소에서는 두 종목의 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 원화로 함께 보여줘요.',
+  '한국거래소 정규장이 끝난 야간과 주말에도 해외 거래소(바이낸스·하이퍼리퀴드)에서는 두 종목의 선물이 24시간 거래돼요. 주말갭은 그 가격을 체결되는 순간 원화로 함께 보여줘요.',
+  "흔히 '야선'이라 부르는 한국거래소의 야간 시간대 선물 거래와는 다른, 해외 거래소의 24시간 선물 가격이에요.",
   '코스피200과 한국 관련 ETF도 함께 모았어요. 공식 시세가 아니라 해외 거래소 선물 가격이에요.',
 ];
 /** 삼성전자·SK하이닉스 종목 소개 아래 한 줄 링크 글자 */

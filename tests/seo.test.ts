@@ -102,7 +102,7 @@ describe('검색 보강(2026-12-11)', () => {
     const q = (t: string, l: 'ko' | 'en') => stockFaq(get(t), l).filter((x) => /프리장·애프터장|애프터마켓\(NXT\)|after-hours/.test(x.q));
     expect(q('NVDA', 'ko')[0].q).toBe('엔비디아 프리장·애프터장이 끝난 시간에도 가격을 볼 수 있나요?');
     expect(q('NVDA', 'ko')[0].a).toMatch(/주간거래\(데이마켓\) \d\d:\d\d~\d\d:\d\d/);
-    expect(q('SMSN', 'ko')[0].q).toBe('삼성전자 애프터마켓(NXT)이 끝난 밤에도 가격을 볼 수 있나요?');
+    expect(q('SMSN', 'ko')[0].q).toBe('삼성전자 시간외 거래·애프터마켓(NXT)이 끝난 밤에도 가격을 볼 수 있나요?');
     expect(q('SMSN', 'en')).toHaveLength(1);
     expect(q('KR200', 'ko')).toHaveLength(0);
     expect(q('KODEX200', 'ko')).toHaveLength(0);
@@ -126,6 +126,35 @@ describe('FAQ 줄임말', () => {
       if (a) expect(s.aliases).toContain(a);
       const n = stockFaq(s, 'ko').filter((x) => a && x.q.includes(`${a}(`)).length;
       expect(n).toBe(a ? 1 : 0);
+    }
+  });
+});
+
+describe('FAQ 거래소·야선 질문', () => {
+  const NEW = /선물 가격인가요\?$|야선|futures price on /;
+  it('종목마다 새 질문 2개 이하(영문은 거래소 질문 1개 이하), 한 페이지에 같은 질문 없음, 모든 질문이 종목 사이에서도 겹치지 않음', () => {
+    const seen = new Map<string, string>();
+    for (const s of liveStocks) for (const l of ['ko', 'en'] as const) {
+      const qs = stockFaq(s, l).map((x) => x.q);
+      expect(new Set(qs).size, `${s.t} ${l}`).toBe(qs.length);
+      const extra = qs.filter((q) => NEW.test(q));
+      expect(extra.length, `${s.t} ${l}`).toBeLessThanOrEqual(l === 'ko' ? 2 : 1);
+      if (l === 'en') expect(qs.some((q) => /야선/.test(q))).toBe(false);
+      for (const q of extra) { expect(seen.get(q), q).toBeUndefined(); seen.set(q, s.t); }
+    }
+  });
+  it('질문 종류: 한국 개별주 = 거래소(바이낸스 계약이 있을 때)+야선, 미국 = 거래소, 코스피200 = 야선 1개', () => {
+    const qs = (t: string) => stockFaq(get(t), 'ko').map((x) => x.q).filter((q) => NEW.test(q));
+    expect(qs('SMSN')).toEqual(['바이낸스에서 거래되는 삼성전자 선물 가격인가요?', '삼전 야선은 어디서 보나요?']);
+    expect(qs('SKHX')).toEqual(['바이낸스에서 거래되는 SK하이닉스 선물 가격인가요?', '하닉 야선은 어디서 보나요?']);
+    expect(qs('NVDA')).toEqual([`바이낸스에서 거래되는 ${get('NVDA').ko} 선물 가격인가요?`]);
+    expect(qs('KR200')).toEqual(['코스피 야선과 같은 건가요?']);
+    expect(stockFaq(get('KR200'), 'ko').find((x) => x.q.includes('야선'))!.a).toContain('한국거래소');
+    for (const s of liveStocks) for (const x of stockFaq(s, 'ko')) {
+      // 거래소 질문의 거래소 = 메인 거래소
+      const m = x.q.match(/^(바이낸스|하이퍼리퀴드)에서 거래되는/);
+      if (m) expect(m[1]).toBe(s.headVenue!.ex === 'bn' ? '바이낸스' : '하이퍼리퀴드');
+      if (/야선/.test(x.q)) expect(x.a).toMatch(/해외 거래소/);
     }
   });
 });
