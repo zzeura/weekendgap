@@ -18,10 +18,12 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = process.env.WG_DIST || 'dist', PORT = +(process.env.WG_PORT || 4401);
-const ONLY = (process.argv.find((a) => /^[a-j]+$/.test(a)) ?? 'abcdefghij').split('');
+const ONLY = (process.argv.find((a) => /^[a-k]+$/.test(a)) ?? 'abcdefghijk').split('');
 const JSON_OUT = process.argv.find((a) => a.startsWith('--json='))?.slice(7);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png' };
 const srv = http.createServer((q, r) => {
+  // 검색창 인기 목록(/api/popular): 운영 응답 모양({ v, items })의 가짜(검색 인덱스 앞 14개)
+  if (q.url.startsWith('/api/popular')) { r.writeHead(200, { 'content-type': 'application/json' }); return r.end(JSON.stringify({ v: 1, items: JSON.parse(fs.readFileSync(path.join(ROOT, 'search-index.json'), 'utf8')).slice(0, 14).map(({ t, ko, en, m, s, i, h }) => ({ t, ko, en, m, s, i, h })) })); }
   if (q.url.startsWith('/api/')) { r.writeHead(q.url.startsWith('/api/base') ? 200 : 204, { 'content-type': 'application/json' }); return r.end(q.url.startsWith('/api/base') ? '{"base":{}}' : ''); }
   const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]));
   for (const c of [f, `${f}.html`, path.join(f, 'index.html')]) if (fs.existsSync(c) && fs.statSync(c).isFile()) { r.writeHead(200, { 'content-type': TYPES[path.extname(c)] ?? 'application/octet-stream' }); return fs.createReadStream(c).pipe(r); }
@@ -386,6 +388,25 @@ if (ONLY.includes('h')) await scenario('h IONQ 카드 이탈 20초 → 복귀', 
   out.rows.push(['이탈 20초 → 복귀', diff(a, z, { book: ms(z, 'book', t0) })]);
 });
 
+// k) 검색창 열기(빈 검색창: 최근 검색 · 인기 6개 · 안내): 열기 전 3초 정착 → 검색창 누름 → 2초. 거래소 REST·구독이 늘지 않아야 함, 자체 서버 요청 수 기록
+if (ONLY.includes('k')) for (const [where, url] of [['홈', '/ko'], ['IONQ 상세', '/ko/stock/IONQ'], ['IONQ 상세(같은 세션 두 번째 열기)', '/ko/stock/IONQ#2']]) await scenario(`k 검색창 열기 — ${where}`, {}, async (p, snap, out) => {
+  await p.goto(URL0 + url.replace('#2', ''));
+  const tap = async () => { if (await p.locator('#sbtn').isVisible()) { await p.click('#sbtn'); await p.waitForTimeout(300); } if (await p.evaluate(() => document.getElementById('dd').hidden)) await p.click('#q'); };
+  if (url.endsWith('#2')) { await tap(); await p.waitForTimeout(1500); await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
+  await p.waitForTimeout(3000);
+  // 대조: 같은 2초를 검색창 없이(홈 스파크라인 캔들처럼 원래 진행 중인 요청과 구분)
+  const c0 = await snap();
+  await p.waitForTimeout(2000);
+  const a = await snap();
+  out.rows.push(['대조(열지 않고 2초)', diff(c0, a)]);
+  await tap();
+  await p.waitForTimeout(2000);
+  const z = await snap();
+  const pop = await p.evaluate(() => document.querySelectorAll('#dd .dd-p').length);
+  const popReq = z.reqs.slice(a.reqs.length).filter((r) => r.u.startsWith('/api/popular')).length;
+  out.rows.push(['검색창 열기 → 2초', diff(a, z, { 인기: pop, popular요청: popReq })]);
+});
+
 await b.close();
 srv.close();
 
@@ -395,7 +416,7 @@ for (const s of results) {
   console.log(`\n■ ${s.name}${s.err ? `  (오류: ${s.err})` : ''}`);
   for (const [k, v] of s.rows) {
     const sp = ['px', 'tt', 'rows8', 'book', '첫행가격'].filter((x) => x in v).map((x) => `${x} ${v[x] ?? '-'}`).join(' · ');
-    console.log(`  ${k}: REST ${fmtRest(v.rest)} (w ${v.w}, 중복 ${v.dup}) | WS 연결 ${v.ws} · 구독 ${v.sub} · 해제 ${v.unsub} | api ${v.api} · html ${v.html} | 콜백 ${v.cb} | 반영 ${v.lat ?? '-'}ms${sp ? ` | ${sp}` : ''}${v.aggTrades != null ? ` | 그 종목 aggTrades ${v.aggTrades}` : ''}${v.첫5초뒤REST ? ` | 5초 뒤 REST ${fmtRest(v.첫5초뒤REST)}` : ''}`);
+    console.log(`  ${k}: REST ${fmtRest(v.rest)} (w ${v.w}, 중복 ${v.dup}) | WS 연결 ${v.ws} · 구독 ${v.sub} · 해제 ${v.unsub} | api ${v.api} · html ${v.html} | 콜백 ${v.cb} | 반영 ${v.lat ?? '-'}ms${sp ? ` | ${sp}` : ''}${v.aggTrades != null ? ` | 그 종목 aggTrades ${v.aggTrades}` : ''}${v.첫5초뒤REST ? ` | 5초 뒤 REST ${fmtRest(v.첫5초뒤REST)}` : ''}${v.인기 != null ? ` | 인기 ${v.인기}개 · /api/popular ${v.popular요청}` : ''}`);
   }
   if (s.streams) console.log(`  스트림: ${s.streams.join(' ')}`);
 }

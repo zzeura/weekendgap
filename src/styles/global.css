@@ -64,6 +64,11 @@ html[data-mini] .hd-px{display:flex}
 .dd-i.un .dd-n{color:var(--mu)}
 .dd-u{font-size:12px;color:var(--lb)}
 .dd-e{padding:14px 10px;color:var(--mu)}
+/* 빈 검색창의 인기 종목: 2열 3줄(순위 · 로고 · 종목명, 가격 없음). 칸 높이 44px 이상, 좁은 폭에서는 종목명 말줄임 */
+.dd-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4px}
+.dd-p{min-width:0;padding:6px 8px}
+.dd-k{flex:none;width:14px;text-align:right;font-size:12px;font-weight:600;color:var(--lb)}
+.dd-p .dd-n{min-width:0;flex:1 1 auto}
 .dd-e a,.lk{color:var(--link)}
 .lk:hover,.dd-e a:hover{color:var(--link-h)}
 
@@ -412,7 +417,7 @@ html[data-theme=light] .nx-bar span.nxt i{color:var(--link)}
 .nx-bar.tight span{padding:4px 1px}
 .nx-bar.tight{gap:3px}
 /* 검색창: 초성 안내 한 줄, 데스크톱 "/" 칩, 데스크톱 최대 폭 560px */
-.dd-tip{padding:10px 12px;font-size:12px;color:var(--lb)}
+.dd-tip{padding:8px 10px 6px;font-size:11px;color:var(--lb)}
 .sr-k{display:none;position:absolute;right:10px;top:10px;min-width:20px;height:20px;padding:0 5px;border:1px solid var(--line);border-radius:6px;font:600 12px/18px system-ui,sans-serif;color:var(--lb);text-align:center;pointer-events:none}
 @media (hover:hover) and (pointer:fine){
   .sr-k{display:block}

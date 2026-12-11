@@ -177,8 +177,8 @@ export const copy = (lang: Lang) => extra[lang];
 /** 홈 편집 버튼 */
 /** 검색 드롭다운 */
 export const SEARCH_COPY = {
-  ko: { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', low: '거래 적음', hint: '초성으로도 찾을 수 있어요 · ㅇㅇㅋ → 아이온큐' },
-  en: { un: 'No futures', none: 'No match', recent: 'Recent', low: 'Thin trading', hint: 'Type a name or ticker · e.g. IONQ' },
+  ko: { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', popV: '지금 많이 보는 종목', popD: '많이 찾는 종목', low: '거래 적음', hint: '초성으로도 찾을 수 있어요 · ㅇㅇㅋ → 아이온큐' },
+  en: { un: 'No futures', none: 'No match', recent: 'Recent', popV: 'Trending now', popD: 'Popular', low: 'Thin trading', hint: 'Type a name or ticker · e.g. IONQ' },
 };
 /** 국내 선물 대신 해외 무기한 선물을 보여 주는 이유(FAQ·가격 안내) */
 export const WHY_OFFSHORE = {

@@ -83,7 +83,7 @@ data/
   snapshot.json        빌드 시점 시세(첫 페인트용)              ← build-snapshot
   names.ko.json aliases.ko.json themes.json classify.json retired.json dexes.json
 scripts/               위 생성기 + check-budget.mjs + pages-build.mjs
-functions/             Cloudflare Pages Functions: / 언어 리다이렉트, /api/base, /api/accuracy
+functions/             Cloudflare Pages Functions: / 언어 리다이렉트, /api/base, /api/accuracy, /api/popular(검색창 인기 종목: KV popular 순위, 엣지 60초)
 workers/cron/          cron Worker(5분마다): 종가·적중률 기록(D1), 환율 캐시(KV), 신규 종목 감지 → Deploy Hook
 tests/                 필수 단위 테스트(기준가 시각, 대표가/괴리, 검색 정렬)
 ```

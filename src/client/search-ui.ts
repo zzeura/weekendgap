@@ -1,4 +1,5 @@
-// 상단 검색창. 인덱스(지원 종목 + 전 종목)는 검색창 포커스 또는 첫 입력 때만 받는다(홈 초기 로드에 포함하지 않음). 서버 호출 없음(정적 JSON).
+// 상단 검색창. 인덱스(지원 종목 + 전 종목)는 검색창 포커스 또는 첫 입력 때만 받는다(홈 초기 로드에 포함하지 않음, 정적 JSON).
+// 빈 검색창 = 최근 검색 → 인기 종목 6개(홈은 화면의 인기 탭 목록, 다른 페이지는 자체 서버 /api/popular 세션 1회) → 초성 안내. 거래소 호출·구독 없음.
 // 선물 있는 종목(+지수)은 위, 선물 없는 종목은 회색 "선물 없음". 거래대금이 적은 종목(24h $50만 미만)은 "거래 적음". 영문명·티커·한글 별명·초성 모두 매칭.
 // 아이콘: 검색 결과·최근 검색 모두 같은 아이콘 마크업(iconHtml). 최근 검색은 저장된 값이 아니라 티커로 지원 인덱스를 다시 찾아 그린다.
 import { prepare, search, type Prepared, type SearchItem } from '../lib/search';
@@ -6,6 +7,7 @@ import { iconHtml, iconSrc } from '../lib/icon-color';
 import { get, set } from './prefs';
 import { lang as getLang } from './state';
 import { SEARCH_COPY } from '../lib/copy';
+import { pickPopular, curTicker, type PopData } from '../lib/search-pop';
 
 const MAX_RECENT = 5;
 let supported: Prepared[] = [];
@@ -26,6 +28,40 @@ export function loadIndex(): Promise<void> {
 }
 export const supportedItem = (t: string) => bySym.get(t);
 
+// 인기 종목(빈 검색창, src/lib/search-pop.ts): 홈이면 화면의 인기 탭 목록(ul#pop, 서버가 넣은 순위·순서 그대로)을 쓰고,
+// 다른 페이지는 자체 서버 /api/popular를 세션 동안 한 번만 받는다(sessionStorage). 거래소 호출 없음
+let pop: PopData | null = null;
+let popLoading: Promise<PopData | null> | null = null;
+function homePop(): PopData | null {
+  const ul = document.getElementById('pop');
+  if (!ul) return null;
+  const items: SearchItem[] = [...ul.querySelectorAll<HTMLElement>('li[data-t]')].map((li) => {
+    const a = li.querySelector<HTMLElement>('a'), name = li.querySelector('.wr-n b')?.textContent ?? li.dataset.t!;
+    return { t: li.dataset.t!, ko: name, en: name, m: li.classList.contains('m-KR') ? 'KR' : 'US', s: 1, ...(li.querySelector('.ic img') ? { i: 1 as const } : {}), ...(a?.dataset.h ? { h: a.dataset.h } : {}) };
+  });
+  return items.length ? { v: ul.dataset.v === '1' ? 1 : 0, items } : null;
+}
+export function loadPop(): Promise<PopData | null> {
+  if (pop) return Promise.resolve(pop);
+  return (popLoading ??= (async () => {
+    try { const c = JSON.parse(sessionStorage.getItem('wg:pop') || 'null'); if (c?.items?.length) return (pop = c); } catch { /* 저장소 불가 */ }
+    try {
+      const r = await fetch('/api/popular');
+      if (!r.ok) throw new Error(String(r.status));
+      const d = await r.json() as PopData;
+      if (!d?.items?.length) throw new Error('empty');
+      try { sessionStorage.setItem('wg:pop', JSON.stringify(d)); } catch { /* 저장소 불가 */ }
+      return (pop = d);
+    } catch { popLoading = null; return null; } // 못 받으면 인기 영역 없이(다음 열기 때 다시)
+  })());
+}
+/** 지금 쓸 인기 데이터: 홈 화면 목록이 6개를 채우면 그것, 아니면 받아 둔 서버 값 */
+function popNow(exclude: string[]): PopData | null {
+  const h = homePop();
+  if (h && pickPopular(h.items, exclude).length >= 6) return h;
+  return pop;
+}
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const missSent = new Set<string>();
 
@@ -38,7 +74,7 @@ export function initSearch() {
   const lang = getLang();
   const ko = lang === 'ko';
   const L = SEARCH_COPY[lang];
-  let items: Prepared[] = [];
+  let items: SearchItem[] = [];
   let sel = -1;
   let missT = 0;
 
@@ -57,11 +93,18 @@ export function initSearch() {
     a.remove();
   }
   function open(v: boolean) { dd!.hidden = !v; input!.setAttribute('aria-expanded', String(v)); }
-  function row(p: SearchItem, i: number) {
+  // 인기 한 칸: 순위 숫자 · 로고 · 종목명(가격 없음). 순위는 이 목록 안의 순서(1~6)
+  function popRow(p: SearchItem, i: number, k: number, n: number) {
+    const x = bySym.get(p.t) || p;
+    const name = (ko ? x.ko : x.en) || x.en || x.ko || x.t;
+    return `<div class="dd-i dd-p" role="option" id="ddo${i}" data-i="${i}"${x.h ? ` data-h="${esc(x.h)}"` : ''} aria-selected="${i === sel}" aria-setsize="${n}" aria-posinset="${k + 1}">`
+      + `<span class="dd-k num" aria-hidden="true">${k + 1}</span>` + iconHtml(x.t, !!x.i, 20) + `<span class="dd-n">${esc(name)}</span></div>`;
+  }
+  function row(p: SearchItem, i: number, k?: number, n?: number) {
     // 지원 종목이면 지원 인덱스의 값(아이콘 유무·헤드라인)으로 다시 그린다(최근 검색에 저장된 값을 믿지 않음)
     const x = (p.s && bySym.get(p.t)) || p;
     const name = (ko ? x.ko : x.en) || x.en || x.ko || x.t;
-    return `<div class="dd-i${x.s ? '' : ' un'}" role="option" id="ddo${i}" data-i="${i}"${x.h ? ` data-h="${esc(x.h)}"` : ''} aria-selected="${i === sel}">`
+    return `<div class="dd-i${x.s ? '' : ' un'}" role="option" id="ddo${i}" data-i="${i}"${x.h ? ` data-h="${esc(x.h)}"` : ''} aria-selected="${i === sel}"${n ? ` aria-setsize="${n}" aria-posinset="${k! + 1}"` : ''}>`
       + iconHtml(x.t, !!x.i, 20)
       + `<span class="dd-n">${esc(name)}</span><span class="dd-t">${esc(x.t)}</span><span class="dd-r">`
       + (x.l ? `<span class="dd-u">${L.low}</span>` : '')
@@ -71,16 +114,27 @@ export function initSearch() {
   function render() {
     const q = input!.value.trim();
     if (!q) {
-      items = get<Prepared[]>('wg:recent', []).filter((x) => x && x.t).map((x) => (x.s && bySym.get(x.t)) || x);
+      const recent = get<Prepared[]>('wg:recent', []).filter((x) => x && x.t).map((x) => (x.s && bySym.get(x.t)) || x);
+      const cur = curTicker(location.pathname);
+      const ex = [...recent.map((x) => x.t), ...(cur ? [cur] : [])];
+      const pd = popNow(ex);
+      const pl = pd ? pickPopular(pd.items, ex) : [];
+      items = [...recent, ...pl];
       sel = -1;
-      // 최근 검색이 없으면 그 자리에 초성 검색 안내 한 줄(최근 검색이 있으면 표시 안 함)
-      dd!.innerHTML = items.length ? `<div class="dd-h">${L.recent}</div>${items.map(row).join('')}` : `<div class="dd-tip">${L.hint}</div>`;
+      // 최근 검색(있으면) → 인기 종목 6개(2열 3줄, 받은 뒤에만: 빈 틀 없음, 최근 검색 아래에만 붙어 최근 검색 줄은 밀리지 않음) → 초성 안내(작게, 맨 아래)
+      const grp = (id: string, title: string, xs: SearchItem[], at: number, cls: string, f: (p: SearchItem, i: number, k: number, n: number) => string) =>
+        `<div role="group" aria-labelledby="${id}"><div class="dd-h" id="${id}">${title}</div><div class="${cls}">${xs.map((p, k) => f(p, at + k, k, xs.length)).join('')}</div></div>`;
+      dd!.innerHTML = (recent.length ? grp('ddh-r', L.recent, recent, 0, 'dd-l', (p, i, k, n) => row(p, i, k, n)) : '')
+        + (pl.length ? grp('ddh-p', pd!.v ? L.popV : L.popD, pl, recent.length, 'dd-g', popRow) : '')
+        + `<div class="dd-tip">${L.hint}</div>`;
+      input!.setAttribute('aria-activedescendant', '');
       open(true);
+      if (!pd) loadPop().then((d) => { if (d && document.activeElement === input && !input!.value.trim()) render(); });
       return;
     }
     items = search(all ? [...supported, ...all] : supported, q);
     sel = items.length ? 0 : -1;
-    dd!.innerHTML = items.length ? items.map(row).join('') : `<div class="dd-e">${L.none}</div>`;
+    dd!.innerHTML = items.length ? items.map((p, i) => row(p, i)).join('') : `<div class="dd-e">${L.none}</div>`;
     input!.setAttribute('aria-activedescendant', sel >= 0 ? `ddo${sel}` : '');
     open(true);
     // 결과 0건 검색어: 1.5초 멈추면 1회 기록(일별 집계, 개인정보 없음). 인덱스가 다 받아진 뒤에만
@@ -107,7 +161,14 @@ export function initSearch() {
   const warm = () => {
     if (warmed) return;
     warmed = true;
-    for (const x of get<{ t: string; s?: unknown; i?: 1 }[]>('wg:recent', [])) if (x?.t && x.i && /^[A-Z0-9.]+$/.test(x.t)) new Image().src = iconSrc(x.t);
+    const recent = get<{ t: string; s?: unknown; i?: 1 }[]>('wg:recent', []);
+    const img = (x: { t: string; i?: 1 }) => { if (x?.t && x.i && /^[A-Z0-9.]+$/.test(x.t)) new Image().src = iconSrc(x.t); };
+    recent.forEach(img);
+    // 인기 6개도(최근 검색·지금 종목을 뺀 실제로 보일 것만). 홈이면 화면 목록, 아니면 /api/popular(세션 1회)
+    const cur = curTicker(location.pathname), ex = [...recent.map((x) => x?.t), ...(cur ? [cur] : [])];
+    const h = homePop();
+    if (h && pickPopular(h.items, ex).length >= 6) pickPopular(h.items, ex).forEach(img);
+    else loadPop().then((d) => d && pickPopular(d.items, ex).forEach(img));
   };
   input.addEventListener('pointerdown', warm, { passive: true });
   input.addEventListener('mouseenter', warm, { passive: true });
@@ -133,5 +194,6 @@ export function initSearch() {
   // 입력 중(검색어가 있을 때)에는 스크롤 등으로 포커스가 빠져도 목록을 유지하고, 검색창 바깥을 누를 때 닫는다
   const close = () => { open(false); box.closest('.hd')?.classList.remove('sopen'); };
   input.addEventListener('blur', () => setTimeout(() => { if (!input.value.trim()) close(); }, 150));
-  document.addEventListener('click', (e) => { if (box.isConnected && !dd.hidden && !box.contains(e.target as Node)) close(); });
+  // 헤더 🔍 버튼(#sbtn, 좁은 폭)은 바깥이 아니다: 같은 클릭에서 common.ts가 연 목록을 바로 닫으면 같은 페이지에서 두 번째부터 검색창이 안 열린다
+  document.addEventListener('click', (e) => { if (box.isConnected && !dd.hidden && !box.contains(e.target as Node) && !(e.target as Element).closest?.('#sbtn')) close(); });
 }

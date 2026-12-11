@@ -80,3 +80,9 @@ export function krWire(from: number, w: [number, number][], days = 14): { B: num
 export function krScript(k: ReturnType<typeof krWire>): string {
   return `!function(){var n=(Date.now()-${k.B})/6e4,d=n/1440|0,m=n-d*1440,s=${JSON.stringify(k.X)}[d]||[${k.O},${k.C}],x=document.querySelector('#home .ix'),t=x.querySelector('[data-t=KR200]');(window.__wgKF=n>${k.E}||!(${k.M}>>d&1)||m<s[0]||m>=s[1])&&t&&x.prepend(t)}()`;
 }
+
+/** 검색창 인기 목록(/api/popular): 홈 인기 탭과 같은 순서를 n개까지 길게(최근 검색을 빼고 채우기 위해). kf = 한국 먼저(한국 정규장이 아닐 때) */
+export function searchPopList(pop: string[], kr: string[], fill: string[], ok: (t: string) => boolean, kf: boolean, n: number): string[] {
+  const pl = popLists(pop, kr, fill, ok, n);
+  return kf ? pl.kr : pl.us;
+}
