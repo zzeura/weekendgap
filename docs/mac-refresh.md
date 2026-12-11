@@ -9,6 +9,7 @@ GitHub Actions(미국 IP)와 Cloudflare는 바이낸스에 막혀 있어, **바�
 1. main이 아니거나, 미커밋 변경·push 안 한 커밋이 있으면 그날은 건너뜀(로그에 이유).
 2. `git pull --rebase` → 잠금 파일이 바뀌었으면 `npm ci`.
 3. `npm run refresh`의 목록 단계(`build-universe`·`build-all-symbols`). 스냅샷은 커밋하지 않는 파일이라 돌리지 않는다. 거래소 호출은 하루 1회.
+   - 메인 거래소: 다른 거래소가 서로 다른 날짜(KST) 3번 연속 30% 이상 앞설 때만 교체(`scripts/lib/head-pick.ts`). 바이낸스까지 새로 받는 실행은 맥뿐이라, 바이낸스가 낀 종목의 연속 일수는 맥 실행 날만 센다. 교체가 있으면 로그와 커밋 본문에 `메인 교체: RIVN RIVNUSDT → xyz:RIVN: 3일 연속 30% 이상 앞섬(후보÷메인 1.4·1.5·1.31)`, 후보 현황은 로그 `메인 교체 후보(연속): …`.
 4. 기준가 계산 `node scripts/mac-base.ts`(아래). 실패해도 목록 갱신은 그대로 진행(그 마감은 방문자 브라우저가 지금처럼 계산).
 5. `data/universe.json`·`retired.json`·`dexes.json`·`all-symbols.json`·`mac-base.json`이 바뀌었으면 `npm test`·typecheck 통과 후 커밋 `data: 종목 목록 갱신(맥)`(새 종목이 있으면 `— 새 종목: A, B`, 기준가도 바뀌었으면 `+ 기준가 계산(맥): …`) 또는 기준가만이면 `data: 기준가 계산(맥) — 미국 2026-12-10 97종목`·push. 바이낸스에 접속하면 `bnChecked`가 바뀌므로 정상이면 아침 커밋 1건 + 한국 기준가 커밋(16시대) 1건.
 6. 실패하면 데이터 파일을 되돌리고 push하지 않음. 실패한 날이 연속 2일이면 GitHub 이슈 "맥 종목 갱신 연속 실패"(열려 있으면 댓글). push 전 rebase 충돌이면 이번 커밋을 버리고 그날은 건너뜀.

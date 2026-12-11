@@ -19,15 +19,18 @@
 //  - 같은 티커라도 마크 가격이 그룹 중앙값과 5% 넘게 다르면 다른 기초자산으로 보고 그 거래소를 뺀다.
 import fs from 'node:fs';
 import { binanceStockContracts, getJson, metaAndAssetCtxs, perpDexs, SEC_UA } from './lib/net.ts';
+import { pickHead, headChangeText, kstDay, type HeadStreak } from './lib/head-pick.ts';
 
 type Market = 'US' | 'KR';
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number }
 // mkt = 화면 섹션(한국/미국), lst = 상장 시장(기준가·거래 시간). lst가 없으면 mkt와 같다
-// head = 헤드라인 거래소 심볼(빌드 시점 24h 거래대금 1위). bm = 기준가 근사 방식(data/base-experiment.json 실험으로 채택)
+// head = 헤드라인(메인) 거래소 심볼. 새 종목은 24h 거래대금 1위, 그 뒤엔 다른 거래소가 3일(서로 다른 날짜의 실행) 연속 30% 이상 앞설 때만 교체(scripts/lib/head-pick.ts)
+// sw = 메인 교체 후보의 연속 기록(후보·연속 일수·마지막으로 센 날짜(KST)·그날들의 거래대금 비율). 없으면 0
+// bm = 기준가 근사 방식(data/base-experiment.json 실험으로 채택). 메인 거래소와 무관하게 거래소 구성으로만 정한다
 //   'hl'  HL xyz 1분봉(미국 16:00, 한국 15:35) — 서버·브라우저 모두 조회 가능
 //   'bn'  Binance 체결가 1분봉(정규장이 끝난 순간: 미국 16:00 ET, 한국 15:30) — Binance가 서버를 막아 브라우저에서만 조회
 //   'hlx' xyz도 Binance도 없는 종목: 다른 HL dex 1분봉(오차 미측정)
-interface Stock { t: string; en: string; mkt: Market; lst?: Market; kind: 'stock' | 'etf' | 'index'; theme: string; added: string; code?: string; head?: string; bm?: 'hl' | 'bn' | 'hlx'; venues: Venue[] }
+interface Stock { t: string; en: string; mkt: Market; lst?: Market; kind: 'stock' | 'etf' | 'index'; theme: string; added: string; code?: string; head?: string; sw?: HeadStreak; bm?: 'hl' | 'bn' | 'hlx'; venues: Venue[] }
 
 const DATA = new URL('../data/', import.meta.url);
 const readJson = <T>(f: string, fallback: T): T => {
@@ -161,22 +164,19 @@ async function main() {
     g.venues = keep;
   }
 
-  // 3b) 헤드라인 거래소 = 24h 거래대금 1위. Binance를 못 보면 이전 선택 유지(없으면 HL 1위)
+  // 3b) 헤드라인(메인) 거래소: scripts/lib/head-pick.ts. 거래대금은 이번 실행에서 새로 받은 것만(Binance를 못 보면 Binance 심볼은 없음 → 그 종목은 판단 안 함)
   const vol = new Map<string, number>(hl.map((h) => [h.coin, h.vol]));
   if (binanceOk) {
     for (const x of await getJson<{ symbol: string; quoteVolume: string }[]>('https://fapi.binance.com/fapi/v1/ticker/24hr')) vol.set(x.symbol, Number(x.quoteVolume));
   }
+  const day = kstDay(Date.now());
+  const changes: string[] = [];
   for (const g of groups.values()) {
-    const prevHead = prev.stocks.find((s) => s.t === g.t)?.head;
-    const syms = g.venues.map((v) => v.sym);
-    if (!binanceOk && prevHead && syms.includes(prevHead)) g.head = prevHead;
-    else {
-      const vv = (v: Venue) => vol.get(v.sym) ?? (v.ex === 'bn' && !binanceOk ? Infinity : 0);
-      const best = [...g.venues].sort((a, b) => vv(b) - vv(a))[0];
-      const pv = prevHead ? g.venues.find((v) => v.sym === prevHead) : undefined;
-      // 오락가락 방지: 새 후보가 직전 메인보다 24h 거래대금이 20% 이상 앞설 때만 교체(근소한 차이면 직전 메인 유지)
-      g.head = pv && best && best !== pv && vv(pv) > 0 && vv(best) < vv(pv) * 1.2 ? pv.sym : best?.sym;
-    }
+    const ps = prev.stocks.find((s) => s.t === g.t);
+    const p = pickHead(g.venues, ps?.head, ps?.sw, vol, day);
+    g.head = p.head;
+    if (p.sw) g.sw = p.sw; else delete g.sw;
+    if (p.change && p.change.why !== 'new') changes.push(headChangeText(g.t, p.change));
     g.bm = g.venues.some((v) => v.dex === 'xyz') ? 'hl' : g.venues.some((v) => v.ex === 'bn') ? 'bn' : 'hlx';
   }
 
@@ -217,6 +217,10 @@ async function main() {
   console.log(`universe: US ${us} · KR ${kr} · retired ${Object.keys(retired).length} · dexes ${dexes.map((d) => d.name).join(',')}`);
   console.log(`skipped(비주식·미분류): ${[...skipped].sort().join(' ')}`);
   console.log(`프리IPO·상장 미확인(제외): ${[...preIpo].sort().join(' ') || '없음'}`);
+  const streaks = next.filter((s) => s.sw && !retired[s.t]).map((s) => `${s.t}→${s.sw!.to} ${s.sw!.n}일(${s.sw!.r.join('·')})`);
+  console.log(`메인 교체 후보(연속): ${streaks.join(' ') || '없음'}`);
+  // "메인 교체: " 줄은 커밋 메시지에 그대로 들어간다(scripts/mac-refresh.sh, .github/workflows/refresh-symbols.yml)
+  for (const c of changes) console.log(`메인 교체: ${c}`);
   if (!binanceOk) process.exit(3);
 }
 

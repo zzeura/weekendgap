@@ -50,7 +50,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
 
       <h2 id="formula">가격(헤드라인)과 등락률</h2>
       <ul>
-        <li><b>가격 = 각 거래소 최근 체결가</b>예요. 그 종목의 <b>24시간 거래대금 1위 거래소</b>(메인 거래소) 앱·웹 화면에 크게 보이는 값과 같은 종류를 가공 없이 그대로 보여 줘요: Binance는 최근 체결가, Hyperliquid는 화면 상단의 Mark 가격(체결가·호가·오라클로 정해지는 값). 화면에 "바이낸스 기준"처럼 거래소를 적어요. 헤드라인은 종목 목록을 만들 때 정해요.</li>
+        <li><b>가격 = 각 거래소 최근 체결가</b>예요. 그 종목의 <b>메인 거래소</b> 앱·웹 화면에 크게 보이는 값과 같은 종류를 가공 없이 그대로 보여 줘요: Binance는 최근 체결가, Hyperliquid는 화면 상단의 Mark 가격(체결가·호가·오라클로 정해지는 값). 화면에 "바이낸스 기준"처럼 거래소를 적어요. 메인 거래소는 종목 목록을 만들 때 24시간 거래대금으로 정해요. 한 번 정한 메인은 다른 거래소가 <b>서로 다른 날 3번 연속 30% 이상</b> 앞설 때만 바꿔요(하루치 거래대금만 보고 날마다 바뀌면 등락률의 잣대가 날마다 달라지기 때문). 메인 계약이 상장폐지·거래 중지되면 바로 바꿔요.</li>
         <li>헤드라인 거래소 연결이 끊기면 다음 순위 거래소로 잠시 바꾸고 "(임시)"를 붙여요.</li>
         <li>다른 거래소 가격은 거래소별 표에 "헤드라인 대비 %"로 보여 주고, 어느 한 곳이라도 {(DIVERGENCE_THRESHOLD * 100).toFixed(1)}% 넘게 차이 나면 "거래소 간 가격 차이 큼" 배지를 달아요.</li>
         <li><b>등락률 = 정규장이 끝난 순간의 선물 가격(종가 · 추정) 대비</b>예요(메인 거래소 지금 가격 ÷ 기준가 − 1). 거래소 앱의 24시간 변동률과 다를 수 있어요. 차트·목록·관심종목·검색·정확도 기록 모두 같은 헤드라인 기준이에요.</li>
@@ -131,7 +131,7 @@ const nUS = liveStocks.filter((s) => s.mkt === 'US').length, nKR = liveStocks.fi
       <p>Hyperliquid HIP-3 dexes ({dexList}) and Binance USDⓈ-M contracts with <code>contractType = TRADIFI_PERPETUAL</code> and <code>underlyingType</code> EQUITY or KR_EQUITY. {nUS} US and {nKR} Korean tickers.</p>
       <p>Ticker logos are provided by <a href="https://logo.dev" rel="noopener" target="_blank">Logo.dev</a>. Each logo belongs to its company and is used only to identify the ticker. We remove any logo at the rights holder's request; please open an issue on our <a href="https://github.com/zzeura/weekendgap/issues" rel="noopener" target="_blank">GitHub repository</a>.</p>
       <h2 id="formula">Formula</h2>
-      <p>Price = each exchange's latest trade, the same number its app shows in the header (Binance: last trade; Hyperliquid: the header Mark price), from the top-24h-volume exchange. Change = price now / base − 1, where base is the futures price at the moment the last regular session ended; it can differ from the exchange app's 24h change. Indices are shown in points.</p>
+      <p>Price = each exchange's latest trade, the same number its app shows in the header (Binance: last trade; Hyperliquid: the header Mark price), from the main exchange. The main exchange is picked by 24h volume when the stock list is built, and is changed only when another exchange leads it by 30% or more on 3 runs on different days in a row (or right away if its contract is delisted or halted), so the yardstick for the change does not flip day to day. Change = price now / base − 1, where base is the futures price at the moment the last regular session ended; it can differ from the exchange app's 24h change. Indices are shown in points.</p>
       <h2 id="metrics">Exchange table</h2>
       <p>The exchange table on each stock page shows each venue separately (not combined): 24h volume, and vs main = that venue's futures price ÷ the main venue's futures price − 1.</p>
       <h2 id="base">Base price (estimated close)</h2>

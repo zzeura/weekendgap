@@ -120,7 +120,8 @@ fi
 # ── 3) 종목 갱신(거래소 호출: 여기서부터 오늘 1회로 기록). 오늘 이미 했으면(기준가만 하러 온 실행) 건너뜀
 if [ $UNIV = 1 ]; then
 stamp "run"
-node scripts/build-universe.ts; u=$?
+UOUT="$STATE/universe.out"   # "메인 교체: …" 줄을 커밋 메시지에 넣으려고 남김
+node scripts/build-universe.ts 2>&1 | tee "$UOUT"; u=${PIPESTATUS[0]}
 case $u in
   0) ;;
   3) fail "build-universe: 맥에서도 바이낸스에 접속하지 못함(종료 코드 3)" ;;
@@ -183,7 +184,11 @@ if ! git diff --quiet -- "$BASE_FILE"; then
 fi
 log "커밋: $msg"
 git add -- "${ALL_FILES[@]}"
-git commit -q -m "$msg" || fail "git commit 실패"
+# 메인 거래소가 바뀐 종목(scripts/lib/head-pick.ts): 종목·이전 메인·새 메인·연속 3일의 거래대금 비율을 커밋 본문에
+heads=""
+[ $UNIV = 1 ] && heads=$(grep -o '메인 교체: .*' "$UOUT" 2>/dev/null)
+if [ -n "$heads" ]; then log "$heads"; git commit -q -m "$msg" -m "$heads" || fail "git commit 실패"
+else git commit -q -m "$msg" || fail "git commit 실패"; fi
 
 # ── 5) push. 그사이 GitHub 작업이 먼저 push했으면 rebase 후 다시. 충돌이면 내 커밋을 버리고 그날은 건너뜀
 if ! git push -q origin main; then

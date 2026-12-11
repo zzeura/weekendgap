@@ -96,7 +96,7 @@ export function stockIntro(s: StockVM, lang: Lang): { h: string; p: string[] } {
   }
   const what = ko ? (s.kind === 'etf' ? '가격이' : '주가가') : s.kind === 'etf' ? 'price' : 'share price';
   const venues = nVen > 1
-    ? (ko ? `${nVen}곳의 해외 거래소 중 거래대금이 가장 큰 ${venue} 가격이 기준이에요.` : `Of ${nVen} offshore venues, it follows ${venue}, the one with the largest 24h volume.`)
+    ? (ko ? `${nVen}곳의 해외 거래소 중 거래대금으로 정한 메인 거래소 ${venue}의 가격이 기준이에요.` : `Of ${nVen} offshore venues, it follows ${venue}, the main venue chosen by 24h volume.`)
     : (ko ? `지금은 ${venue} 한 곳에서 거래돼요.` : `It currently trades on ${venue} only.`);
   const thinNote = thin ? (ko ? ' 거래가 적은 종목이라 몇 건의 주문으로도 가격이 크게 움직일 수 있어요.' : ' Trading is thin, so a few orders can move the price a lot.') : '';
   if (ko) {
@@ -200,12 +200,12 @@ export function stockSource(s: StockVM, lang: Lang): string[] {
   const where = ko ? `거래되는 곳(계약 이름): ${list}.` : `Where it trades (contract): ${list}.`;
   return ko
     ? [
-      `${name}의 대표 가격은 메인 거래소인 ${venue}의 ${head.sym} 무기한 선물 가격이에요.${others > 0 ? ` 다른 해외 거래소 ${others}곳에서도 함께 거래되고, 그중 24시간 거래대금이 가장 큰 곳을 메인으로 써요.` : ' 지금은 이 거래소 한 곳에서만 거래돼요.'}`,
+      `${name}의 대표 가격은 메인 거래소인 ${venue}의 ${head.sym} 무기한 선물 가격이에요.${others > 0 ? ` 다른 해외 거래소 ${others}곳에서도 함께 거래되고, 메인은 24시간 거래대금으로 정하고, 한 번 정하면 다른 곳이 며칠 연속 크게 앞설 때만 바꿔요.` : ' 지금은 이 거래소 한 곳에서만 거래돼요.'}`,
       bn ? '바이낸스 가격은 가장 최근에 체결된 가격이고, 체결 시각을 함께 보여줘요.' : '하이퍼리퀴드 가격은 거래소 화면 상단의 Mark 가격이에요(체결가·호가·오라클로 정해지는 값).',
       where,
     ]
     : [
-      `The headline ${name} price is the ${head.sym} perpetual futures price on ${venue}, the main venue.${others > 0 ? ` It also trades on ${others} other offshore venue${others > 1 ? 's' : ''}; the one with the largest 24h volume is used as main.` : ' It currently trades on this venue only.'}`,
+      `The headline ${name} price is the ${head.sym} perpetual futures price on ${venue}, the main venue.${others > 0 ? ` It also trades on ${others} other offshore venue${others > 1 ? 's' : ''}; the main venue is picked by 24h volume and changes only when another venue stays well ahead for several days in a row.` : ' It currently trades on this venue only.'}`,
       bn ? 'On Binance, the price is the latest trade, shown with its trade time.' : 'On Hyperliquid, the price is the header Mark price (set from trades, the order book and the oracle).',
       where,
     ];

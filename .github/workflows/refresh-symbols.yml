@@ -120,7 +120,10 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: refresh symbols $(date -u +%F)"
+          # 메인 거래소 교체(scripts/lib/head-pick.ts, 이 작업은 바이낸스를 못 받아 바이낸스가 낀 종목은 판단하지 않음)가 있으면 본문에
+          heads=$(grep -o '메인 교체: .*' universe.log || true)
+          if [ -n "$heads" ]; then git commit -m "chore: refresh symbols $(date -u +%F)" -m "$heads"
+          else git commit -m "chore: refresh symbols $(date -u +%F)"; fi
           git push
 
       # 바이낸스 목록은 맥 예약 작업만 갱신한다(data/universe.json bnChecked = 바이낸스에 실제로 접속한 마지막 시각).

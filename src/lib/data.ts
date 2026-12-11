@@ -28,7 +28,7 @@ export interface VenueQuote extends Venue, VenueSnap {}
 export interface StockVM extends Stock {
   ko: string; aliases: string[];
   quotes: VenueQuote[];
-  /** 헤드라인 거래소(24h 거래대금 1위)와 그 마크가 */
+  /** 헤드라인(메인) 거래소(거래대금으로 정하고 3일 연속 30% 이상 앞설 때만 교체, scripts/lib/head-pick.ts)와 그 마크가 */
   headSym: string | null; headVenue: VenueQuote | null;
   rep: number | null; chg: number | null; vol: number;
   /** 기준가 근사 방식과 표시용 실측 평균 오차(data/close-check.json, src/lib/base-err.ts). hlx는 미측정(null) */
