@@ -66,6 +66,12 @@ import { VLOG_LS } from '../../lib/visit';
   <p class="adm-dev" id="devst" aria-live="polite">{A.devOn}</p>
   <p class="adm-dev" id="retr" hidden></p>
   <h1>{A.appName}</h1>
+  <section class="adm-c"><h2>{A.now}</h2>
+    <p class="adm-big num sk" id="nw" aria-live="polite"><i class="adm-dot off" id="dot"></i><span id="n">00</span></p>
+    <p class="adm-msg" id="ex" hidden></p>
+    <p class="adm-msg" id="msg" hidden></p>
+    <div class="adm-5m"><svg id="g5" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true"></svg><div class="adm-ax"><span id="l5">{A.recent}</span><span>지금</span></div></div>
+  </section>
   <section class="adm-c"><label class="adm-sw" for="exsw">{A.exSw}<input type="checkbox" id="exsw" checked /></label><p class="adm-def">{A.exSwNote}</p><p class="adm-def">{A.exSwKeep}</p><p class="adm-def" id="vex"></p></section>
   <section class="adm-c"><h2>{A.today}</h2>
     <div class="adm-kp num" id="vkp"><div><span>{A.visitors}</span><b class="sk">00</b></div><div><span>{A.visits}</span><b class="sk">00</b></div><div><span>{A.avg}</span><b class="sk">0.0</b></div><div><span>{A.newRate}</span><b class="sk">00%</b></div></div>
@@ -78,12 +84,6 @@ import { VLOG_LS } from '../../lib/visit';
   <section class="adm-c"><h2>{A.days30}</h2><table class="adm-t num" id="v30"></table><p class="adm-def">{A.defDays30}</p></section>
   <section class="adm-c"><h2>{A.data}</h2><ul class="adm-ls adm-st" id="vds"></ul></section>
   <p class="adm-sub">{A.liveHead}</p>
-  <section class="adm-c"><h2>{A.now}</h2>
-    <p class="adm-big num sk" id="nw" aria-live="polite"><i class="adm-dot off" id="dot"></i><span id="n">00</span></p>
-    <p class="adm-msg" id="ex" hidden></p>
-    <p class="adm-msg" id="msg" hidden></p>
-    <div class="adm-5m"><svg id="g5" viewBox="0 0 60 40" preserveAspectRatio="none" aria-hidden="true"></svg><div class="adm-ax"><span id="l5">{A.recent}</span><span>지금</span></div></div>
-  </section>
   <section class="adm-c"><h2>{A.peak}</h2><p class="adm-pk num"><span id="pk">—</span><small id="pkt"></small></p></section>
   <section class="adm-c"><h2>{A.pages}</h2><ul class="adm-ls" id="top"></ul></section>
   <section class="adm-c"><h2>{A.refs}</h2><ul class="adm-ls adm-rf" id="refs"></ul></section>
