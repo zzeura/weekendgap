@@ -6,7 +6,7 @@
 //  - 웹소켓: 연결 수, 구독·해제 메시지 수(Binance SUBSCRIBE/UNSUBSCRIBE, Hyperliquid subscribe/unsubscribe), 끝날 때 구독 중인 스트림
 //  - 자체 서버: /api/* 요청 수(sendBeacon 포함), 종목 페이지 HTML 미리 받기 수
 //  - 화면 갱신 콜백 호출 수(스토어 리스너 호출, window.__wgS.n)
-// 속도(ms, 진입은 탐색 시작부터, 사이트 내 이동은 누른 순간부터): 첫 가격, 체결 시각 표시, 실시간 카드 8줄, 호가 줄, 체결 메시지 → 큰 가격 반영 지연(중앙값)
+// 속도(ms, 진입은 탐색 시작부터, 사이트 내 이동은 누른 순간부터): 첫 가격, 체결 시각 표시, 실시간 카드 줄 전부(rows8: 키 이름은 예전 8줄 그대로, 지금 6줄), 호가 줄, 체결 메시지 → 큰 가격 반영 지연(중앙값)
 // 가짜 거래소: REST 응답 100ms. Binance aggTrade 1초마다(헤드라인 가격이 바뀜)·@ticker 2초·miniTicker 2초·markPrice 1초, bookTicker는 구독 직후 1번(조용한 호가),
 //   LIST_SUBSCRIPTIONS 응답. Hyperliquid activeAssetCtx 1초마다(마크가는 3초마다 바뀌고 오라클·펀딩은 매번 바뀜)·trades 1초·l2Book 0.5초
 // 시간이 긴 구간(60초·10분)은 page.clock으로 앞당긴다(가짜 거래소 타이머도 같은 시계)
@@ -128,7 +128,7 @@ const stub = (BNS) => {
     }
     const bt = document.getElementById('btm');
     if (bt && !bt.hidden && /\d/.test(document.getElementById('btt')?.textContent ?? '')) mark('tt');
-    if ([...document.querySelectorAll('.tc-i')].filter((e) => !e.querySelector('.sk') && /\d\d:\d\d:\d\d/.test(e.textContent)).length === 8) mark('rows8');
+    { const ri = document.querySelectorAll('.tc-i'); if (ri.length && [...ri].filter((e) => !e.querySelector('.sk') && /\d\d:\d\d:\d\d/.test(e.textContent)).length === ri.length) mark('rows8'); } // 카드 줄 전부(6줄, 예전 8줄) 채움
     const ba = document.getElementById('tcba');
     if (ba && !ba.classList.contains('sk') && /\d/.test(ba.textContent)) mark('book');
     const wl = document.querySelectorAll('.wl .wr .wr-p .px:not(.sk)');
@@ -202,12 +202,13 @@ async function poll(p, t0, url, ms = 4000) {
       return {
         px: !!px && !px.classList.contains('sk') && /\d/.test(px.textContent),
         tt: !!bt && !bt.hidden && /\d/.test(document.getElementById('btt')?.textContent ?? ''),
-        rows8: [...document.querySelectorAll('.tc-i')].filter((e) => !e.querySelector('.sk') && /\d\d:\d\d:\d\d/.test(e.textContent)).length === 8,
+        rows8: (() => { const ri = document.querySelectorAll('.tc-i'); return ri.length > 0 && [...ri].filter((e) => !e.querySelector('.sk') && /\d\d:\d\d:\d\d/.test(e.textContent)).length === ri.length; })(),
         book: !!ba && !ba.classList.contains('sk') && /\d/.test(ba.textContent),
+        noBook: !ba, // 호가 줄이 없는 화면(2026-12-12부터): 기다리지 않는다
       };
     }, url).catch(() => null);
-    if (s) for (const k in s) if (s[k] && got[k] == null) got[k] = Date.now() - t0;
-    if (s && Object.keys(got).length === 4) break;
+    if (s) for (const k in s) if (k !== 'noBook' && s[k] && got[k] == null) got[k] = Date.now() - t0;
+    if (s && got.px != null && got.tt != null && got.rows8 != null && (got.book != null || s.noBook)) break;
     await p.waitForTimeout(20);
   }
   return { px: got.px ?? null, tt: got.tt ?? null, rows8: got.rows8 ?? null, book: got.book ?? null };

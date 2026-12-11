@@ -252,7 +252,7 @@ html[data-theme=light] .tabs button[aria-pressed=true]{color:var(--badge-tx)}
 .tc-bar i{flex:1 1 0;min-width:0;border-radius:2px;background:var(--up)}.tc-bar i+i{background:var(--down)}
 .tc-bar.sk i{background:transparent}
 .tc-l{margin:8px 16px 0}
-.tc-hd,.tc-i{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;height:24px;align-items:center;font-size:12px;white-space:nowrap}
+.tc-hd,.tc-i{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;height:20px;align-items:center;font-size:12px;white-space:nowrap}
 .tc-hd{color:var(--lb)}
 .tc-hd>span+span,.tc-i span{text-align:right}
 .tc-i>*{overflow:hidden;text-overflow:ellipsis}

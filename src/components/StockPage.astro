@@ -131,16 +131,26 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
                 <a href={`/${lang}/methodology#base`}>{ko ? '가격 안내 →' : 'How prices work →'}</a>
               </div>
             </div>
-            <div class="rg num" id="rg" hidden>
-              <p class="rg-t" id="rgt">&nbsp;</p>
-              <div class="rg-b" aria-hidden="true"><i id="rgd"></i></div>
-            </div>
             {/* 한 줄 요약(장 상태 · 다음 세션). 누르면 아래 "거래 시간" 카드로 */}
             <a class="nxs" id="nxs" href="#h-nx">{sessionSummary(lst, now, lang)}</a>
           </Fragment>
         )}
       </section>
 
+
+      {!s.retired && head && (
+        /* 실시간 거래(메인 거래소 한 곳): 제목·거래소 · 열 제목 · 체결 6줄. 가격 바로 아래(종목 상세를 열자마자 움직이는 체결), 차트는 그 아래. 높이 고정(CLS 0), 첫 값 전 빈 틀. 채우기는 client/tape.ts(동적 import) */
+        <section class="card tc" id="tc" aria-labelledby="h-tc" data-ex={head.ex}>
+          <div class="tc-h">
+            <h2 class="ct" id="h-tc">{tc.title}<button class="ti" type="button" data-tip="tape" aria-label={tc.infoLabel}>ⓘ</button></h2>
+            <span class="tc-src">{venueShort(head, lang, dupEx(s.quotes, head.ex))} {tc.fut}</span>
+          </div>
+          <div class="tc-l num" id="tcl">
+            <p class="tc-hd">{isIdx ? <span>{tc.px('')}</span> : <span><span class="c-usd">{tc.px('$')}</span><span class="c-krw">{tc.px(ko ? '원' : '₩')}</span></span>}<span>{tc.qty}</span><span>{tc.time}</span></p>
+            {Array.from({ length: 6 }, () => <p class="tc-i"><b class="sk">00.00</b><span class="sk">0.00</span><span class="sk">00:00:00</span></p>)}
+          </div>
+        </section>
+      )}
 
       {!s.retired && (
         <section class="card ch" id="ch" aria-label={ko ? '차트' : 'Chart'}>
@@ -153,25 +163,6 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
             <canvas class="sp-c" id="spark" role="img" aria-label={ko ? '가격 차트, 점선은 기준가' : 'Price chart, dashed line = base'}></canvas>
             <div class="sp-tip num" id="sptip" hidden></div>
             <p class="sp-wait">{ko ? '차트 준비 중' : 'Chart not ready'}</p>
-          </div>
-        </section>
-      )}
-
-      {!s.retired && head && (
-        /* 실시간 거래(메인 거래소 한 곳): 호가 한 줄 · 최근 5분 매수·매도 비중 · 체결 8줄. 높이 고정(CLS 0), 첫 값 전 스켈레톤. 채우기는 client/tape.ts(동적 import) */
-        <section class="card tc" id="tc" aria-labelledby="h-tc" data-ex={head.ex}>
-          <div class="tc-h">
-            <h2 class="ct" id="h-tc">{tc.title}<button class="ti" type="button" data-tip="tape" aria-label={tc.infoLabel}>ⓘ</button></h2>
-            <span class="tc-src">{venueShort(head, lang, dupEx(s.quotes, head.ex))} {tc.fut}</span>
-          </div>
-          <p class="tc-q num" id="tcq"><span class="sk" id="tcba">{tc.bid} 00.00 · {tc.ask} 00.00</span><span class="sk" id="tcsp">{tc.spread} 0.00%</span></p>
-          <div class="tc-w" id="tcw">
-            <p class="tc-r"><span class="up sk" id="tcb">{tc.buy} 00%</span><span class="tc-m sk" id="tcm">{tc.win(5)} · {tc.n(0)}</span><span class="down sk" id="tcs">{tc.sell} 00%</span></p>
-            <div class="tc-bar sk" aria-hidden="true"><i id="tcbb"></i><i id="tcsb"></i></div>
-          </div>
-          <div class="tc-l num" id="tcl">
-            <p class="tc-hd">{isIdx ? <span>{tc.px('')}</span> : <span><span class="c-usd">{tc.px('$')}</span><span class="c-krw">{tc.px(ko ? '원' : '₩')}</span></span>}<span>{tc.qty}</span><span>{tc.time}</span></p>
-            {Array.from({ length: 8 }, () => <p class="tc-i"><b class="sk">00.00</b><span class="sk">0.00</span><span class="sk">00:00:00</span></p>)}
           </div>
         </section>
       )}

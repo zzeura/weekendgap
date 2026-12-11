@@ -1,11 +1,13 @@
-// 회귀 확인(수동, 로컬 빌드 전용): "실시간 거래" 카드가 진입 경로와 상관없이 REST 최근 체결로 바로 채워지는지 실제 ClientRouter 이동으로.
+// 회귀 확인(수동, 로컬 빌드 전용): "실시간 거래" 카드(체결 6줄)가 진입 경로와 상관없이 REST 최근 체결로 바로 채워지고, 숨김 복귀·재연결·이동 뒤 비지 않는지 실제 ClientRouter 이동으로.
 //   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-tape-nav.mjs [A B C D]
 // - dist를 로컬에서 띄우고(운영 사이트를 열지 않음 → wg_internal 표시 불필요) 거래소 fetch·WebSocket을 가짜로 바꾼다(바이낸스 REST 호출 없음)
 // - 종목 페이지 응답을 600ms 늦춰 실제처럼 "검색 결과를 누르는 순간 미리 부른 REST가 이전 페이지에서 도착"하게 만든다(2026-12 버그 재현 조건)
-// - 경로: 직접 진입, 종목 → 검색 → 종목, 5초 안 재진입, 홈 → 검색 → 종목, 숨김 복귀. 각각 카드 8줄 + 최근 5분 집계 10건 이상(REST 묶음이 들어감)을 확인
+// - 경로: 직접 진입, 종목 → 검색 → 종목, 5초 안 재진입, 홈 → 검색 → 종목, 숨김 복귀. 각각 카드 6줄이 모두 채워지는지(REST 묶음이 들어감)
 // - 숨김 복귀 시간순(가짜 시계 page.clock): 40초(구독 없는 소켓 30초 규칙으로 닫힘)·10분(5분 넘게 숨김 → 닫힘) 숨겼다가 복귀.
-//   집계 줄을 100ms마다 기록해 1초 안에 "최근 N분 · n건"(n ≥ 10)으로 복원되는지, 그 전에 "체결 없음" 단정 문구가 한 번도 안 보이는지,
-//   진입 1회에 호가 REST(ticker/bookTicker)가 한 번만 나가는지 확인. 복귀 때 소켓 다시 연결은 800ms(휴대폰처럼 REST 150ms보다 늦게: 2026-12 버그 재현 조건)
+//   채워진 줄 수를 100ms마다 기록해 한 번도 0이 되지 않는지, 1초 안에 첫 줄이 복귀 보정 묶음의 최근 체결(10초 안)로 바뀌는지. 진입·복귀의 호가 REST(ticker/bookTicker) 횟수도 적는다.
+//   복귀 때 소켓 다시 연결은 800ms(휴대폰처럼 REST 150ms보다 늦게: 2026-12 버그 재현 조건)
+// - 불변 조건(경로마다 100ms 간격): 한 번 채워진 줄이 다시 비지 않음, 바이낸스 메인은 큰 가격 = 첫 줄 가격(같은 체결). 새로고침(바이낸스 소켓이 늦음·빠름),
+//   숨김 3초·20초 복귀, 보이는 중 재연결, 홈 목록 행 진입, 종목 → 종목, 메인 거래소가 다른 종목(하이퍼리퀴드 메인 GME)으로 이동·되돌아오기
 // playwright가 필요하다(클라우드 세션엔 설치돼 있음. 맥: npx playwright@latest 또는 전역 설치)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -51,7 +53,7 @@ const stub = () => {
         }
       }, 500);
     }
-    send(m) { const x = JSON.parse(m); if (x.method === 'SUBSCRIBE') x.params.forEach((k) => this.subs.add(k)); if (x.method === 'UNSUBSCRIBE') x.params.forEach((k) => this.subs.delete(k)); if (x.subscription?.type === 'activeAssetCtx') setTimeout(() => this.onmessage?.({ data: JSON.stringify({ channel: 'activeAssetCtx', data: { coin: x.subscription.coin, ctx: { markPx: '20', oraclePx: '20', funding: '0', dayNtlVlm: '1' } } }) }), 20); }
+    send(m) { const x = JSON.parse(m); if (x.method === 'SUBSCRIBE') x.params.forEach((k) => this.subs.add(k)); if (x.method === 'UNSUBSCRIBE') x.params.forEach((k) => this.subs.delete(k)); if (x.subscription?.type === 'trades') { const c = x.subscription.coin, tr = (n) => this.readyState === 1 && this.onmessage?.({ data: JSON.stringify({ channel: 'trades', data: Array.from({ length: n }, (_, i) => ({ coin: c, side: i % 2 ? 'A' : 'B', px: '20.00', sz: '1', time: Date.now() - i * 1000, tid: gid++, hash: '0x' })) }) }); setTimeout(() => tr(10), 20); this.hlT ??= setInterval(() => tr(1), 1000); } if (x.subscription?.type === 'activeAssetCtx') setTimeout(() => this.onmessage?.({ data: JSON.stringify({ channel: 'activeAssetCtx', data: { coin: x.subscription.coin, ctx: { markPx: '20', oraclePx: '20', funding: '0', dayNtlVlm: '1' } } }) }), 20); }
     close() { this.readyState = 3; this.onclose?.({}); }
     addEventListener() {}
   };
@@ -64,12 +66,12 @@ await ctx.route(/\/(ko|en)\/stock\/[A-Z0-9]+(\?.*)?$/, async (r) => { await new 
 const p = await ctx.newPage();
 const errs = [];
 p.on('pageerror', (e) => errs.push(e.message));
-// 채워진 줄 = 스켈레톤(.sk, 자리 글자 00:00:00)이 아니고 시각이 있는 줄. 집계 = "최근 N분 · n건"의 n(REST 묶음이 들어가면 10건 이상)
+// 채워진 줄 = 스켈레톤(.sk, 자리 글자 00:00:00)이 아니고 시각이 있는 줄
 const state = () => p.evaluate(() => ({
   rows: [...document.querySelectorAll('.tc-i')].filter((e) => !e.querySelector('.sk') && /\d\d:\d\d:\d\d/.test(e.textContent)).length,
-  agg: document.getElementById('tcm')?.classList.contains('sk') ? 0 : +(document.getElementById('tcm')?.textContent.match(/(\d+)(건| trades)/)?.[1] ?? 0),
+  all: document.querySelectorAll('.tc-i').length,
 }));
-const waitRows = async (t0) => { let x = { rows: 0, agg: 0 }; while (Date.now() - t0 < 5000 && ((x = await state()).rows < 8 || x.agg < 10)) await p.waitForTimeout(50); return { ...x, ms: Date.now() - t0 }; };
+const waitRows = async (t0) => { let x = { rows: 0, all: 0 }; while (Date.now() - t0 < 5000 && ((x = await state()).rows < 6)) await p.waitForTimeout(50); return { ...x, ms: Date.now() - t0 }; };
 const search = async (t) => {
   if (await p.locator('#sbtn').isVisible()) await p.click('#sbtn');
   await p.fill('.sr-in', t);
@@ -98,7 +100,6 @@ await p.waitForURL('**/ko');
 await p.waitForTimeout(1500);
 res.push([`홈 → 검색 → ${D}`, await search(D)]);
 await vis(true); await p.waitForTimeout(7000); await vis(false);
-// 복귀 보정 REST가 집계(최근 5분 건수)를 다시 채우는지: 숨김 동안 놓친 사이를 묶음이 메워야 한다
 res.push(['숨김 복귀', await waitRows(Date.now())]);
 
 // ── 숨김 복귀 시간순(가짜 시계). 소켓 열림 30ms, REST 150ms(위 가짜 거래소 그대로)
@@ -111,12 +112,17 @@ const res2 = [];
   await q.clock.install();
   await q.goto(`http://localhost:${PORT}/ko/stock/${A}`);
   await q.waitForFunction(() => !!document.getElementById('tc'));
-  await q.evaluate(() => document.getElementById('tc').scrollIntoView({ block: 'center', behavior: 'instant' }));
   await q.waitForTimeout(3000);
   const bt0 = await q.evaluate(() => (window.__bt ?? []).length);
-  res2.push([`진입 1회 bookTicker REST`, bt0, bt0 === 1]);
+  res2.push([`진입 1회 bookTicker REST(참고)`, bt0, true]);
   const vis2 = (h) => q.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);
-  const line = () => q.evaluate(() => { const m = document.getElementById('tcm'); return m.classList.contains('sk') ? '(스켈레톤)' : m.textContent; });
+  // 채워진 줄 수, 첫 줄 시각이 지금(가짜 시계)보다 몇 초 전인지
+  const look = () => q.evaluate(() => {
+    const rs = [...document.querySelectorAll('.tc-i')].filter((e) => !e.querySelector('.sk') && /\d\d:\d\d:\d\d/.test(e.textContent));
+    const t = rs[0]?.textContent.match(/(\d\d):(\d\d):(\d\d)/);
+    const kst = (Date.now() / 1000 + 9 * 3600) % 86400;
+    return { n: rs.length, age: t ? Math.round(((kst - (+t[1] * 3600 + +t[2] * 60 + +t[3])) + 86400) % 86400) : null };
+  });
   for (const [name, ms] of [['30초 넘게 본 뒤 40초 숨김', 40_000], ['10분 숨김', 600_000]]) {
     await q.waitForTimeout(500);
     await vis2(true);
@@ -124,51 +130,63 @@ const res2 = [];
     await q.evaluate(() => { window.__wsDelay = 800; });
     const t0 = Date.now();
     await vis2(false);
-    const tl = []; let prev = null, okAt = null, bad = false;
+    const tl = []; let prev = null, okAt = null, empty = false, last = null;
     while (Date.now() - t0 < 3500) {
-      const s = await line(), dt = Date.now() - t0;
-      if (s !== prev) { tl.push(`${dt}ms ${s}`); prev = s; }
-      if (/없음|No trades/.test(s)) bad = true;
-      const n = +(s.match(/(\d+)(건| trades)/)?.[1] ?? 0);
-      if (okAt === null && n >= 10) okAt = dt;
+      const s = await look(), dt = Date.now() - t0, k = `${s.n}줄 첫줄 ${s.age}초 전`;
+      if (k !== prev) { tl.push(`${dt}ms ${k}`); prev = k; }
+      if (s.n === 0) empty = true;
+      if (okAt === null && s.n === 6 && s.age !== null && s.age < 10) okAt = dt;
+      last = s;
       await q.waitForTimeout(100);
     }
     const n2 = await q.evaluate(() => (window.__bt ?? []).length);
-    res2.push([`${name} → 복귀`, { 복원ms: okAt, 단정문구: bad, bookTicker누적: n2, 시간순: tl }, okAt !== null && okAt <= 1000 && !bad && +(prev.match(/(\d+)(건| trades)/)?.[1] ?? 0) >= 10]); // 복원 뒤 재연결이 다시 지우지 않았는지(마지막 상태)
+    res2.push([`${name} → 복귀`, { 복원ms: okAt, 빈상태: empty, bookTicker누적: n2, 시간순: tl }, okAt !== null && okAt <= 1000 && !empty && last.n === 6]);
   }
   await c2.close();
 }
-// ── 불변 조건: 줄에 최근 N분 안의 체결이 있으면 집계 자리에 "최근 N분 체결 없음"이 나오면 안 된다(2026-12-10 운영 IONQ 증상).
-//    체결 스트림이 조용한 종목(진입 뒤 새 체결 없음, IONQ처럼)으로 경로마다 100ms 간격으로 화면을 본다
+// ── 불변 조건(100ms 간격): 한 번 채워진 뒤 줄이 비면(채워진 줄 0) 위반, 바이낸스 메인은 큰 가격 글자 = 첫 줄 가격 글자(통화 기호만 뺀 값)
 const res3 = [];
 {
   const c3 = await b.newContext({ viewport: { width: 390, height: 900 } });
   await c3.addInitScript(stub);
   await c3.addInitScript(() => {
-    window.__aggP = 0; // 스트림 체결 없음(REST 묶음만)
-    window.__viol = []; window.__none = 0;
+    window.__aggP = 0; // 스트림 체결 없음(REST 묶음만): 체결이 뜸한 종목
+    window.__viol = []; window.__seen = false;
     setInterval(() => {
-      const m = document.getElementById('tcm');
-      const x = m && !m.classList.contains('sk') ? m.textContent.match(/최근 (\d+)분 체결 없음|No trades in the last (\d+) min/) : null;
-      if (!x) return;
-      window.__none++;
-      const N = +(x[1] ?? x[2]);
-      const kst = (Date.now() / 1000 + 9 * 3600) % 86400;
-      for (const e of document.querySelectorAll('.tc-i')) {
-        const t = e.textContent.match(/(\d\d):(\d\d):(\d\d)/);
-        if (!t || e.querySelector('.sk')) continue;
-        const age = (kst - (+t[1] * 3600 + +t[2] * 60 + +t[3]) + 86400) % 86400;
-        if (age < N * 60) { window.__viol.push(`${m.textContent} · 줄 ${t[0]}(${Math.round(age)}초 전)`); break; }
-      }
+      const tc = document.getElementById('tc');
+      if (tc !== window.__tc) { window.__tc = tc; window.__seen = false; } // 새 페이지의 카드는 빈 틀부터(이동 뒤 첫 채움 시간은 위 waitRows가 잰다)
+      if (!tc) return;
+      const n = [...document.querySelectorAll('.tc-i')].filter((e) => !e.querySelector('.sk') && /\d\d:\d\d:\d\d/.test(e.textContent)).length;
+      if (n) window.__seen = true;
+      else if (window.__seen && !document.hidden) window.__viol.push('채워진 줄이 다시 비었음');
     }, 100);
   });
   const q = await c3.newPage();
   q.on('pageerror', (e) => errs.push(e.message));
   const vis3 = (h) => q.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);
   const take = () => q.evaluate(() => { const v = window.__viol.slice(); window.__viol.length = 0; return v; });
-  const check = async (name, f, wait = 5000) => { await take(); await f(); await q.waitForTimeout(wait); const v = await take(); res3.push([name, { 어긋남: v.length, 예: v[0] ?? null }, v.length === 0]); };
+  // 큰 가격과 첫 줄 가격(바이낸스 메인만 같아야 함: 하이퍼리퀴드 큰 가격은 마크가 — CLAUDE.md 대표 가격 예외)
+  const pair = () => q.evaluate(() => {
+    const px = document.getElementById('px'), f = document.querySelector('.tc-i b');
+    const a = [...(px?.children ?? [])].filter((e) => e.matches('.c-usd,.c-krw')).map((e) => e.textContent.replace(/^[$₩]/, ''));
+    const ex = document.getElementById('tc')?.dataset.ex, r = f?.textContent ?? '';
+    return { ex, big: a, row: r, same: a.includes(r), rows: document.querySelectorAll('.tc-i').length };
+  });
+  const check = async (name, f, wait = 5000) => {
+    await take(); await f(); await q.waitForTimeout(wait);
+    const v = await take(), pp = await pair();
+    const ok = v.length === 0 && pp.rows === 6 && (pp.ex !== 'bn' || pp.same);
+    res3.push([name, { 위반: v.length, 예: v[0] ?? null, 거래소: pp.ex, 큰가격: pp.big.join('/'), 첫줄: pp.row, 같음: pp.same }, ok]);
+  };
   const tcOn = () => q.waitForFunction(() => !!document.getElementById('tc'));
+  const go = async (t) => {
+    if (await q.locator('#sbtn').isVisible()) await q.click('#sbtn');
+    await q.fill('.sr-in', t); const it = `.dd-i:has(.dd-t:text-is("${t}"))`; await q.waitForSelector(it); await q.click(it);
+    await q.waitForURL(`**/stock/${t}*`); await tcOn();
+  };
   await check(`직접 진입 ${A}`, async () => { await q.goto(`http://localhost:${PORT}/ko/stock/${A}`); await tcOn(); });
+  await check(`새로고침 ${A}(바이낸스 소켓이 REST보다 늦음 800ms)`, async () => { await q.evaluate(() => sessionStorage.setItem('__bnd', '800')); await q.addInitScript(() => { const d = sessionStorage.getItem('__bnd'); if (d) window.__bnDelay = +d; }); await q.reload(); await tcOn(); });
+  await check(`새로고침 ${B}(한국, 체결 뜸함)`, async () => { await q.goto(`http://localhost:${PORT}/ko/stock/${B}`); await tcOn(); });
   await q.waitForTimeout(3000); // 라우터 지연 로딩
   await check('숨김 3초 → 복귀', async () => { await vis3(true); await q.waitForTimeout(3000); await vis3(false); });
   await check('숨김 20초 → 복귀', async () => { await vis3(true); await q.waitForTimeout(20000); await vis3(false); });
@@ -179,55 +197,17 @@ const res3 = [];
     await q.evaluate((t) => document.querySelector(`a[href$="/stock/${t}"]`)?.click(), H);
     await q.waitForURL(`**/stock/${H}*`); await tcOn();
   });
-  await check(`종목 → 종목 이동(${H} → 검색 → ${D})`, async () => {
-    if (await q.locator('#sbtn').isVisible()) await q.click('#sbtn');
-    await q.fill('.sr-in', D); const it = `.dd-i:has(.dd-t:text-is("${D}"))`; await q.waitForSelector(it); await q.click(it);
-    await q.waitForURL(`**/stock/${D}*`); await tcOn();
-  });
+  await check(`종목 → 종목 이동(${H} → 검색 → ${D})`, () => go(D));
+  await check(`메인 거래소가 다른 종목으로(${D} 바이낸스 → GME 하이퍼리퀴드)`, () => go('GME'));
+  await check('지수(SPX, 하이퍼리퀴드)', () => go('SPX'));
+  await check(`되돌아오기(SPX → ${A} 바이낸스)`, () => go(A));
   await c3.close();
-}
-// ── 새로고침 직후 집계 영역: 줄이 그려진 프레임에 집계(가운데 글자·비율)도 함께, 부분 빈 틀(가운데만 스켈레톤인데 비율·막대는 보임) 없음.
-//    휴대폰처럼 웹소켓 연결(800ms)이 첫 값 REST(150ms)보다 늦어 카드가 연결 전에 시작하는 경우(2026-12-10 운영 삼성전자)와 빠른 경우, 체결이 잦은 종목
-const res4 = [];
-for (const [name, wsDelay, aggP] of [['새로고침(바이낸스 소켓이 REST·하이퍼리퀴드보다 늦음)', 800, 0.3], ['새로고침(소켓이 빠름)', 30, 0.3], ['새로고침(체결이 잦은 종목: 0.5초마다 체결, 바이낸스 소켓 늦음)', 800, 1]]) {
-  const c4 = await b.newContext({ viewport: { width: 390, height: 900 } });
-  await c4.addInitScript(stub);
-  await c4.addInitScript(([d, a]) => {
-    window.__bnDelay = d; window.__aggP = a; window.__fr = { partial: 0, rowsNoAgg: 0, firstRows: null, firstAgg: null, n: 0 };
-    const tick = () => {
-      const F = window.__fr, m = document.getElementById('tcm');
-      if (m) {
-        const vis = (id) => { const e = document.getElementById(id); return !!e && e.style.visibility !== 'hidden' && !e.classList.contains('sk'); };
-        const rows = [...document.querySelectorAll('.tc-i')].some((e) => !e.querySelector('.sk') && /\d\d:\d\d:\d\d/.test(e.textContent));
-        const mid = !m.classList.contains('sk');
-        const t = performance.now();
-        F.n++;
-        if (!mid && (vis('tcb') || vis('tcs'))) F.partial++;
-        if (rows && !mid) F.rowsNoAgg++;
-        if (rows && F.firstRows === null) F.firstRows = t;
-        if (mid && F.firstAgg === null) F.firstAgg = t;
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }, [wsDelay, aggP]);
-  const q = await c4.newPage();
-  q.on('pageerror', (e) => errs.push(e.message));
-  await q.goto(`http://localhost:${PORT}/ko/stock/${A}`);
-  await q.waitForFunction(() => !!document.getElementById('tc'));
-  await q.evaluate(() => document.getElementById('tc').scrollIntoView({ block: 'center', behavior: 'instant' }));
-  await q.waitForTimeout(5000);
-  const F = await q.evaluate(() => window.__fr);
-  const same = F.firstRows !== null && F.firstAgg !== null && Math.abs(F.firstAgg - F.firstRows) < 1;
-  res4.push([name, { 부분빈틀프레임: F.partial, 줄만있고집계빈틀프레임: F.rowsNoAgg, 같은프레임: same, 프레임: F.n }, F.partial === 0 && F.rowsNoAgg === 0 && same]);
-  await c4.close();
 }
 await b.close();
 srv.close();
 let bad = errs.length > 0;
-for (const [k, v] of res) { const ok = v.rows === 8 && v.agg >= 10; if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
+for (const [k, v] of res) { const ok = v.rows === 6 && v.all === 6; if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
 for (const [k, v, ok] of res2) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} ${k}: ${JSON.stringify(v)}`); }
-for (const [k, v, ok] of res4) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} 집계 영역 — ${k}: ${JSON.stringify(v)}`); }
-for (const [k, v, ok] of res3) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} 줄·집계 일치 — ${k}: ${JSON.stringify(v)}`); }
-for (const e of errs) console.log('page error:', e);
+for (const [k, v, ok] of res3) { if (!ok) bad = true; console.log(`${ok ? '✓' : '✗'} 불변 — ${k}: ${JSON.stringify(v)}`); }
+if (errs.length) console.log('페이지 오류:', errs);
 process.exit(bad ? 1 : 0);
