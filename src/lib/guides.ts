@@ -25,7 +25,7 @@ export const SRC = {
   // 아래는 초안(guideDrafts)에서만
   acc: 'src/components/pages/Accuracy.astro(정확도 기록: 비교 시각·비교값·오차·방향 일치 정의) + functions/api/accuracy.ts',
   idx: 'src/lib/seo.ts indexDiff(코스피200 페이지: 한국거래소 야간선물이 아니라 해외 거래소 선물)',
-  accD1: '미확인: 운영 D1 정확도 기록(/api/accuracy의 최근 4주 평균) — 클라우드 세션에서 읽지 못함, 맥에서 확인 후 숫자를 채운다',
+  accD1: '미확인: 운영 /api/accuracy의 recent4w.{KR,US,index}.mae(n = 건수). 2026-12-11 맥에서 읽음: 기록이 2026-12-07 하루뿐(KR n=3 mae 0.0119, US n=0, 지수 n=1 mae 0.0057, 방향 비교 nDir 0) → 표본이 너무 적어 숫자를 넣지 않음. 휴장 뒤 첫 거래일 기록이 몇 주 쌓인 뒤 채운다',
   unv: '미확인: 저장소·공식 출처로 확인하지 못함(일반적인 용어 설명)',
 } as const;
 export type SrcKey = keyof typeof SRC;
