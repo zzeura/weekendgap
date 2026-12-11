@@ -23,6 +23,7 @@
     "check:tape-nav": "node scripts/check-tape-nav.mjs",
     "check:home-rows": "node scripts/check-home-rows.mjs",
     "check:tape-book": "node scripts/check-tape-book.mjs",
+    "check:live-dot": "node scripts/check-live-dot.mjs",
     "check:calls": "node scripts/check-calls.mjs",
     "check:close": "node scripts/check-close-source.ts",
     "check:seo": "node scripts/check-seo.mjs",

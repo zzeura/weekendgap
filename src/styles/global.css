@@ -171,9 +171,10 @@ html[data-theme=light] .ic:not(.icf){box-shadow:0 0 0 1px var(--line)}
 .share{width:40px;height:40px;border-radius:var(--rb);display:grid;place-items:center;color:var(--mu);flex:none}
 .share svg{width:20px;height:20px}
 /* 첫 줄: 왼쪽 = 실시간 출처 "● {거래소} 선물 · HH:MM:SS 체결"(한 줄, 넘치면 "체결"→"선물" 순 숨김: client/stl.ts), 오른쪽 = $/원 토글(항상 보임)
-   점 .lv: 체결 10분 안 초록, 체결 전·10분 경과·끊김 회색, 새 체결 0.4초 반짝. 주식시장 상태는 여기 없음("거래 시간" 카드) */
+   점 .lv: 체결 10분 안 초록, 체결 전·10분 경과·끊김 회색, 새 체결 0.4초 반짝. 주식시장 상태는 여기 없음("거래 시간" 카드)
+   .stl-l은 글자 말줄임용 overflow:hidden이라, 반짝일 때 커지는 점(8px×1.6 = 좌우 2.4px씩)이 왼쪽에서 잘리지 않게 안쪽 여백 3px + 같은 크기 음수 바깥 여백(글자 시작 위치 그대로) */
 .stl{display:flex;align-items:center;gap:8px;margin-top:16px;min-height:24px}
-.stl-l{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:4px;margin:0;font-size:12px;color:var(--lb);white-space:nowrap;overflow:hidden}
+.stl-l{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:4px;margin:0 0 0 -3px;padding-left:3px;font-size:12px;color:var(--lb);white-space:nowrap;overflow:hidden}
 .stl .ven{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .stl .svf,.stl .btm{flex:none}
 .stl .btm{color:var(--tx)}.stl .btm.old{color:var(--lb)}
