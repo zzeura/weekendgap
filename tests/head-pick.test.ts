@@ -80,3 +80,11 @@ describe('메인이 바뀌어도 기준가 방식(bm)은 그대로: 거래소 �
     expect(line).toContain("v.dex === 'xyz'");
   });
 });
+
+describe('기준가 거래소가 메인과 다를 수 있다는 안내(가격 안내 페이지, 한·영)', () => {
+  it('문구 있음', () => {
+    const s = fs.readFileSync('src/components/pages/Methodology.astro', 'utf8');
+    expect(s).toContain('기준가를 정하는 거래소는 <b>메인 거래소와 다를 수 있어요.</b>');
+    expect(s).toContain('It may come from a different exchange than the main one');
+  });
+});
