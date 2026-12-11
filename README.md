@@ -146,11 +146,12 @@ tests/                 필수 단위 테스트(기준가 시각, 대표가/괴�
 Cloudflare Workers는 아시아에서 실행해도(리전 힌트로 서울 ICN 실행 확인) 403이라, 위치가 아니라 Workers 외부 요청 IP 자체가 막힙니다. 실행 위치 지정(`[placement]`)은 fetch 핸들러에만 적용되고 cron에는 적용되지 않습니다. 그래서 서버 쪽은 Binance 없이 동작하도록 설계했습니다:
 - `build-universe`는 Binance 실패 시 이전 Binance 목록을 유지하고 종료 코드 3(부분 성공)을 냅니다.
 - `build-snapshot`은 Binance 실패 시 이전 스냅샷 값을 유지합니다.
-- 기준가는 ① Worker D1 기록 → ② 빌드 시 1분 캔들 → ③ 방문자 브라우저가 1분 캔들 직접 조회 순으로 채웁니다.
+- 기준가는 ① Worker D1 기록(공식·군중 확정) → ② 맥 예약 작업이 계산해 커밋한 바이낸스 방식 기준가(`data/mac-base.json`, `scripts/mac-base.ts`, 스냅샷 kind `mac`, 화면은 "추정") → ③ 빌드 시 1분 캔들 → ④ 방문자 브라우저가 1분 캔들 직접 조회 순으로 채웁니다. 맥이 돌지 않은 마감은 ②가 비어 ④가 지금처럼 채웁니다.
 
 ### 거래소 호출 원칙 (2026-12-06 Binance IP 차단 이후)
 - 가격·호가·거래대금은 **WebSocket으로만** 받는다(REST 0회). 거래소 REST는 부가 데이터에만: 종목 페이지 차트 캔들 1회(Binance weight 1, 15분 캐시), 목록 행 스파크라인 캔들(화면에 보이는 행만 행당 1회, limit ≤ 99 = weight 1, 2~15분 캐시, `src/client/wl-spark.ts`), 기준가 추정(서버 기준가가 없을 때만, 홈 인기 탭은 화면 근처 행만, weight 1)
 - 418/429를 받으면 해제 시각까지 그 거래소 REST를 부르지 않는다(`src/lib/exrest.ts`, localStorage `wg:ban:<거래소>`)
+- **Binance 방식 기준가 맥 계산**: 맥 예약 작업(`scripts/mac-refresh.sh` → `scripts/mac-base.ts`)이 미국은 07:30 KST 이후, 한국은 16:00 KST 이후 직전 마감의 기준가를 브라우저와 같은 함수(`fetchBaseApprox`, 체결가 1분봉 limit 2 = weight 1)로 종목당 1회 계산해 `data/mac-base.json`으로 커밋·push → Pages 빌드가 스냅샷에 넣음(우선순위 공식 > 군중 확정 > 맥 > 그 밖, `src/lib/mac-base.ts`). 서버에 공식·군중 확정 값이 있는 종목은 부르지 않음. 스냅샷에 그 마감 기준가가 있으면 방문자 브라우저는 기준가 1분봉을 부르지 않음. 관리 화면 "데이터 상태" "미국 기준가 계산(맥)"(직전 미국 마감 4시간 뒤에도 없으면 경고 색)
 - **Binance 방식 기준가 크라우드 확정**: 서버는 Binance에 막혀 있으므로 브라우저가 구한 값(체결가 `klines` 1분봉 종가, 직전 마감 시각, `kind:'last'`)을 `POST /api/base/submit`으로 모은다. 같은 종목·마감 시각에 **서로 다른 IP 2건 이상이 0.01% 이내로 일치**하면 D1 `closes`에 확정(`src=crowd:bn:last:*`, 옛 `crowd:bn:index:*`, 이미 있으면 덮어쓰지 않음)하고 `/api/base`에 반영. IP당 분당 20건, 현재 마감 시각이 아니면 거부, IP는 해시로만 저장(14일 후 삭제)
 - 홈은 기준가가 빈 Binance 종목 중 **화면에 보이는 행만** 보충한다(페이지당 분당 10건, 간격 300ms, 차단 기록 시 중단)
 

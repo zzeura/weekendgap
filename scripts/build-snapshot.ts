@@ -8,6 +8,7 @@ import { lastClose, type Market } from '../src/lib/market.ts';
 import { fetchBaseApprox, type BaseMethod } from '../src/lib/base.ts';
 import { SITE } from '../src/config.ts';
 import { fetchKrw } from '../src/lib/fx-fetch.ts';
+import { macItem, pickMac, type MacBase } from '../src/lib/mac-base.ts';
 
 interface Venue { ex: 'hl' | 'bn'; dex?: string; sym: string; fi?: number }
 interface Stock { t: string; mkt: Market; lst?: Market; bm?: BaseMethod; venues: Venue[] }
@@ -61,6 +62,8 @@ async function main() {
     binanceOk = false;
     console.warn(`! Binance 접근 불가(${(e as Error).message}) → 이전 스냅샷 값 유지`);
   }
+  // 맥 예약 작업이 계산해 커밋한 바이낸스 방식 기준가(scripts/mac-base.ts, src/lib/mac-base.ts). 없거나 지난 마감이면 안 씀
+  const mac = (() => { try { return JSON.parse(fs.readFileSync(new URL('mac-base.json', DATA), 'utf8')) as MacBase; } catch { return null; } })();
   const prevSnap = (() => { try { return JSON.parse(fs.readFileSync(new URL('snapshot.json', DATA), 'utf8')); } catch { return null; } })();
 
   // 기준가 1순위: D1에 기록된 마지막 정규장 종가(oraclePx)
@@ -101,11 +104,13 @@ async function main() {
     }
     const lst = s.lst ?? s.mkt;
     const close = lastClose(lst, now).close; // 상장 시장 기준
-    // baseKind: 'official'(공식 종가, EOD 공급자) | 'provisional'(선물 기준 추정: 실험으로 채택한 1분봉), baseSrc: D1 src 형식
-    // 우선순위: D1 공식 > 이번에 계산한 추정(방식 bm) > 같은 종가 시점의 이전 스냅샷 > D1 추정
-    let base: number | null = null, baseKind: 'official' | 'provisional' | 'fallback' | null = null, baseSrc: string | null = null;
+    // baseKind: 'official'(공식 종가, EOD 공급자) | 'provisional'(선물 기준 추정: 실험으로 채택한 1분봉) | 'mac'(맥 예약 작업이 같은 방식으로 계산) | 'fallback', baseSrc: D1 src 형식(맥은 mac: 접두)
+    // 우선순위: D1 공식 > (맥 값이 있으면) D1 군중 확정 > 맥 > 이번에 계산한 추정(방식 bm) > 같은 종가 시점의 이전 스냅샷 > D1 추정·대체값
+    let base: number | null = null, baseKind: 'official' | 'provisional' | 'mac' | 'fallback' | null = null, baseSrc: string | null = null;
     const d = d1[s.t]?.ts === close ? d1[s.t] : null;
+    const pm = d?.kind === 'official' ? null : pickMac(d, macItem(mac, s.t, lst, close));
     if (d?.kind === 'official') { base = d.px; baseKind = 'official'; baseSrc = d.src ?? null; }
+    else if (pm) { base = pm.px; baseKind = pm.kind; baseSrc = pm.src; }
     else {
       const bm = s.bm ?? 'hl';
       // 마감 1분 안에는 마감 직전 1분봉이 확정되지 않았을 수 있다(그 순간 값 ≈ 현재가가 기준가로 굳는 것 방지) → 브라우저·Worker가 채운다
@@ -121,7 +126,7 @@ async function main() {
       if (base === null && d) { base = d.px; baseKind = d.kind === 'fallback' ? 'fallback' : 'provisional'; baseSrc = d.src ?? null; }
     }
     // 기준 시점 고정 환율(한국 상장 FX 중립): 서버 기록 → 같은 마감의 이전 스냅샷. 없으면 null(화면은 지금 환율, 서버 값이 오면 교체)
-    const baseFx = base === null ? null : d?.fx ?? (prevSnap?.q?.[s.t]?.baseTs === close ? prevSnap.q[s.t].baseFx ?? null : null);
+    const baseFx = base === null ? null : pm ? pm.fx : d?.fx ?? (prevSnap?.q?.[s.t]?.baseTs === close ? prevSnap.q[s.t].baseFx ?? null : null);
     q[s.t] = { v, base, baseTs: close, baseKind, baseSrc, baseFx };
   });
 
@@ -129,7 +134,8 @@ async function main() {
   fs.writeFileSync(new URL('snapshot.json', DATA), JSON.stringify({ ts: now, fx, q }));
   const nb = Object.values(q).filter((x: any) => x.base === null).length;
   const no = Object.values(q).filter((x: any) => x.baseKind === 'official').length;
-  console.log(`snapshot: ${stocks.length} stocks · fx ${fx.rate} (${fx.src}) · 공식 종가 ${no} · 임시 ${stocks.length - no - nb} · 기준가 없음 ${nb}`);
+  const nm = Object.values(q).filter((x: any) => x.baseKind === 'mac').length;
+  console.log(`snapshot: ${stocks.length} stocks · fx ${fx.rate} (${fx.src}) · 공식 종가 ${no} · 임시 ${stocks.length - no - nb}(맥 계산 ${nm}) · 기준가 없음 ${nb}`);
 }
 
 // 실패하면 종료 코드 1: 배포 빌드(scripts/pages-build.mjs)가 옛 스냅샷으로 넘어가지 않고 실패로 끝난다(2026-12-11, 이전엔 0으로 이전 값 유지)

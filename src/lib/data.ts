@@ -20,7 +20,7 @@ export interface Stock {
   theme: string; added: string; code?: string; head?: string; bm?: BaseMethod; venues: Venue[];
 }
 export interface VenueSnap { px: number; ox: number | null; f: number | null; sp: number | null; vol: number }
-interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseKind?: 'official' | 'provisional' | 'fallback' | null; baseSrc: string | null; baseFx?: number | null }
+interface Quote { v: Record<string, VenueSnap>; base: number | null; baseTs: number; baseKind?: 'official' | 'provisional' | 'mac' | 'fallback' | null; baseSrc: string | null; baseFx?: number | null }
 export interface Fx { rate: number; src: import('./fx').FxSrc; date: string; ts: number }
 interface Snapshot { ts: number; fx: Fx; q: Record<string, Quote> }
 
@@ -37,7 +37,7 @@ export interface StockVM extends Stock {
   base: number | null; baseTs: number | null; baseSrc: string | null;
   /** 기준 시점 고정 환율(한국 상장 FX 중립, src/lib/format.ts rateFor). 없으면 null → 지금 환율 */
   baseFx: number | null;
-  /** 'official' = 공식 정규장 종가, 'provisional' = 임시 기준가(선물 기준) */
+  /** 'official' = 공식 정규장 종가, 'provisional' = 임시 기준가(선물 기준, 군중 확정·서버 계산·맥 계산(스냅샷 'mac') 모두 화면엔 같은 "추정") */
   baseKind: 'official' | 'provisional' | 'fallback' | null;
   liq: Liquidity; diverge: boolean;
   isNew: boolean;

@@ -66,10 +66,12 @@ describe('홈 요약 줄', () => {
   it('ⓘ 설명(지수 3개·레버리지/인버스 ETF를 세지 않는 이유)', () => expect(home).toContain('data-tip="sum"'));
 });
 
-describe('ⓘ 설명: 시간대에 따라 센 수가 크게 달라지는 이유', () => {
+describe('ⓘ 설명: 바이낸스 방식 종목 기준가는 장 마감 뒤 한 번에 계산(맥), 그 전엔 브라우저 계산', () => {
   it('한국어·영문 모두', async () => {
     const { TERMS } = await import('../src/lib/terms');
-    expect(TERMS.ko.sum.desc).toContain('시간대에 따라 센 수가 크게 달라요');
-    expect(TERMS.en.sum.desc).toContain('varies a lot by time of day');
+    expect(TERMS.ko.sum.desc).toContain('장이 끝나면 한 번에 계산해 넣어요');
+    expect(TERMS.ko.sum.desc).toContain('방문자 브라우저의 계산이 모일 때까지 빠져서');
+    expect(TERMS.en.sum.desc).toContain('computed in one batch after the close');
+    expect(TERMS.en.sum.desc).toContain('visitors’ browsers confirm it');
   });
 });

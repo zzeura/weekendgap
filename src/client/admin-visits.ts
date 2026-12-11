@@ -4,11 +4,12 @@
 // 켜져 있으면 소급 제외: 이 브라우저가 오늘 내부가 아닌 상태로 보낸 방문 요약(localStorage wg:vlog, src/client/presence.ts가 남김)을
 // /admin/api/retract(Access 인증)로 한 번 보내 오늘 합계에서 빼고 기록을 비운다(그날은 다시 보내지 않음). ?wg_internal=1만으로는 소급하지 않는다(누구나 쓸 수 있는 주소)
 // 맨 위 한 줄: 이 기기가 지금 집계에서 빠지는지(쿠키·localStorage 기준), 방금 소급했으면 뺀 방문 수
+import { macStale } from '../lib/mac-stale';
 import { todayCard, freqBands, returnBands, topN, weekday, ratio, type Agg } from '../lib/visit-view';
 
 const V = JSON.parse(document.getElementById('avc')!.textContent!) as {
   unit: string; none: string; vsY: string; freqBands: string[]; retBands: string[]; kindName: Record<string, string>; ref: Record<string, string>;
-  th30: string[]; defFreq: string; exToday: string; exBot: string; devOn: string; devOff: string; retracted: string; vlog: string; ils: string; ion: string; ioff: string; dataUniverse: string; dataSnap: string; dataRefresh: string; dataBn: string; dataPartial: string; dataNone: string;
+  th30: string[]; defFreq: string; exToday: string; exBot: string; devOn: string; devOff: string; retracted: string; vlog: string; ils: string; ion: string; ioff: string; dataUniverse: string; dataSnap: string; dataRefresh: string; dataBn: string; dataMacUs: string; dataMacKr: string; dataMacFmt: string; dataPartial: string; dataNone: string;
 };
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -113,19 +114,24 @@ async function loadDays() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) loadDays(); });
 loadDays();
 
-// ── 데이터 상태(빌드 때 기록). 마지막 자동 갱신이 2일, 바이낸스 목록 확인(맥 예약 작업)이 3일 넘게 지났으면 경고 색
-interface St { mode?: string; universe?: number | null; partial?: string[]; universeDate?: string | null; snapshotTs?: number | null; bnChecked?: string | null; refresh?: { date?: string; partial?: string[] } | null }
+// ── 데이터 상태(빌드 때 기록). 마지막 자동 갱신이 2일, 바이낸스 목록 확인(맥 예약 작업)이 3일 넘게 지났으면 경고 색.
+//    미국 기준가 계산(맥): 직전 미국 마감 4시간 뒤에도 그 마감 값이 배포에 없으면 경고 색(src/lib/mac-stale.ts). 한국은 표시만
+interface St { mode?: string; universe?: number | null; partial?: string[]; universeDate?: string | null; snapshotTs?: number | null; bnChecked?: string | null; macBase?: Record<string, { close?: number; date?: string; n?: number }>; macUsCloses?: number[]; refresh?: { date?: string; partial?: string[] } | null }
 fetch('/admin/build-status.json', { cache: 'no-store', credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((s: St | null) => {
   const fmt = (ts: number) => { const d = new Date(ts + 9 * 3_600_000); return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)}`; };
   const rd = s?.refresh?.date ?? null;
   const old = rd ? (Date.now() - Date.parse(`${rd}T00:00:00Z`)) / 86_400_000 > 2 : true;
   const bn = s?.bnChecked ? Date.parse(s.bnChecked) : NaN;
   const bnOld = !(Date.now() - bn <= 3 * 86_400_000); // 기록 없음(NaN)도 경고
+  const mu = s?.macBase?.US;
+  const macTx = (m?: { date?: string; n?: number }) => (m?.date ? V.dataMacFmt.replace('{d}', m.date).replace('{n}', String(m.n ?? 0)) : V.dataNone);
   const part = [...(s?.partial ?? []), ...(s?.refresh?.partial ?? [])];
   $('vds').innerHTML = [
     li(V.dataUniverse, s?.universeDate ?? V.dataNone),
     li(V.dataSnap, s?.snapshotTs ? fmt(s.snapshotTs) : V.dataNone),
     `<li><b>${esc(V.dataBn)}</b><span class="num${bnOld ? ' warn' : ''}">${esc(bn ? fmt(bn) : V.dataNone)}</span></li>`,
+    `<li><b>${esc(V.dataMacUs)}</b><span class="num${macStale(mu, s?.macUsCloses, Date.now()) ? ' warn' : ''}">${esc(macTx(mu))}</span></li>`,
+    li(V.dataMacKr, macTx(s?.macBase?.KR)),
     `<li><b>${esc(V.dataRefresh)}</b><span class="num${old ? ' warn' : ''}">${esc(rd ?? V.dataNone)}</span></li>`,
     ...(part.length ? [li(V.dataPartial, [...new Set(part)].join(', '))] : []),
   ].join('');

@@ -6,10 +6,11 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { writeManifest } from './lib/indexnow-manifest.mjs';
+import { closesAround } from '../src/lib/mac-base.ts';
 
 const run = (cmd, args) => spawnSync(cmd, args, { stdio: 'inherit' }).status ?? 1;
 
-/** 관리 화면 "데이터 상태"용(dist/admin/build-status.json, Access 뒤): 종목 목록 기준일·스냅샷 시각·바이낸스 목록 확인 시각·마지막 자동 갱신 결과·이번 빌드의 부분 갱신 */
+/** 관리 화면 "데이터 상태"용(dist/admin/build-status.json, Access 뒤): 종목 목록 기준일·스냅샷 시각·바이낸스 목록 확인 시각·맥 기준가 계산·마지막 자동 갱신 결과·이번 빌드의 부분 갱신 */
 function writeStatus(st) {
   const rd = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const snap = rd('data/snapshot.json');
@@ -20,6 +21,9 @@ function writeStatus(st) {
     snapshotTs: snap?.ts ?? null,
     bnChecked: rd('data/universe.json')?.bnChecked ?? null, // 바이낸스 목록 마지막 확인(맥 예약 작업 scripts/mac-refresh.sh가 갱신)
     refresh: rd('data/refresh-status.json'), // refresh-symbols 워크플로가 매번 커밋(성공·부분 갱신 기록)
+    // 맥 예약 작업의 기준가 계산(scripts/mac-base.ts → data/mac-base.json): 시장별 마지막 마감·종목 수
+    macBase: Object.fromEntries(Object.entries(rd('data/mac-base.json') ?? {}).map(([k, v]) => [k, { close: v.close, date: v.date, n: v.n, at: v.at }])),
+    macUsCloses: closesAround('US', Date.now()), // 경고 색 판단용(관리 화면이 market.ts를 싣지 않게)
   };
   fs.mkdirSync('dist/admin', { recursive: true });
   fs.writeFileSync('dist/admin/build-status.json', JSON.stringify(out));

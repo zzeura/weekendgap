@@ -246,6 +246,7 @@ export const ADMIN_COPY = {
   days30: '최근 30일', defDays30: '날짜별 방문자·방문 횟수·1인당 평균·5회 이상 방문자 비율(측정 가능 기준).',
   th30: ['날짜', '방문자', '방문', '평균', '5회+'],
   data: '데이터 상태', dataUniverse: '종목 목록 기준일', dataSnap: '스냅샷 생성', dataRefresh: '마지막 자동 갱신', dataBn: '바이낸스 목록 확인',
+  dataMacUs: '미국 기준가 계산(맥)', dataMacKr: '한국 기준가 계산(맥)', dataMacFmt: '{d} 마감 · {n}종목',
   dataPartial: '부분 갱신', dataNone: '확인 불가',
   liveHead: '실시간 접속',
 };
