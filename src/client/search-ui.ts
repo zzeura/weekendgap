@@ -6,7 +6,7 @@ import { prepare, search, type Prepared, type SearchItem } from '../lib/search';
 import { iconHtml, iconSrc } from '../lib/icon-color';
 import { get, set } from './prefs';
 import { lang as getLang } from './state';
-import { SEARCH_COPY } from '../lib/copy';
+import { SEARCH_COPY } from '../lib/copy-search';
 import { pickPopular, curTicker, type PopData } from '../lib/search-pop';
 
 const MAX_RECENT = 5;
@@ -79,20 +79,103 @@ export function initSearch() {
   let missT = 0;
 
   const hrefOf = (p: SearchItem) => `/${lang}/stock/${encodeURIComponent(p.t)}`;
+  const hd = box.closest<HTMLElement>('.hd');
+  const cancel = document.getElementById('srx'), shade = document.getElementById('srbd');
+  const root = document.documentElement;
+  // ── 열기·닫기. 폰 폭(640px 미만)은 검색 화면: 헤더 = 검색창 + "취소"(.hd.sx), 뒤 화면 덮개·스크롤 잠금·inert, 기록 한 단계(#search)로 뒤로 가기 = 닫기.
+  //    넓은 화면은 지금처럼 검색창 아래 목록(바깥 클릭·Esc·빈 검색어로 포커스가 빠지면 닫힘)
+  let isOpen = false, mob = false, y0 = 0, inerted: HTMLElement[] = [];
+  const vv = window.visualViewport;
+  // 목록 높이: 헤더 아래 ~ 보이는 화면 아래 끝(키보드가 있으면 키보드 바로 위). visualViewport가 없으면 CSS(100dvh 기준)
+  const fit = () => { if (!mob || !vv) return; const top = parseFloat(getComputedStyle(dd!).top) || 0; dd!.style.maxHeight = `${Math.max(120, Math.floor(vv.offsetTop + vv.height - top - 6))}px`; };
+  function show() {
+    dd!.hidden = false;
+    input!.setAttribute('aria-expanded', 'true');
+    if (isOpen) return;
+    isOpen = true;
+    cur = api;
+    mob = MQ.matches;
+    if (!mob) return;
+    y0 = scrollY;
+    hd?.classList.add('sx');
+    root.classList.add('sx-lock');
+    // 스크린리더가 뒤 페이지로 빠지지 않게(헤더 밖 본문·푸터)
+    inerted = [...document.body.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.contains(box) && !el.inert);
+    for (const el of inerted) el.inert = true;
+    fit();
+    vv?.addEventListener('resize', fit);
+    vv?.addEventListener('scroll', fit);
+    pushStep();
+  }
+  /** 화면만 닫는다(기록은 건드리지 않음) */
+  function hide(clear = false) {
+    dd!.hidden = true;
+    input!.setAttribute('aria-expanded', 'false');
+    if (clear) input!.value = '';
+    if (!isOpen) return;
+    isOpen = false;
+    hd?.classList.remove('sopen');
+    if (!mob) return;
+    mob = false;
+    hd?.classList.remove('sx');
+    root.classList.remove('sx-lock');
+    for (const el of inerted) el.inert = false;
+    inerted = [];
+    vv?.removeEventListener('resize', fit);
+    vv?.removeEventListener('scroll', fit);
+    dd!.style.maxHeight = '';
+    if (scrollY !== y0) scrollTo(0, y0); // 뒤 페이지 스크롤 위치는 열기 전 그대로
+  }
+  // 기록 한 단계: 라우터(ClientRouter)가 있으면 라우터의 navigate로 #search(같은 페이지 해시 이동 = 다시 받지 않음, 뒤로 가기도 해시 이동),
+  // 아직 없으면(첫 가격 전) 해시만 바꾼다(라우터 없음 → 브라우저 기본). 같은 주소에 상태만 넣으면 라우터가 뒤로 가기를 페이지 이동으로 처리해 다시 그린다
+  async function pushStep() {
+    if (location.hash === STEP) return;
+    try { sessionStorage.setItem('wg:sx', location.pathname); } catch { /* 저장소 불가 */ } // 열린 채 새로고침하면 router.ts가 단계를 되돌린다
+    const nav = (window as { __wgNav?: (href: string) => Promise<void> }).__wgNav; // router.ts가 불러와졌으면
+    if (nav && typeof history.state?.index === 'number') {
+      try { await nav(location.pathname + location.search + STEP); return; } catch { /* 아래 해시 */ }
+    }
+    if (isOpen && mob && location.hash !== STEP) location.hash = STEP.slice(1);
+  }
+  let backDone: (() => void) | null = null;
+  /** 사용자가 닫음(취소·덮개·Esc·종목 선택): 폰 폭이면 기록 단계도 되돌린다(뒤로 가기 한 번이 그대로 이전 페이지로) */
+  function close(clear = false): Promise<void> {
+    const wasMob = mob;
+    hide(clear);
+    if (document.activeElement === input) input!.blur();
+    if (!wasMob || location.hash !== STEP) return Promise.resolve();
+    return new Promise((res) => { backDone = res; history.back(); setTimeout(() => { if (backDone === res) { backDone = null; res(); } }, 800); });
+  }
+  // 뒤로 가기(기록 단계를 떠남) = 닫기. 앞으로 가기로 단계에 다시 오면 열지 않고 되돌린다. bfcache 복귀도 열린 채로 두지 않는다
+  const api = {
+    pop() {
+      if (location.hash === STEP) { if (!isOpen) history.back(); return; }
+      try { sessionStorage.removeItem('wg:sx'); } catch { /* 저장소 불가 */ }
+      if (isOpen && mob) { hide(); refocus(); }
+      const r = backDone; backDone = null; r?.();
+    },
+    show(persisted: boolean) { if (persisted && (isOpen || location.hash === STEP)) { if (isOpen) close(); else history.back(); } },
+  };
+  cur = api;
+  // 닫은 뒤 포커스: 종목 페이지(좁은 폭)는 🔍 버튼으로. 홈은 검색창에 다시 두면 키보드가 올라오므로 두지 않는다
+  const refocus = () => { const b = document.getElementById('sbtn'); if (b && b.offsetParent) b.focus({ preventScroll: true }); };
+  MQ.addEventListener?.('change', () => { if (isOpen && mob && !MQ.matches) close(); });
+
   function go(p: SearchItem) {
     const recent = get<{ t: string }[]>('wg:recent', []).filter((x) => x && x.t && x.t !== p.t);
     // i(로고 있음)도 저장: 인덱스가 오기 전 첫 그리기에서도 로고 칸으로(대체 글자 → 로고 깜빡임 없음)
     set('wg:recent', [{ t: p.t, ko: p.ko, en: p.en, m: p.m, s: p.s, i: p.i }, ...recent].slice(0, MAX_RECENT));
-    open(false);
-    input!.blur();
-    const a = document.createElement('a');
-    a.href = hrefOf(p);
-    if (p.h) a.dataset.h = p.h;
-    document.body.appendChild(a);
-    a.click(); // ClientRouter가 가로채 사이트 내 이동(소켓 유지)
-    a.remove();
+    // 기록 단계를 먼저 되돌린 뒤 이동(되돌리기가 새 페이지 기록을 지우지 않게)
+    close().then(() => {
+      const a = document.createElement('a');
+      a.href = hrefOf(p);
+      if (p.h) a.dataset.h = p.h;
+      document.body.appendChild(a);
+      a.click(); // ClientRouter가 가로채 사이트 내 이동(소켓 유지). 진입 REST 미리 받기도 이 클릭에서(common.ts)
+      a.remove();
+    });
   }
-  function open(v: boolean) { dd!.hidden = !v; input!.setAttribute('aria-expanded', String(v)); }
+  function open(v: boolean) { if (v) show(); else hide(); }
   // 인기 한 칸: 순위 숫자 · 로고 · 종목명(가격 없음). 순위는 이 목록 안의 순서(1~6)
   function popRow(p: SearchItem, i: number, k: number, n: number) {
     const x = bySym.get(p.t) || p;
@@ -122,14 +205,14 @@ export function initSearch() {
       items = [...recent, ...pl];
       sel = -1;
       // 최근 검색(있으면) → 인기 종목 6개(2열 3줄, 받은 뒤에만: 빈 틀 없음, 최근 검색 아래에만 붙어 최근 검색 줄은 밀리지 않음) → 초성 안내(작게, 맨 아래)
-      const grp = (id: string, title: string, xs: SearchItem[], at: number, cls: string, f: (p: SearchItem, i: number, k: number, n: number) => string) =>
-        `<div role="group" aria-labelledby="${id}"><div class="dd-h" id="${id}">${title}</div><div class="${cls}">${xs.map((p, k) => f(p, at + k, k, xs.length)).join('')}</div></div>`;
-      dd!.innerHTML = (recent.length ? grp('ddh-r', L.recent, recent, 0, 'dd-l', (p, i, k, n) => row(p, i, k, n)) : '')
+      const grp = (id: string, title: string, xs: SearchItem[], at: number, cls: string, f: (p: SearchItem, i: number, k: number, n: number) => string, extra = '') =>
+        `<div role="group" aria-labelledby="${id}"><div class="dd-h${extra ? ' dd-hr' : ''}"><span id="${id}">${title}</span>${extra}</div><div class="${cls}">${xs.map((p, k) => f(p, at + k, k, xs.length)).join('')}</div></div>`;
+      dd!.innerHTML = (recent.length ? grp('ddh-r', L.recent, recent, 0, 'dd-l', (p, i, k, n) => row(p, i, k, n), `<button type="button" class="dd-clr" aria-label="${L.clearLabel}">${L.clear}</button>`) : '')
         + (pl.length ? grp('ddh-p', pd!.v ? L.popV : L.popD, pl, recent.length, 'dd-g', popRow) : '')
         + `<div class="dd-tip">${L.hint}</div>`;
       input!.setAttribute('aria-activedescendant', '');
       open(true);
-      if (!pd) loadPop().then((d) => { if (d && document.activeElement === input && !input!.value.trim()) render(); });
+      if (!pd) loadPop().then((d) => { if (d && isOpen && !input!.value.trim()) render(); });
       return;
     }
     items = search(all ? [...supported, ...all] : supported, q);
@@ -154,7 +237,7 @@ export function initSearch() {
     dd!.querySelector(`#ddo${sel}`)?.scrollIntoView({ block: 'nearest' });
     input!.setAttribute('aria-activedescendant', `ddo${sel}`);
   }
-  const ensure = () => loadIndex().then(() => { if (document.activeElement === input) render(); });
+  const ensure = () => loadIndex().then(() => { if (isOpen) render(); });
   // 최근 검색 종목 로고 미리 받기: 포커스보다 먼저(손가락·마우스가 닿을 때) 한 번. 화면의 <img>와 같은 URL(?v= 포함)이라 캐시가 그대로 쓰인다.
   // 로고 없음이 확실한 항목(지원 종목인데 i 없음)은 받지 않는다(404 방지). 예전 저장값(i 정보 없음, s 없음)은 건너뛴다
   let warmed = false;
@@ -182,18 +265,49 @@ export function initSearch() {
     if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
     else if (e.key === 'Enter') { e.preventDefault(); const p = items[sel >= 0 ? sel : 0]; if (p) go(p); }
-    else if (e.key === 'Escape') { open(false); input.blur(); }
+    else if (e.key === 'Escape') close();
   });
+  // ── 고르기는 click(누르고 뗌)으로만. 손가락이 닿는 순간에는 이동하지 않고, 10px 넘게 움직였거나 목록이 스크롤됐으면 고른 것으로 치지 않는다.
+  //    마우스는 누를 때 기본 동작을 막아 검색창 포커스를 유지(넓은 화면의 빈 검색어 blur 닫힘 방지). 미리 받기(진입 REST)는 이동하는 click에서만
+  let press: { x: number; y: number; top: number; moved: boolean } | null = null;
+  // 목록을 밀기 시작하면 키보드를 내린다(검색 화면·글자는 그대로, 검색창을 다시 누르면 키보드가 올라옴)
+  const dropKb = () => { if (mob && document.activeElement === input) input.blur(); };
   dd.addEventListener('pointerdown', (e) => {
-    const el = (e.target as Element).closest<HTMLElement>('.dd-i');
-    if (el) { e.preventDefault(); go(items[Number(el.dataset.i)]); }
+    press = { x: e.clientX, y: e.clientY, top: dd.scrollTop, moved: false };
+    if (e.pointerType === 'mouse') e.preventDefault();
+    // 손가락이 닿는 순간의 종목 미리 구독·진입 REST(common.ts prefetch, [data-h])는 목록 안에서는 하지 않는다: 스크롤하다 스친 항목 때문에 요청이 나가지 않게.
+    // 고르면(click) 이동 링크의 click에서 진입 REST(common.ts). 마우스 올림(80ms 머묾) 규칙은 그대로
+    else e.stopPropagation();
+  });
+  dd.addEventListener('pointermove', (e) => { if (press && !press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) { press.moved = true; dropKb(); } }, { passive: true });
+  dd.addEventListener('pointercancel', () => { if (press) press.moved = true; dropKb(); }); // 브라우저가 스크롤로 가져감
+  dd.addEventListener('touchmove', dropKb, { passive: true });
+  dd.addEventListener('scroll', () => { if (press) press.moved = true; dropKb(); }, { passive: true });
+  dd.addEventListener('click', (e) => {
+    const t = e.target as Element, pr = press;
+    press = null;
+    if (t.closest('.dd-clr')) { set('wg:recent', []); render(); return; } // 최근 검색 지우기(확인 없이)
+    const el = t.closest<HTMLElement>('.dd-i');
+    if (!el || (pr && (pr.moved || Math.abs(dd.scrollTop - pr.top) > 2))) return;
+    const p = items[Number(el.dataset.i)];
+    if (p) go(p);
   });
   // 닫힌 뒤(Esc·선택 후 등) 포커스가 남아 있는 검색창을 다시 누르면 focus 이벤트가 없으므로 여기서 바로 다시 연다
   input.addEventListener('pointerdown', () => { if (dd.hidden && document.activeElement === input) { ensure(); render(); } });
   input.addEventListener('click', () => { if (dd.hidden) { ensure(); render(); } });
-  // 입력 중(검색어가 있을 때)에는 스크롤 등으로 포커스가 빠져도 목록을 유지하고, 검색창 바깥을 누를 때 닫는다
-  const close = () => { open(false); box.closest('.hd')?.classList.remove('sopen'); };
-  input.addEventListener('blur', () => setTimeout(() => { if (!input.value.trim()) close(); }, 150));
-  // 헤더 🔍 버튼(#sbtn, 좁은 폭)은 바깥이 아니다: 같은 클릭에서 common.ts가 연 목록을 바로 닫으면 같은 페이지에서 두 번째부터 검색창이 안 열린다
-  document.addEventListener('click', (e) => { if (box.isConnected && !dd.hidden && !box.contains(e.target as Node) && !(e.target as Element).closest?.('#sbtn')) close(); });
+  // 넓은 화면: 빈 검색어로 포커스가 빠지면 닫힘(지금 동작). 폰 폭 검색 화면은 포커스가 빠져도(키보드가 내려가도) 열린 채로
+  input.addEventListener('blur', () => setTimeout(() => { if (isOpen && !mob && !input.value.trim()) hide(); }, 150));
+  cancel?.addEventListener('click', () => { close(true).then(refocus); });
+  shade?.addEventListener('click', () => { close().then(refocus); });
+  // 덮개·헤더에서 손가락으로 밀어도 뒤 페이지가 움직이지 않게
+  for (const el of [shade, hd]) el?.addEventListener('touchmove', (e) => { if (mob && isOpen && !dd.contains(e.target as Node)) e.preventDefault(); }, { passive: false });
+  // 넓은 화면: 바깥 클릭으로 닫힘. 헤더 🔍 버튼(#sbtn)은 바깥이 아니다(같은 클릭에서 common.ts가 연 목록을 바로 닫으면 두 번째부터 안 열림)
+  document.addEventListener('click', (e) => { if (box.isConnected && isOpen && !mob && !box.contains(e.target as Node) && !(e.target as Element).closest?.('#sbtn')) hide(); });
 }
+
+// 뒤로 가기·bfcache: 지금 페이지의 검색창 하나에만(사이트 내 이동으로 헤더가 바뀌면 새 검색창이 cur)
+const STEP = '#search';
+const MQ = matchMedia('(max-width:639.98px)');
+let cur: { pop(): void; show(persisted: boolean): void } | null = null;
+addEventListener('popstate', () => cur?.pop());
+addEventListener('pageshow', (e) => cur?.show(e.persisted));

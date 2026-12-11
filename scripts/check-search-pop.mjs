@@ -46,7 +46,7 @@ const stub = (recent) => {
 };
 const view = () => {
   const dd = document.getElementById('dd'), q = document.getElementById('q');
-  const grp = [...dd.querySelectorAll('[role=group]')].map((g) => ({ h: g.querySelector('.dd-h')?.textContent, n: g.querySelectorAll('[role=option]').length, set: [...g.querySelectorAll('[role=option]')].every((o, k, a) => o.getAttribute('aria-setsize') === String(a.length) && o.getAttribute('aria-posinset') === String(k + 1)) }));
+  const grp = [...dd.querySelectorAll('[role=group]')].map((g) => ({ h: g.querySelector('[id^=ddh]')?.textContent, n: g.querySelectorAll('[role=option]').length, set: [...g.querySelectorAll('[role=option]')].every((o, k, a) => o.getAttribute('aria-setsize') === String(a.length) && o.getAttribute('aria-posinset') === String(k + 1)) }));
   const ddr = dd.getBoundingClientRect();
   const pops = [...dd.querySelectorAll('.dd-p')];
   const rect = (e) => e.getBoundingClientRect();
@@ -76,9 +76,12 @@ const fail = (tag, m) => bad.push(`${tag}: ${m}`);
 const RECENT = ['NVDA', 'IONQ', 'SMSN'].map((t) => { const x = IDX.find((y) => y.t === t); return { t, ko: x.ko, en: x.en, m: x.m, s: 1, ...(x.i ? { i: 1 } : {}) }; });
 
 // 검색창 열기: 좁은 폭은 헤더 🔍 버튼(#sbtn)을 누르면 검색창이 열리고 포커스된다(common.ts), 넓은 폭은 검색창을 바로 누름
+// 터치 기기는 화면 좌표로 톡(Playwright click은 누르기 전에 페이지를 스크롤해 '뒤 페이지 스크롤 위치' 검사를 흐린다)
 async function tapSearch(p) {
-  if (await p.locator('#sbtn').isVisible()) await p.click('#sbtn');
-  if (await p.evaluate(() => document.getElementById('dd').hidden)) await p.click('#q');
+  const touch = await p.evaluate(() => matchMedia('(pointer:coarse)').matches);
+  const hit = async (sel) => { if (!touch) return p.click(sel); const r = await p.evaluate((s) => { const e = document.querySelector(s).getBoundingClientRect(); return [e.x + e.width / 2, e.y + e.height / 2]; }, sel); return p.touchscreen.tap(r[0], r[1]); };
+  if (await p.locator('#sbtn').isVisible()) await hit('#sbtn');
+  if (await p.evaluate(() => document.getElementById('dd').hidden)) await hit('#q');
 }
 async function open(w, url, recent, m) {
   mode = { v: 1, delay: 0, fail: false, ...m };
@@ -211,6 +214,160 @@ for (const w of [390, 1280]) {
   log.push(`홈 인기 = 인기 탭 앞 6개: ${x.pop.join(', ')}`);
   await ctx.close();
 }
+
+// ── 폰 폭 검색 화면(640px 미만): 손가락으로 밀기 = 스크롤(이동·거래소 요청 없음), 톡 누르기만 이동, 취소·덮개·뒤로 가기로 닫힘(헤더 원래대로),
+//    닫은 뒤 뒤로 가기 한 번 = 이전 페이지, 앞으로 가기로 다시 열리지 않음, 키보드 높이(화면 480px)에서 마지막 줄까지 스크롤, 뒤 페이지 스크롤 위치 그대로, 지우기
+const swipe = async (cdp, x, y, dy) => cdp.send('Input.synthesizeScrollGesture', { x: Math.round(x), y: Math.round(y), yDistance: dy, speed: 1200, gestureSourceType: 'touch', repeatCount: 1 });
+const state = (p) => p.evaluate(() => {
+  const hd = document.querySelector('.hd'), dd = document.getElementById('dd'), q = document.getElementById('q');
+  const vis = (id) => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
+  const x = document.getElementById('srx').getBoundingClientRect(), tip = dd.querySelector('.dd-tip')?.getBoundingClientRect();
+  return { sx: hd.classList.contains('sx'), open: !dd.hidden, hash: location.hash, path: location.pathname, y: Math.round(scrollY), theme: vis('theme'), logo: getComputedStyle(document.querySelector('.logo')).display !== 'none',
+    cancel: vis('srx') ? [Math.round(x.width), Math.round(x.height)] : null, ddTop: dd.scrollTop, ddMax: dd.scrollHeight - dd.clientHeight, focus: document.activeElement === q, val: q.value,
+    tipB: tip ? tip.bottom : null, vh: window.visualViewport ? visualViewport.height : innerHeight, inert: document.querySelector('main')?.inert ?? null, rest: window.__ex.rest, recent: !!dd.querySelector('[aria-labelledby=ddh-r]') };
+});
+const mobRows = [];
+for (const w of [320, 360, 390, 430]) for (const [where, url] of [['홈', '/ko'], ['종목 상세', '/ko/stock/IONQ']]) {
+  const tag = `${w}px ${where} 검색 화면`;
+  mode = { v: 1, delay: 0, fail: false };
+  const ctx = await b.newContext({ viewport: { width: w, height: 800 }, hasTouch: true, isMobile: true });
+  await ctx.addInitScript(stub, RECENT);
+  const p = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(p);
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(URL0 + '/ko/us');
+  await p.goto(URL0 + url);
+  await p.waitForTimeout(3600); // 라우터(첫 가격 뒤 또는 3초 뒤) 불러온 뒤
+  await p.evaluate(() => scrollTo(0, 300));
+  await p.waitForTimeout(100);
+  const y0 = (await state(p)).y;
+  await tapSearch(p);
+  await p.waitForTimeout(600);
+  let s1 = await state(p);
+  if (!s1.sx || !s1.open || s1.hash !== '#search' || s1.theme || !s1.cancel || s1.cancel[0] < 44 || s1.cancel[1] < 44 || s1.inert !== true) fail(tag, `열림 ${JSON.stringify(s1)}`);
+  // 키보드가 올라온 높이(화면 480px)
+  await p.setViewportSize({ width: w, height: 480 });
+  await p.waitForTimeout(200);
+  const r0 = s1.rest;
+  const it = await p.$('#dd .dd-p');
+  const bb = await it.boundingBox();
+  await swipe(cdp, bb.x + bb.width / 2, bb.y + bb.height / 2, -160);
+  await p.waitForTimeout(400);
+  let s2 = await state(p);
+  if (s2.path !== new URL(URL0 + url).pathname || !s2.open) fail(tag, `밀었더니 이동·닫힘 ${s2.path} ${s2.open}`);
+  if (s2.ddMax > 0 && s2.ddTop <= 0) fail(tag, `목록이 스크롤되지 않음(${s2.ddTop}/${s2.ddMax})`);
+  if (s2.rest !== r0) fail(tag, `민 뒤 거래소 REST ${r0} → ${s2.rest}`);
+  if (s2.focus) fail(tag, '밀어도 키보드(포커스)가 그대로');
+  const sw = `${s2.ddTop}/${s2.ddMax}px`;
+  for (let i = 0; i < 3; i++) await swipe(cdp, w / 2, 200, -400);
+  await p.waitForTimeout(300);
+  s2 = await state(p);
+  if (s2.tipB == null || s2.tipB > s2.vh + 0.5) fail(tag, `마지막 줄(초성 안내) 아래 끝 ${s2.tipB} > 보이는 화면 ${s2.vh}`);
+  // 목록 끝·덮개에서 더 밀어도 뒤 페이지 그대로
+  await swipe(cdp, w / 2, 200, -400);
+  await p.setViewportSize({ width: w, height: 800 });
+  await p.waitForTimeout(200);
+  const sh = await p.evaluate(() => document.getElementById('dd').getBoundingClientRect().bottom);
+  if (sh < 760) await swipe(cdp, w / 2, Math.min(780, sh + 20), -300);
+  await p.waitForTimeout(300);
+  s2 = await state(p);
+  if (s2.y !== y0) fail(tag, `열린 동안 뒤 페이지 스크롤 ${y0} → ${s2.y}`);
+  // 취소: 닫힘·글자 지움·헤더 원래대로·스크롤 그대로·기록 단계 없음
+  await p.fill('#q', '');
+  await p.tap('#srx');
+  await p.waitForTimeout(500);
+  let s3 = await state(p);
+  if (s3.sx || s3.open || s3.hash || !s3.theme || !s3.logo || s3.y !== y0 || s3.inert || s3.val) fail(tag, `취소 뒤 ${JSON.stringify(s3)}`);
+  // 덮개 누르기
+  await tapSearch(p); await p.waitForTimeout(500);
+  const ddb = await p.evaluate(() => document.getElementById('dd').getBoundingClientRect().bottom);
+  if (ddb < 780) { await p.touchscreen.tap(w / 2, Math.round((ddb + 800) / 2)); await p.waitForTimeout(500); s3 = await state(p); if (s3.open || s3.sx || s3.hash) fail(tag, `덮개 누른 뒤 ${JSON.stringify(s3)}`); }
+  else fail(tag, '덮개가 보일 자리가 없음');
+  // 뒤로 가기로 닫기 → 한 번 더 뒤로 = 이전 페이지(/ko/us)
+  await tapSearch(p); await p.waitForTimeout(500);
+  await p.goBack(); await p.waitForTimeout(500);
+  s3 = await state(p);
+  if (s3.open || s3.sx || s3.hash || s3.path !== new URL(URL0 + url).pathname || s3.y !== y0) fail(tag, `뒤로 가기로 닫은 뒤 ${JSON.stringify(s3)}`);
+  // 앞으로 가기: 다시 열리지 않음
+  await p.goForward().catch(() => {}); await p.waitForTimeout(600);
+  s3 = await state(p);
+  if (s3.open || s3.sx || s3.hash) fail(tag, `앞으로 가기 뒤 다시 열림 ${JSON.stringify(s3)}`);
+  await p.goBack(); await p.waitForURL('**/ko/us', { timeout: 5000 }).catch(() => {});
+  if (!p.url().endsWith('/ko/us')) fail(tag, `닫은 뒤 뒤로 가기 한 번에 이전 페이지로 안 감: ${p.url()}`);
+  await p.goForward(); await p.waitForTimeout(3600);
+  // 지우기
+  await tapSearch(p); await p.waitForTimeout(500);
+  if (!(await state(p)).recent) fail(tag, '최근 검색이 없음(지우기 전)');
+  await p.tap('#dd .dd-clr'); await p.waitForTimeout(300);
+  s3 = await state(p);
+  if (s3.recent || !s3.open || (await p.evaluate(() => localStorage.getItem('wg:recent'))) !== '[]') fail(tag, `지우기 뒤 ${JSON.stringify(s3)}`);
+  // 톡 누르기 = 이동, 고른 뒤 뒤로 가기 한 번 = 검색 전 페이지(기록 단계 안 남음)
+  const want = await p.evaluate(() => document.querySelector('#dd .dd-p').dataset.i);
+  const t = await p.evaluate((i) => { const e = document.querySelector(`#dd .dd-i[data-i="${i}"] .dd-n`); return e.textContent; }, want);
+  await p.tap('#dd .dd-p');
+  await p.waitForTimeout(1200);
+  const moved = p.url();
+  if (moved.endsWith(url) || moved.includes('#search')) fail(tag, `톡 눌렀는데 이동 안 함: ${moved}(${t})`);
+  await p.goBack(); await p.waitForTimeout(800);
+  if (!p.url().endsWith(url)) fail(tag, `고른 뒤 뒤로 가기: ${p.url()}`);
+  if (errs.length) fail(tag, `페이지 오류 ${errs.slice(0, 2).join(' | ')}`);
+  mobRows.push(`${tag}: 취소 ${s1.cancel?.join('×')}px · 밀기 스크롤 ${sw}(키보드 높이) · 이동 없음 · 이전 페이지까지 뒤로 1번`);
+  await ctx.close();
+}
+// 라우터를 불러오기 전(첫 3초 안)에 열고 닫아도 뒤로 가기 한 번 = 이전 페이지
+for (const [where, url] of [['홈', '/ko'], ['종목 상세', '/ko/stock/IONQ']]) {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  await ctx.addInitScript(stub, RECENT);
+  const p = await ctx.newPage();
+  await p.goto(URL0 + '/ko/us'); await p.goto(URL0 + url);
+  await tapSearch(p); await p.waitForTimeout(400);
+  const s = await state(p);
+  await p.goBack(); await p.waitForTimeout(400);
+  const s2 = await state(p);
+  if (s.hash !== '#search' || s2.open || s2.hash) fail(`${where} 라우터 전`, `열림 ${s.hash} · 뒤로 뒤 ${JSON.stringify(s2)}`);
+  await p.waitForTimeout(3500); // 라우터가 늦게 와도
+  await p.goBack(); await p.waitForURL('**/ko/us', { timeout: 5000 }).catch(() => {});
+  if (!p.url().endsWith('/ko/us')) fail(`${where} 라우터 전`, `뒤로 가기 한 번에 이전 페이지로 안 감 ${p.url()}`);
+  await ctx.close();
+}
+// 열린 채 새로고침 → 뒤로 가기 한 번 = 이전 페이지(라우터가 #search 단계를 되돌림)
+{
+  const ctx = await b.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  await ctx.addInitScript(stub, RECENT);
+  const p = await ctx.newPage();
+  await p.goto(URL0 + '/ko/us'); await p.goto(URL0 + '/ko');
+  await p.waitForTimeout(3600);
+  await tapSearch(p); await p.waitForTimeout(500);
+  await p.reload(); await p.waitForTimeout(4000);
+  const s = await state(p);
+  await p.goBack(); await p.waitForURL('**/ko/us', { timeout: 5000 }).catch(() => {});
+  if (s.open || !p.url().endsWith('/ko/us')) fail('열린 채 새로고침', `새로고침 뒤 ${JSON.stringify({ open: s.open, hash: s.hash })} · 뒤로 한 번 → ${p.url()}`);
+  await ctx.close();
+}
+// 넓은 화면(768·1280): 목록은 화면 안에서 스크롤, 덮개·취소·기록 단계 없음, 바깥 클릭·Esc로 닫힘
+for (const w of [768, 1280]) {
+  const tag = `${w}px 넓은 화면`;
+  const ctx = await b.newContext({ viewport: { width: w, height: 420 } });
+  await ctx.addInitScript(stub, RECENT);
+  const p = await ctx.newPage();
+  await p.goto(URL0 + '/ko/stock/IONQ'); await p.waitForTimeout(3600);
+  await p.click('#q'); await p.waitForTimeout(600);
+  const x = await p.evaluate(() => { const dd = document.getElementById('dd'), r = dd.getBoundingClientRect(); return { b: r.bottom, h: innerHeight, sc: dd.scrollHeight > dd.clientHeight, sx: document.querySelector('.hd').classList.contains('sx'), x: getComputedStyle(document.getElementById('srx')).display, bd: getComputedStyle(document.getElementById('srbd')).display, hash: location.hash }; });
+  if (x.b > x.h || !x.sc || x.sx || x.x !== 'none' || x.bd !== 'none' || x.hash) fail(tag, JSON.stringify(x));
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown');
+  if ((await p.evaluate(() => document.getElementById('q').getAttribute('aria-activedescendant'))) !== 'ddo1') fail(tag, '↓ 두 번 ≠ ddo1');
+  await p.mouse.click(10, 400); await p.waitForTimeout(300);
+  if (!(await p.evaluate(() => document.getElementById('dd').hidden))) fail(tag, '바깥 클릭으로 안 닫힘');
+  await p.click('#q'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  if (!(await p.evaluate(() => document.getElementById('dd').hidden))) fail(tag, 'Esc로 안 닫힘');
+  // 마우스로 항목 클릭 = 이동
+  await p.click('#q'); await p.waitForTimeout(500);
+  await p.click('#dd .dd-p'); await p.waitForTimeout(1200);
+  if (p.url().endsWith('/ko/stock/IONQ')) fail(tag, '클릭으로 이동 안 함');
+  mobRows.push(`${tag}: 목록 아래 끝 ${Math.round(x.b)}/${x.h}px · 안에서 스크롤 · 바깥 클릭·Esc 닫힘`);
+  await ctx.close();
+}
+log.push(...mobRows);
 await b.close();
 srv.close();
 console.log(log.join('\n'));

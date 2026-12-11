@@ -51,7 +51,7 @@ document.addEventListener('click', (e) => {
     else location.href = `/${root.lang === 'en' ? 'en' : 'ko'}`;
   } else if (btn.id === 'sbtn') {
     btn.closest('.hd')?.classList.add('sopen');
-    document.getElementById('q')?.focus();
+    document.getElementById('q')?.focus({ preventScroll: true }); // 방금 보이게 한 검색창에 포커스하며 페이지가 맨 위로 튀지 않게
   } else if (btn.classList.contains('star') && btn.dataset.t) {
     e.preventDefault();
     toggleWatch(btn.dataset.t);

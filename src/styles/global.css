@@ -364,10 +364,24 @@ body,main{overflow-x:clip}
    헤더가 sticky top:0이라 화면 맨 위에 붙어 있으므로 fixed로 둔다(세로 위치는 지금과 같음: 헤더 위에서 54px = 검색창 아래 6px).
    CSS만이라 회전·폭 변화에도 따라간다. 넓은 화면은 검색창 오른쪽 끝에 맞추고 최소 360px(왼쪽으로 넓어짐, 화면 밖으로는 안 넘침) */
 @media (max-width:639.98px){
-  .dd{position:fixed;top:calc(var(--hh) - 2px);left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));max-width:none}
+  .dd{position:fixed;top:calc(var(--hh) - 2px);left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));max-width:none;max-height:calc(100dvh - var(--hh) - 6px)}
 }
 @media (min-width:640px){
-  .dd{left:auto;right:0;width:max(100%,360px);max-width:calc(100vw - 48px)}
+  .dd{left:auto;right:0;width:max(100%,360px);max-width:calc(100vw - 48px);max-height:calc(100dvh - var(--hh) - 16px)}
+}
+/* 폰 폭 검색 화면(.hd.sx, src/client/search-ui.ts): 헤더 = 검색창(전체 폭) + "취소", 로고·테마·가격·🔍는 숨김(닫히면 원래 헤더).
+   뒤 화면은 덮개(누르면 닫힘)로 어둡게, 목록(.dd)은 헤더 아래 ~ 보이는 화면 아래 끝(키보드 위, JS가 visualViewport로 max-height)에서만 스크롤.
+   열려 있는 동안 뒤 페이지 스크롤 잠금(html.sx-lock, 위치는 그대로). 넓은 화면에는 취소·덮개 없음 */
+.sr-x,.sr-bd{display:none}
+.dd-hr{display:flex;align-items:center;justify-content:space-between;padding-right:4px}
+.dd-clr{min-height:44px;margin:-12px 0 -10px;padding:0 8px;font-size:12px;font-weight:600;color:var(--link)}
+@media (max-width:639.98px){
+  .hd.sx .logo,.hd.sx .hd-sp,.hd.sx .hd-px,.hd.sx #sbtn,.hd.sx #theme{display:none}
+  .hd.sx .sr,.hd-st.sx.sopen .sr{display:block;position:relative;left:auto;right:auto;top:auto;flex:1;z-index:30}
+  .hd.sx .sr-x{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;min-height:44px;margin-right:-6px;padding:0 6px;font-size:15px;font-weight:600;color:var(--tx)}
+  .hd.sx .sr-bd{display:block;position:fixed;top:var(--hh);left:0;right:0;bottom:0;z-index:29;background:rgba(0,0,0,.5);touch-action:none}
+  .hd.sx .dd{overscroll-behavior:contain;touch-action:pan-y}
+  html.sx-lock{overflow:hidden}
 }
 .dd-i{min-width:0}.dd-n{min-width:0;flex:0 1 auto}
 .sg>*,.mc>*,.sc>*,.ch,.sp-box,.sp-c{min-width:0;max-width:100%}

@@ -23,7 +23,7 @@
 ## 코드 규칙
 - **등락·병기 통화는 화면 표시값 기준 공용 함수**: `src/lib/format.ts`의 `move` / `moveOf` / `pricePair`. 등락률·금액·색·화살표를 따로 계산하지 않는다. 한국 원화는 KRX 호가 단위 반올림.
 - **장 시간·개장 문구는 `src/lib/market-session.ts` 함수만**(하드코딩된 KST 시각 금지). 휴장·특수일은 `src/lib/holidays.ts` 한 곳. 확인 못 한 값은 추측하지 말고 TODO 주석.
-- **화면 문구는 `src/lib/copy.ts`**: 일상어, 해요체(약관·개인정보처리방침 본문 예외). 전문 용어는 ⓘ 설명·가격 안내 페이지 안에서만. ⓘ 설명 문구는 `src/lib/terms.ts`(팝업과 함께 지연 로드).
+- **화면 문구는 `src/lib/copy.ts`**(검색창 문구만 `src/lib/copy-search.ts`: 첫 화면 묶음에 안 섞이게, copy.ts가 다시 내보냄): 일상어, 해요체(약관·개인정보처리방침 본문 예외). 전문 용어는 ⓘ 설명·가격 안내 페이지 안에서만. ⓘ 설명 문구는 `src/lib/terms.ts`(팝업과 함께 지연 로드).
 - 기준가는 "지금 기준 직전 정규장 마감"의 값만(미국 16:00 ET, 한국 15:30 추정 종가 · "종가 · 추정").
 - 가격 스토어(`src/client/store.ts`): 엔드포인트당 소켓 1개, 첫 값 즉시·이후 rAF당 1회, 숨김 탭에선 화면 갱신 정지(15초 넘으면 구독·수신도 정지, 위 짧은 숨김 규칙). 주기 작업은 `src/client/clock.ts`(숨김 시 정지).
 - 사이트 내 이동(Astro ClientRouter, `src/components/LazyRouter.astro`가 첫 가격 뒤 지연 로딩 — 첫 페이지 초기화를 라우터의 첫 `astro:page-load`에 기대지 말 것): 페이지 초기화는 `onPage`(`src/client/page.ts`), 정리 함수 반환.

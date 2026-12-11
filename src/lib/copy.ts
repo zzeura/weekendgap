@@ -176,10 +176,8 @@ export const copy = (lang: Lang) => extra[lang];
 // ── 브라우저 코드용(필요한 상수만 번들에 들어간다)
 /** 홈 편집 버튼 */
 /** 검색 드롭다운 */
-export const SEARCH_COPY = {
-  ko: { un: '선물 없음', none: '찾는 종목이 없어요', recent: '최근 검색', popV: '지금 많이 보는 종목', popD: '많이 찾는 종목', low: '거래 적음', hint: '초성으로도 찾을 수 있어요 · ㅇㅇㅋ → 아이온큐' },
-  en: { un: 'No futures', none: 'No match', recent: 'Recent', popV: 'Trending now', popD: 'Popular', low: 'Thin trading', hint: 'Type a name or ticker · e.g. IONQ' },
-};
+// 검색창 문구는 src/lib/copy-search.ts(검색 묶음·헤더만 쓴다: 이 파일은 종목 페이지 첫 화면 묶음에 들어가므로 검색 문구가 첫 화면 JS를 늘리지 않게 분리)
+export { SEARCH_COPY } from './copy-search';
 /** 국내 선물 대신 해외 무기한 선물을 보여 주는 이유(FAQ·가격 안내) */
 export const WHY_OFFSHORE = {
   ko: '국내 KRX 주식선물은 정규장에만 거래되어, 밤·주말 가격은 해외 거래소 무기한 선물(USD 기준)로 보여드려요.',
