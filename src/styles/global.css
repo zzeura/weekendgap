@@ -214,10 +214,6 @@ html[data-theme=light] .ic:not(.icf){box-shadow:0 0 0 1px var(--line)}
    · 마지막 체결 시각이 10분 넘음: .stl .btm.old */
 .px.old,.pp .px.old,.px.old *,.old .px,.old .chg{color:var(--lb)}
 @keyframes fl{0%{transform:scale(1.6);filter:brightness(1.7)}}
-.rg{margin-top:12px;font-size:12px;color:var(--lb)}
-.rg[hidden]{display:none}
-.rg-b{position:relative;height:4px;margin-top:6px;border-radius:2px;background:var(--line)}
-.rg-b i{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--tx)}
 .nm .star{width:40px;height:40px}
 .ch{padding:12px}
 .tabs{display:flex;align-items:center;gap:4px;margin-bottom:8px}
@@ -242,15 +238,6 @@ html[data-theme=light] .tabs button[aria-pressed=true]{color:var(--badge-tx)}
 .tc-h .ct{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tc-h .ti{margin-left:4px;color:var(--lb)}
 .tc-src{flex:0 1 auto;min-width:0;padding-right:16px;font-size:12px;color:var(--lb);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tc-q{display:flex;justify-content:space-between;gap:8px;margin:4px 16px 0;font-size:13px;line-height:20px;white-space:nowrap}
-.tc-q span{min-width:0;overflow:hidden;text-overflow:ellipsis}.tc-q span+span{flex:none}
-.tc-w{margin:8px 16px 0}
-.tc-r{display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:18px;white-space:nowrap}
-.tc-r .up,.tc-r .down{flex:none;font-weight:600}
-.tc-r .tc-m{min-width:0;color:var(--lb);overflow:hidden;text-overflow:ellipsis}
-.tc-bar{display:flex;gap:2px;height:4px;margin-top:6px}
-.tc-bar i{flex:1 1 0;min-width:0;border-radius:2px;background:var(--up)}.tc-bar i+i{background:var(--down)}
-.tc-bar.sk i{background:transparent}
 .tc-l{margin:8px 16px 0}
 .tc-hd,.tc-i{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;height:20px;align-items:center;font-size:12px;white-space:nowrap}
 .tc-hd{color:var(--lb)}
@@ -263,7 +250,7 @@ html[data-theme=light] .tabs button[aria-pressed=true]{color:var(--badge-tx)}
 /* 새 체결: 맨 윗줄 글자만 200ms 밝아졌다 돌아옴(배경·확대 없음) */
 .tc-i.nw>*{animation:tcf .2s ease-out}
 @keyframes tcf{0%{filter:brightness(1.8)}}
-.tc.old .tc-q,.tc.old .tc-r span,.tc.old .tc-i>*{color:var(--lb)}
+.tc.old .tc-i>*{color:var(--lb)}
 .ct{padding:16px 16px 4px;font-size:15px;font-weight:700}
 .exl{list-style:none;margin:0;padding:0 16px 8px}
 .exl li{display:flex;align-items:flex-start;gap:8px;padding:12px 0;border-top:1px solid var(--line)}

@@ -6,7 +6,7 @@ export const HL_WS = 'wss://api.hyperliquid.xyz/ws';
 export const BN_WS = (path: 'market' | 'public') => `wss://fstream.binance.com/${path}/stream`;
 
 // 대표가 = 각 거래소 화면 헤더와 같은 값:
-//  - Binance: 최근 체결가(공식 라우팅: /market = aggTrade·ticker·miniTicker·kline 등 일반 시세, /public = bookTicker·depth 고빈도 호가)
+//  - Binance: 최근 체결가(공식 라우팅: /market = aggTrade·ticker·miniTicker·kline 등 일반 시세. /public(bookTicker·depth 호가)은 쓰지 않는다)
 //    · 종목 페이지(detail): /market <sym>@aggTrade(체결 즉시) + <sym>@ticker(24h 거래대금·체결 고장 감시). 마크가·펀딩(markPrice)은 쓰지 않아 구독하지 않는다
 //    · 목록(row): 화면 근처 행만 /market <sym>@miniTicker(c = 마지막 체결가, q = 24h 거래대금). 전 종목 배열은 쓰지 않는다
 //      지금 화면에 보이는 행은 <sym>@aggTrade를 더해 체결 즉시(store.ts level 'live', rows.ts). miniTicker는 약 2초 간격이라
@@ -17,14 +17,12 @@ export const BN_TP = 'https://fapi.binance.com/fapi/v1/ticker/price';
 /** 종목 상세 첫 값 + 24h 거래대금(심볼 1개, weight 1). ?symbol=XXX. 페이지 진입당 1회: store.ts seed24, EarlyWs.astro */
 export const BN_T24 = 'https://fapi.binance.com/fapi/v1/ticker/24hr';
 /** 종목 상세 진입 때 최근 집계 체결 100건(weight 20, 공식 문서 Compressed/Aggregate Trades List 2026-12 확인). ?symbol=XXX&limit=100.
- *  최신 1건 = 대표 가격·체결 시각, 나머지 = "실시간 거래" 카드 체결 목록·최근 5분 집계. ticker/price의 time은 실측 평균 2.8초·최대 7초 늦어서(2026-12-09) 이것으로 */
+ *  최신 1건 = 대표 가격·체결 시각, 나머지 = "실시간 거래" 카드 체결 목록. ticker/price의 time은 실측 평균 2.8초·최대 7초 늦어서(2026-12-09) 이것으로 */
 export const BN_AGG = 'https://fapi.binance.com/fapi/v1/aggTrades';
 export const BN_AGG_LIMIT = 100;
 export const bnTicker = (sym: string) => `${sym.toLowerCase()}@ticker`;
 export const bnTrade = (sym: string) => `${sym.toLowerCase()}@aggTrade`;
 export const bnMini = (sym: string) => `${sym.toLowerCase()}@miniTicker`;
-/** 최우선 호가(실시간). 공식 문서상 /public 경로 */
-export const bnBook = (sym: string) => `${sym.toLowerCase()}@bookTicker`;
 export const bnUrl = (path: 'market' | 'public', streams: string[]) => `${BN_WS(path)}?streams=${streams.join('/')}`;
 
 

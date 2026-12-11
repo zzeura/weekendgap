@@ -16,7 +16,7 @@ Node 버전 확인(.nvmrc 22.23.2, nvm이 있으면 전환) → `npm ci`(git hoo
 |---|---|---|
 | 코드 수정·`npm test`·`npm run typecheck` | 됨 | |
 | 빌드 `WG_SKIP_REFRESH=1 npm run build:pages` | 됨 | 거래소 REST 안 부름. 빌드 뒤 `git checkout functions/_build.ts` |
-| `NODE_PATH="$(npm root -g)" npm run check:calls` 등 가짜 거래소 검사 | 됨 | check-calls·check-tape-book·check-tape-nav·check-home-rows는 localhost + 가짜 거래소 |
+| `NODE_PATH="$(npm root -g)" npm run check:calls` 등 가짜 거래소 검사 | 됨 | check-calls·check-tape-nav·check-stock-layout·check-home-rows는 localhost + 가짜 거래소 |
 | `git push` (main) | 됨 | Pages 빌드·Workers Builds(D1 마이그레이션 + cron Worker)가 자동 배포 |
 | 배포 확인 `scripts/wait-deploy.sh` | 안 됨 | weekendgap.com에 닿지 않으면 "…접속할 수 없어 건너뜀", 종료 코드 3(배포 확인 아님) |
 | 측정 `check:latency`·`check:hl-trades`·`check-coverage`·`check:close` | 안 됨 | 시작할 때 거래소에 닿는지 먼저 보고 "이 환경에서는 {주소}에 접속할 수 없어 건너뜀"(종료 코드 0, 통과 표시 없음) |

@@ -106,7 +106,7 @@ onPage('stock', (root) => {
     paintVenue(sym);
     if (sym === headSym) {
       const v = get(sym);
-      if (v) { spark?.push(Date.now(), v.px); range24(); }
+      if (v) spark?.push(Date.now(), v.px);
     }
   }
 
@@ -258,7 +258,7 @@ onPage('stock', (root) => {
       btn?.click();
     });
   }
-  b.on(document, 'wg:cur', () => { spark?.redraw(); range24(); const v = get(headSym); if (v) mini(v.px); });
+  b.on(document, 'wg:cur', () => { spark?.redraw(); const v = get(headSym); if (v) mini(v.px); });
 
   // ── aria-label: 5초에 한 번 최신 값
   b.add(clock.every(5000, () => {
@@ -310,7 +310,6 @@ onPage('stock', (root) => {
         if (lv) sp.push(Date.now(), lv.px);
         ch?.classList.remove('wait');
         if (cap) cap.textContent = `${v.ex === 'bn' ? (ko ? '바이낸스 선물' : 'Binance futures') : `${ko ? '하이퍼리퀴드' : 'Hyperliquid'} ${v.dex ?? ''}`.trim()} · ${ko ? IVK[c.src] ?? c.src : c.src}`;
-        range24();
       });
     }).catch(() => { ch?.classList.add('wait'); if (cap) cap.textContent = ' '; });
   }
@@ -338,30 +337,6 @@ onPage('stock', (root) => {
         re: (f) => { tapeRe = f; },
       });
     }).catch(() => { tapeOn = false; });
-  }
-
-  // ── 최근 24시간 범위 막대 "최근 24시간 저 ₩178,900 — 고 ₩189,800" + 현재 위치 점.
-  //    이미 받은 헤드라인 캔들(차트 탭 데이터) + 실시간 값으로 계산(추가 요청 없음). 차트 데이터가 24시간을 덮지 못하면(1일 탭 전 등) 있는 만큼
-  function range24() {
-    const w = el('rg');
-    if (!w) return;
-    const d = spark?.data();
-    const v = get(headSym);
-    if (!d || d.px.length < 2) { w.hidden = true; return; }
-    const from = Math.max(0, Math.ceil((Date.now() - 86_400_000 - d.t0) / d.step));
-    const xs = d.px.slice(from);
-    if (v) xs.push(v.px);
-    if (xs.length < 2) { w.hidden = true; return; }
-    let lo = Infinity, hi = -Infinity;
-    for (const x of xs) { if (x < lo) lo = x; if (x > hi) hi = x; }
-    const cur = v?.px ?? xs[xs.length - 1];
-    const t = C.range(fmt(lo), fmt(hi));
-    const tt = el('rgt');
-    if (tt && tt.textContent !== t) tt.textContent = t;
-    const dot = el('rgd');
-    const pos = `${(hi > lo ? Math.min(1, Math.max(0, (cur - lo) / (hi - lo))) : 0.5) * 100}%`;
-    if (dot && dot.style.left !== pos) dot.style.left = pos;
-    if (w.hidden) w.hidden = false;
   }
 
   // ── 거래 시간 카드(분 경계마다): 진행 중 구간 = 앰버 채움 + "지금", 닫혀 있으면 다음 구간 = 앰버 테두리 + "다음"(동시에 나오지 않음)

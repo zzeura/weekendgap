@@ -23,7 +23,6 @@
     "check:tape-nav": "node scripts/check-tape-nav.mjs",
     "check:stock-layout": "node scripts/check-stock-layout.mjs",
     "check:home-rows": "node scripts/check-home-rows.mjs",
-    "check:tape-book": "node scripts/check-tape-book.mjs",
     "check:live-dot": "node scripts/check-live-dot.mjs",
     "check:search-pop": "node scripts/check-search-pop.mjs",
     "check:calls": "node scripts/check-calls.mjs",

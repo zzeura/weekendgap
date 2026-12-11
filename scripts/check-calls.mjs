@@ -7,7 +7,7 @@
 //  - 자체 서버: /api/* 요청 수(sendBeacon 포함), 종목 페이지 HTML 미리 받기 수
 //  - 화면 갱신 콜백 호출 수(스토어 리스너 호출, window.__wgS.n)
 // 속도(ms, 진입은 탐색 시작부터, 사이트 내 이동은 누른 순간부터): 첫 가격, 체결 시각 표시, 실시간 카드 줄 전부(rows8: 키 이름은 예전 8줄 그대로, 지금 6줄), 호가 줄, 체결 메시지 → 큰 가격 반영 지연(중앙값)
-// 가짜 거래소: REST 응답 100ms. Binance aggTrade 1초마다(헤드라인 가격이 바뀜)·@ticker 2초·miniTicker 2초·markPrice 1초, bookTicker는 구독 직후 1번(조용한 호가),
+// 가짜 거래소(변경 전 빌드와 비교할 수 있게 지금 안 쓰는 호가 REST·bookTicker·l2Book 응답도 남겨 둠): REST 응답 100ms. Binance aggTrade 1초마다(헤드라인 가격이 바뀜)·@ticker 2초·miniTicker 2초·markPrice 1초, bookTicker는 구독 직후 1번(조용한 호가),
 //   LIST_SUBSCRIPTIONS 응답. Hyperliquid activeAssetCtx 1초마다(마크가는 3초마다 바뀌고 오라클·펀딩은 매번 바뀜)·trades 1초·l2Book 0.5초
 // 시간이 긴 구간(60초·10분)은 page.clock으로 앞당긴다(가짜 거래소 타이머도 같은 시계)
 import http from 'node:http';

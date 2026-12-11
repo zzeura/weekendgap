@@ -187,13 +187,11 @@ export const WHY_OFFSHORE = {
 export const STOCK_COPY = {
   ko: {
     reconnect: '다시 연결하는 중', fut: '선물',
-    range: (lo: string, hi: string) => `최근 24시간 저 ${lo} — 고 ${hi}`,
     acc: (mae: string, all: boolean) => `지난 주말 선물 가격은 월요일 정규장 시작 직후와 평균 ${mae}% 달랐어요${all ? '(전체 평균)' : ''}`,
     main: '메인', vsMain: '메인 대비', now: '지금', next: '다음', traded: '체결',
   },
   en: {
     reconnect: 'Reconnecting', fut: 'futures',
-    range: (lo: string, hi: string) => `24h low ${lo} — high ${hi}`,
     acc: (mae: string, all: boolean) => `Weekend futures were ${mae}% off Monday’s regular open on average${all ? ' (all tickers)' : ''}`,
     main: 'Main', vsMain: 'vs main', now: 'Now', next: 'Next', traded: 'trade',
   },
@@ -202,12 +200,12 @@ export const STOCK_COPY = {
 /** 종목 페이지 "실시간 거래" 카드(src/client/tape.ts). ⓘ 설명은 src/lib/terms.ts 'tape'(ⓘ 팝업 청크에만 실리게) */
 export const TAPE_COPY = {
   ko: {
-    title: '실시간 거래', fut: '선물', bid: '매수', ask: '매도', spread: '차이', buy: '매수', sell: '매도',
-    win: (m: number) => `최근 ${m}분`, n: (n: number) => `${n}건`, none: (m: number) => `최근 ${m}분 체결 없음`, px: (cur: string) => (cur ? `가격(${cur})` : '가격'), qty: '수량', time: '시각', wait: '체결 대기 중', infoLabel: '실시간 거래 설명',
+    title: '실시간 거래', fut: '선물',
+    px: (cur: string) => (cur ? `가격(${cur})` : '가격'), qty: '수량', time: '시각', wait: '체결 대기 중', infoLabel: '실시간 거래 설명',
   },
   en: {
-    title: 'Live trades', fut: 'futures', bid: 'Bid', ask: 'Ask', spread: 'Spread', buy: 'Buy', sell: 'Sell',
-    win: (m: number) => `Last ${m} min`, n: (n: number) => `${n} trades`, none: (m: number) => `No trades in the last ${m} min`, px: (cur: string) => (cur ? `Price (${cur})` : 'Price'), qty: 'Size', time: 'Time', wait: 'Waiting for trades', infoLabel: 'About live trades',
+    title: 'Live trades', fut: 'futures',
+    px: (cur: string) => (cur ? `Price (${cur})` : 'Price'), qty: 'Size', time: 'Time', wait: 'Waiting for trades', infoLabel: 'About live trades',
   },
 };
 

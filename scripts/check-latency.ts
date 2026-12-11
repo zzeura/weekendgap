@@ -1,7 +1,7 @@
 // 측정(수동, 맥에서): 거래소 체결 시각(T) → 화면에 그려진 시각의 지연. 종목 상세와 홈 첫 화면에서 각각 60초.
 //   WG_SKIP_REFRESH=1 npm run build:pages && npm run check:latency [--sec=60] [--bn=NVDA] [--hl=SPX] [--site=https://weekendgap.com]
 // - 기본: 로컬 dist를 띄우고 실제 거래소 웹소켓에 붙는다(운영 사이트를 열지 않음). --site를 주면 그 사이트를 연다(운영이면 markInternal).
-//   페이지 진입당 Binance REST는 사이트 규칙 그대로(목록 ticker/price 1회, 종목 상세 ticker/24hr·aggTrades·bookTicker 각 1회). 새로고침 반복 없음
+//   페이지 진입당 Binance REST는 사이트 규칙 그대로(목록 ticker/price 1회, 종목 상세 ticker/24hr·aggTrades 각 1회). 새로고침 반복 없음
 // - 브라우저의 WebSocket을 감싸 메시지마다 (심볼, 거래소 시각 T, 받은 시각)을 기록하고, 가격 글자(DOM)가 바뀐 순간 그 심볼의 가장 최근 메시지와 짝지어
 //   지연 = 그려진 시각 − T(체결 시각). 같은 메시지로 두 번 세지 않는다. DOM이 바뀐 프레임에 그려진다(rAF 안 갱신)
 //   T: Binance aggTrade T(체결 시각), miniTicker E(이벤트 시각, 체결 시각 아님), Hyperliquid trades time. Hyperliquid Mark(activeAssetCtx)는 시각이 없어 "받은 → 그림"만

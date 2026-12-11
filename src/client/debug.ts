@@ -33,7 +33,7 @@ dbg.msg = (k) => { const x = streamN.get(k); if (x) { x.n++; x.last = Date.now()
 
 // 구독 목록: 소켓별로 지금 거래소에 구독을 보낸 스트림(받은 메시지가 0건이어도 보인다 → 미구독과 무체결을 구분).
 // 심볼마다 한 줄 "nvdausdt 체결37 mini16"(받은 건수, 패널을 연 뒤부터). 체결 구독 심볼을 먼저. 구독이 아닌데 받은 적 있는 스트림은 따로
-const AB: Record<string, string> = { aggTrade: '체결', miniTicker: 'mini', ticker: '티커', bookTicker: '호가' };
+const AB: Record<string, string> = { aggTrade: '체결', miniTicker: 'mini', ticker: '티커' };
 function subLines(): string[] {
   const out: string[] = [], on = new Set<string>();
   for (const s of debugState()) {

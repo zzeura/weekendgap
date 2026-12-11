@@ -4,8 +4,8 @@
 //    종목 상세는 그 심볼 하나의 /fapi/v1/ticker/24hr(weight 1)로 24h 거래대금(seed24), 최근 집계 체결 100건 /fapi/v1/aggTrades(weight 20)로
 //    대표 가격·체결 시각 + "실시간 거래" 카드 체결(seedLast).
 //    그 뒤는 WebSocket 체결가만. 체결이 없으면 값 유지(거래소 앱과 같음)
-//  - 소켓은 엔드포인트당 탭에 최대 1개: Hyperliquid, Binance /market(aggTrade·ticker·miniTicker), Binance /public(bookTicker, "실시간 거래" 카드가 화면 근처일 때만): src/lib/feedplan.ts
-//  - "실시간 거래" 카드(src/client/tape.ts, 동적 import): 체결·최우선 호가는 sink로 넘긴다(REST 묶음은 심볼별 60초 보관, 카드가 아직 없으면 메인 종목 체결만 잠깐 모아 둔다)
+//  - 소켓은 엔드포인트당 탭에 최대 1개: Hyperliquid, Binance /market(aggTrade·ticker·miniTicker): src/lib/feedplan.ts
+//  - "실시간 거래" 카드(src/client/tape.ts, 동적 import): 체결은 sink로 넘긴다(REST 묶음은 심볼별 60초 보관, 카드가 아직 없으면 메인 종목 체결만 잠깐 모아 둔다)
 //  - 사이트 내 이동(Astro ClientRouter)에도 소켓과 메모리 값을 유지. 페이지는 watch()로 구독만 추가/해제, 해제는 10초 뒤.
 //    구독이 하나도 없는 소켓은 30초 뒤 닫는다(다시 필요하면 연다).
 //  - 대표가 = 거래소 화면 헤더 값: Binance 최근 체결가(종목 페이지 aggTrade·ticker, 목록 <sym>@miniTicker의 c), Hyperliquid markPx("Mark").
@@ -18,7 +18,7 @@
 //  - 메모리 값은 "지금 열린 같은 소켓에서 받은 값"일 때만 돌려준다(get). 소켓이 끊기면 그 값들은 무효(gen 증가).
 //  - 연결 관리: 지수 백오프(1→30초, 무작위 지연, 연결 직후 끊김 3번이면 최대 2분), 15초 무응답이면 재연결, 23시간마다 갱신,
 //    오프라인이면 닫고 온라인이면 즉시, pagehide에서 닫고 pageshow(bfcache 복원)에서 즉시 재연결.
-import { HL_WS, bnUrl, bnTicker, bnTrade, bnMini, bnBook, BN_TP } from '../lib/feedplan';
+import { HL_WS, bnUrl, bnTicker, bnTrade, bnMini, BN_TP } from '../lib/feedplan';
 import { bnTr, hlTrades, type Tr } from '../lib/tape-parse';
 import { exFetch, noteBan, blockedUntil } from '../lib/exrest';
 import { diffStreams, pickNewer, hideContinuous, SHORT_HIDE_MS } from '../lib/bn-subs';
@@ -26,17 +26,17 @@ import { acceptTrade } from '../lib/bn-trade';
 
 export type Ex = 'hl' | 'bn';
 export interface VenueRef { ex: Ex; sym: string; dex?: string; fi?: number }
-/** tape = 체결 스트림(카드, 페이지 동안), book = 최우선 호가(카드가 화면 근처일 때)
+/** tape = 체결 스트림(카드, 페이지 동안)
  *  pre = 종목 링크 미리 구독(common.ts: 누르기 시작·마우스 올림). 스트림은 detail과 같고 REST는 부르지 않는다(REST는 실제로 누를 때 warm)
  *  venue = 종목 페이지의 메인이 아닌 거래소(Binance): 체결·티커 스트림만(메인 대비 %·거래대금). 첫 값은 ticker/24hr lastPrice(체결 시각 없음),
  *  최근 체결 REST(aggTrades)·카드 체결 묶음은 메인(detail)만 */
 /** live = 목록에서 지금 화면에 보이는 행: 체결 스트림만 더한다(Binance aggTrade, 가격 = 체결 즉시). REST·콜백 없음(행 콜백은 row가 이미 받는다) */
-export type Level = 'row' | 'detail' | 'pre' | 'venue' | 'tape' | 'book' | 'live';
+export type Level = 'row' | 'detail' | 'pre' | 'venue' | 'tape' | 'live';
 /** vol: 24h 거래대금(USD) */
 /** kind: 이 값을 준 곳(mark = HL markPx, trade = Binance aggTrade, ticker = Binance ticker/miniTicker의 c, rest = 첫 값 REST 최근 체결가). xt: 거래소 시각, tt: 마지막 체결 시각
  *  live: 받은 뒤로 그 스트림을 계속 받고 있음. 구독 해제·숨김·소켓 끊김이면 false(그 사이 체결을 놓쳤을 수 있음) → 다시 볼 때 REST로 맞춘다 */
 export interface Val { px: number; vol: number | null; kind: 'mark' | 'trade' | 'ticker' | 'rest'; at: number; xt: number; tt: number; gen: number; key: SockKey; live?: boolean; tid?: number; cont?: boolean }
-type SockKey = 'hl' | 'bn:market' | 'bn:public';
+type SockKey = 'hl' | 'bn:market';
 
 const HEARTBEAT_MS = 15_000, PING_MS = 10_000, REFRESH_MS = 23 * 3600_000, HIDDEN_CLOSE_MS = 5 * 60_000, RELEASE_MS = 10_000, IDLE_CLOSE_MS = 30_000;
 
@@ -52,7 +52,7 @@ const S = ((window as any).__wgS = { n: 0 });
 const vals = new Map<string, Val>();
 const listeners = new Map<string, Set<(sym: string) => void>>();
 const stateListeners = new Set<() => void>();
-const gens: Record<SockKey, number> = { hl: 1, 'bn:market': 1, 'bn:public': 1 };
+const gens: Record<SockKey, number> = { hl: 1, 'bn:market': 1 };
 let bnDown = false;
 
 // ── 화면 알림: 프레임당 1회, 바뀐 심볼만. 단, 심볼의 첫 값은 기다리지 않고 바로 알린다(첫 가격 최단)
@@ -126,8 +126,8 @@ function putVol(sym: string, vol: number) {
   if (v.vol !== vol) { v.vol = vol; emit(sym); }
 }
 
-// ── "실시간 거래" 카드로 넘기기(카드 코드는 동적 import라 여기엔 연결 고리만). tr: 체결(rest = REST 최근 체결 묶음), bk: 최우선 매수·매도 호가
-export const sink: { tr?: (sym: string, xs: Tr[], rest: boolean) => void; bk?: (sym: string, bid: number, ask: number, at: number) => void } = {};
+// ── "실시간 거래" 카드로 넘기기(카드 코드는 동적 import라 여기엔 연결 고리만). tr: 체결(rest = REST 최근 체결 묶음)
+export const sink: { tr?: (sym: string, xs: Tr[], rest: boolean) => void } = {};
 /**
  * 카드로 넘기기 전 보관:
  *  - REST 최근 체결 묶음(restBatch): 심볼별 마지막 묶음을 60초 보관하고 카드가 (다시) 시작할 때마다 쓴다. 한 번 쓰고 지우지 않는다.
@@ -155,7 +155,7 @@ export function toTape(sym: string, xs: Tr[], rest: boolean) {
   if (a.length > 300) a.splice(0, a.length - 300);
   pend.set(sym, a);
 }
-/** 구독을 처음 시작한 시각(스트림 키 → ms): 카드 집계가 "빠짐없이 받은 구간"을 정할 때 */
+/** 구독을 처음 시작한 시각(스트림 키 → ms): 카드가 시작할 때 이전 방문의 체결(pend)을 버리는 기준 */
 const since = new Map<string, number>();
 export const subSince = (v: VenueRef) => since.get(v.ex === 'hl' ? `hl|trades|${v.sym}` : `bn:market|${bnTrade(v.sym)}`) ?? Date.now();
 
@@ -170,7 +170,7 @@ const hide = { at: 0, long: false, gap: 0, g: '', cont: false };
 const lastRx: Partial<Record<SockKey, number>> = {};
 /** 숨김이 길어져 구독을 해제한 상태(짧은 숨김 동안은 false: 구독·수신 유지) */
 const off = () => document.hidden && hide.long;
-/** 방금 복귀가 끊김 없이 이어졌는지(그 사이 체결을 모두 받음 → 카드 다시 맞추기·호가 REST 불필요) */
+/** 방금 복귀가 끊김 없이 이어졌는지(그 사이 체결을 모두 받음 → 카드 다시 맞추기 불필요) */
 export const hideCont = () => hide.cont;
 /** 지금 구독·수신 중인지(오래 숨겨 구독을 내린 상태면 false). 탭 제목처럼 숨김 중에도 보이는 곳이 멈춘 값을 남기지 않게 */
 export const receiving = () => !off();
@@ -273,20 +273,17 @@ function idleCheck(key: SockKey, list: () => string[]) {
   idleT[key] = window.setTimeout(() => { if (!list().length) socks[key]?.close(); }, IDLE_CLOSE_MS);
 }
 
-// Hyperliquid: activeAssetCtx(마크·오라클·펀딩·24h 거래대금) + "실시간 거래" 카드의 trades·호가. 키 = '종류|coin'(<head> 인라인과 같은 'ctx|coin')
-//  호가(book): l2Book(블록마다 최소 0.5초 간격 스냅숏 → 구독 직후 첫 값)의 첫 메시지로 최우선 호가를 채우고 곧바로 해제, 이후는 bbo(바뀔 때만, 가벼움).
-//   카드가 호가를 (다시) 구독할 때·실제 구독을 해제했을 때·재연결 때는 다시 l2Book부터. 겹치는 동안 시각이 늦은 값만 쓰는 건 카드(tape.ts)
-//  trades·호가는 숨김 탭에서 바로 해제하고 보이면 다시 구독한다(숨김 중 메시지는 해석하지 않으므로 그 사이는 카드가 놓친 사이로 처리)
+// Hyperliquid: activeAssetCtx(마크·오라클·펀딩·24h 거래대금) + "실시간 거래" 카드의 trades. 키 = '종류|coin'(<head> 인라인과 같은 'ctx|coin')
+//  trades는 숨김 탭에서 바로 해제하고 보이면 다시 구독한다(숨김 중 메시지는 해석하지 않으므로 그 사이는 카드가 놓친 사이로 처리)
 const hlSent = new Set<string>();
-const HL_TYPE: Record<string, string> = { ctx: 'activeAssetCtx', trades: 'trades', l2: 'l2Book', bbo: 'bbo' };
-const hlSeeded = new Set<string>(); // l2Book 첫 값을 받아 bbo로 넘어간 coin
+const HL_TYPE: Record<string, string> = { ctx: 'activeAssetCtx', trades: 'trades' };
 const hlMsg = (k: string, on: boolean) => { const i = k.indexOf('|'); return { method: on ? 'subscribe' : 'unsubscribe', subscription: { type: HL_TYPE[k.slice(0, i)], coin: k.slice(i + 1) } }; };
-const hlWanted = () => wanted('hl|').filter((k) => !off() || k.startsWith('ctx|')).map((k) => (k.startsWith('book|') ? `${hlSeeded.has(k.slice(5)) ? 'bbo' : 'l2'}|${k.slice(5)}` : k));
+const hlWanted = () => wanted('hl|').filter((k) => !off() || k.startsWith('ctx|'));
 function hlSync() {
   const s = socks.hl ??= managed({
     key: 'hl', ex: 'hl', url: () => HL_WS, enabled: () => wanted('hl|').length > 0, ping: { method: 'ping' },
     onOpen(send, adopted) {
-      hlSent.clear(); hlSeeded.clear();
+      hlSent.clear();
       // <head> 인라인은 'ctx|coin' 형식으로 기록한다
       for (const k of adopted ?? []) if (k.startsWith('ctx|')) hlSent.add(k);
       diffHl(send);
@@ -294,12 +291,6 @@ function hlSync() {
     onMessage(m) {
       const d = m.data;
       if (m.channel === 'trades') { const xs = hlTrades(d); if (xs.length) sink.tr?.(d[0].coin, xs, false); return; }
-      if (m.channel === 'l2Book' || m.channel === 'bbo') {
-        const [b, a] = (m.channel === 'bbo' ? d?.bbo : d?.levels?.map((x: unknown[]) => x?.[0])) ?? []; // 최우선 호가만
-        if (b && a) sink.bk?.(d.coin, +b.px, +a.px, +d.time || 0);
-        if (m.channel === 'l2Book' && !hlSeeded.has(d.coin) && hlSent.has(`l2|${d.coin}`)) { hlSeeded.add(d.coin); hlSync(); } // 첫 값 뒤 bbo로
-        return;
-      }
       if (m.channel !== 'activeAssetCtx') return;
       const c = d.ctx;
       put(d.coin, 'hl', +c.markPx, 'mark'); // 펀딩·오라클가는 쓰지 않는다
@@ -313,15 +304,12 @@ function hlSync() {
 function diffHl(send: (m: object) => void) {
   const w = new Set(hlWanted());
   for (const c of w) if (!hlSent.has(c)) { send(hlMsg(c, true)); hlSent.add(c); }
-  for (const c of [...hlSent]) if (!w.has(c)) {
-    send(hlMsg(c, false)); hlSent.delete(c);
-    if (c.startsWith('bbo|') && !w.has(`l2|${c.slice(4)}`)) hlSeeded.delete(c.slice(4)); // 호가 구독이 끝났다: 다음엔 다시 l2Book부터
-  }
+  for (const c of [...hlSent]) if (!w.has(c)) { send(hlMsg(c, false)); hlSent.delete(c); }
 }
 
-// Binance: /market(체결·티커) + /public(bookTicker: 공식 라우팅상 고빈도 호가는 /public)
-type BnKey = 'bn:market' | 'bn:public';
-const bnAt: Record<BnKey, Set<string>> = { 'bn:market': new Set(), 'bn:public': new Set() };
+// Binance: /market(체결·티커). /public(bookTicker 호가)은 쓰지 않는다(카드 호가 제거, 2026-12-12)
+type BnKey = 'bn:market';
+const bnAt: Record<BnKey, Set<string>> = { 'bn:market': new Set() };
 let bnId = 2;
 // 스트림별 수신 건수·마지막 수신 시각: ?debug=1 패널(debug.ts)이 dbg.msg를 넣었을 때만 센다
 export const dbg: { msg?: (stream: string) => void } = {};
@@ -345,7 +333,6 @@ function bnMessage(m: any) {
       if (detailTrade(s)) { if (d.L != null) gw.seen?.(s, +d.L); }
       else put(s, 'bn:market', +d.c, 'ticker', +d.E);
       break;
-    case 'bookTicker': sink.bk?.(s, +d.b, +d.a, +d.T || +d.E || 0); break;
   }
 }
 
@@ -442,14 +429,13 @@ export function warm(sym: string) {
 }
 
 // 숨김 탭: 15초 동안은 구독·수신 유지(화면 갱신만 멈춤). 15초가 지나면 Binance 구독을 모두 해제(수신 자체 중단, 소켓은 유휴 30초 규칙으로 닫힘),
-// HL은 카드 구독(trades·호가)만 해제. 보이면 즉시 재구독 + 놓친 사이를 REST로 맞춘다. 15초 안 복귀라도 수신 공백·재연결이 있었으면 REST로 맞춘다
+// HL은 카드 구독(trades)만 해제. 보이면 즉시 재구독 + 놓친 사이를 REST로 맞춘다. 15초 안 복귀라도 수신 공백·재연결이 있었으면 REST로 맞춘다
 const bnStreams = (k: BnKey) => (off() ? [] : wanted(`${k}|`));
 const sockGens = () => (Object.keys(gens) as SockKey[]).map((k) => `${gens[k]}${sockOpen(k) ? 'o' : 'c'}`).join(',');
 let longT = 0;
 function hideSync(lost: boolean) {
   if (lost) for (const v of vals.values()) if (v.key === 'bn:market') v.live = false;
   if (socks.hl) hlSync();
-  if (socks['bn:public']) bnSync('bn:public');
   if (socks['bn:market']) bnSync('bn:market');
 }
 document.addEventListener('visibilitychange', () => {
@@ -476,11 +462,11 @@ document.addEventListener('visibilitychange', () => {
 });
 // 구독 변경 묶음(소켓별): 마지막 전송 뒤 250ms가 지났으면 바로(첫 화면 즉시), 아니면 남은 시간 뒤 한 번에(SUBSCRIBE·UNSUBSCRIBE 2건 → 초당 8건 이하, 한도 10)
 const BN_GAP_MS = 250;
-const bnT: Record<BnKey, number> = { 'bn:market': 0, 'bn:public': 0 }, bnSent: Record<BnKey, number> = { 'bn:market': 0, 'bn:public': 0 };
+const bnT: Record<BnKey, number> = { 'bn:market': 0 }, bnSent: Record<BnKey, number> = { 'bn:market': 0 };
 function bnSync(k: BnKey = 'bn:market') {
   if (bnDown) return;
   const s = socks[k] ??= managed({
-    key: k, ex: 'bn', url: () => { const w = bnStreams(k); bnAt[k] = new Set(w); return bnUrl(k === 'bn:market' ? 'market' : 'public', w); },
+    key: k, ex: 'bn', url: () => { const w = bnStreams(k); bnAt[k] = new Set(w); return bnUrl('market', w); },
     enabled: () => bnStreams(k).length > 0, ping: { method: 'LIST_SUBSCRIPTIONS', id: 1 },
     onOpen(send, adopted) { if (adopted) bnAt[k] = new Set(adopted); diffBn(k, send); },
     onMessage: bnMessage,
@@ -508,22 +494,20 @@ function diffBn(k: BnKey, send: (m: object) => void) {
 }
 
 /** 구독 키: 목록 행 = <sym>@miniTicker(화면 근처 행만, rows.ts), 상세 = aggTrade + ticker(거래대금). 첫 값은 seedBn
- *  카드: tape = 체결(Binance는 상세의 aggTrade 그대로, HL trades), book = 최우선 호가(Binance /public bookTicker, HL l2Book 첫 값 → bbo) */
+ *  카드: tape = 체결(Binance는 상세의 aggTrade 그대로, HL trades) */
 function streamKeys(v: VenueRef, level: Level): string[] {
   if (level === 'tape') return [v.ex === 'hl' ? `hl|trades|${v.sym}` : `bn:market|${bnTrade(v.sym)}`];
   if (level === 'live') return v.ex === 'hl' ? [] : [`bn:market|${bnTrade(v.sym)}`, `bn:live|${v.sym}`];
-  if (level === 'book') return [v.ex === 'hl' ? `hl|book|${v.sym}` : `bn:public|${bnBook(v.sym)}`];
   if (v.ex === 'hl') return [`hl|ctx|${v.sym}`];
   if (level === 'row') return [`bn:market|${bnMini(v.sym)}`];
   const k = [`bn:market|${bnTrade(v.sym)}`, `bn:market|${bnTicker(v.sym)}`];
   return level === 'venue' ? k : [...k, `bn:head|${v.sym}`];
 }
 function syncAll(keys: string[]) {
-  let h = false, m = false, p = false;
-  for (const k of keys) { if (k.startsWith('hl|')) h = true; else if (k.startsWith('bn:public|')) p = true; else if (k.startsWith('bn:market|')) m = true; }
+  let h = false, m = false;
+  for (const k of keys) { if (k.startsWith('hl|')) h = true; else if (k.startsWith('bn:market|')) m = true; }
   if (h) hlSync();
   if (m) bnSync('bn:market');
-  if (p) bnSync('bn:public');
 }
 
 /** 구독. 돌려받은 함수로 해제(실제 해제는 10초 뒤). cb는 그 심볼 값이 바뀐 프레임마다 1회 */
@@ -544,7 +528,6 @@ export function watch(v: VenueRef, level: Level, cb?: (sym: string) => void): ()
   // 60초 안이면 받아 둔 결과(같은 탭), 지났으면 다시 1회(여러 행이 동시에 와도 요청은 하나). 체결이 뜸한 종목은 miniTicker를 기다리면 영영 비기 때문
   // 다시 보이는 행처럼 구독 해제 뒤의 값(live=false)이면 그 사이 체결을 놓쳤을 수 있으니 같은 규칙으로 맞춘다(응답 전까지 기존 값 표시)
   if (v.ex === 'bn' && (level === 'row' || level === 'detail' || level === 'venue')) refresh(v.sym, level !== 'row');
-  if (v.ex === 'hl' && level === 'book') hlSeeded.delete(v.sym); // 카드가 호가를 (다시) 원함: bbo는 바뀌어야 오므로 l2Book 첫 값부터
   syncAll(keys);
   let done = false;
   return () => {
@@ -600,7 +583,7 @@ addEventListener('pagehide', () => {
 
 /** 진단 패널(?debug=1)용: 소켓별 연결 여부, 구독하려는 스트림 수(해제 대기 포함), 지금 거래소에 구독을 보낸 스트림 목록(list) */
 export function debugState() {
-  const keys: SockKey[] = ['hl', 'bn:market', 'bn:public'];
+  const keys: SockKey[] = ['hl', 'bn:market'];
   return keys.map((k) => ({ key: k, open: sockOpen(k), subs: wanted(`${k}|`).length, list: [...(k === 'hl' ? hlSent : bnAt[k])] }));
 }
 
