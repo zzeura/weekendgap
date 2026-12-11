@@ -16,13 +16,19 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const IDX = JSON.parse(fs.readFileSync(path.join(ROOT, 'search-index.json'), 'utf8'));
 const POP = ['SMSN', 'SKHX', 'NVDA', 'TSLA', 'IONQ', 'PLTR', 'HYUNDAI', 'AAPL', 'MSFT', 'AMD', 'META', 'AMZN', 'GOOGL', 'COIN'].map((t) => IDX.find((x) => x.t === t)).filter(Boolean)
   .map(({ t, ko, en, m, s, i, h }) => ({ t, ko, en, m, s, i, h }));
+// 기본 목록(v=0): 운영 /api/popular와 같은 규칙(src/lib/popular.ts popLists, DEFAULT_WATCH + 한국 묶음 + 거래대금 순)으로 빌드 산출물에서 만든다(한국 먼저 순서)
+const PR = JSON.parse(fs.readFileSync(path.join(ROOT, 'pop-rows.json'), 'utf8'));
+const DEFAULT_WATCH = ['SMSN', 'SKHX', 'NVDA', 'TSLA'];
+const popLists = (pop, kr, fill, n) => { const P = [...new Set([...pop, ...fill].filter((t) => PR.ko[t]))], K = [...new Set(kr.filter((t) => PR.ko[t]))]; return { us: [...new Set([...P.slice(0, 5), ...K, ...P])].slice(0, n), kr: [...new Set([...K, ...P])].slice(0, n) }; };
+const DEF = popLists(DEFAULT_WATCH, PR.kr, PR.fill, 14).kr.map((t) => IDX.find((x) => x.t === t)).filter(Boolean).map(({ t, ko, en, m, s, i, h }) => ({ t, ko, en, m, s, i, h }));
 let mode = { v: 1, delay: 0, fail: false }, popHits = 0;
+const listOf = () => (mode.v ? POP : DEF);
 const srv = http.createServer(async (q, r) => {
   if (q.url.startsWith('/api/popular')) {
     popHits++;
     if (mode.delay) await new Promise((z) => setTimeout(z, mode.delay));
     if (mode.fail) { r.writeHead(500); return r.end(); }
-    r.writeHead(200, { 'content-type': 'application/json' }); return r.end(JSON.stringify({ v: mode.v, items: POP }));
+    r.writeHead(200, { 'content-type': 'application/json' }); return r.end(JSON.stringify({ v: mode.v, items: listOf() }));
   }
   if (q.url.startsWith('/api/')) { r.writeHead(204); return r.end(); }
   const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]));
@@ -56,6 +62,11 @@ const view = () => {
     ddOver: dd.scrollWidth > dd.clientWidth + 1, hs: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     recentTops: [...dd.querySelectorAll('[aria-labelledby=ddh-r] .dd-i')].map((e) => Math.round(rect(e).top)),
     ad: q.getAttribute('aria-activedescendant'), ex: { ...window.__ex },
+    // 폭: 목록 vs 본문(main 안쪽 = 좌우 여백 뺀 폭) vs 검색창
+    dd: { l: ddr.left, r: ddr.right, t: ddr.top, w: ddr.width }, vw: document.documentElement.clientWidth,
+    main: (() => { const m = document.querySelector('main'), r = m.getBoundingClientRect(), cs = getComputedStyle(m); return { l: r.left + parseFloat(cs.paddingLeft), r: r.right - parseFloat(cs.paddingRight) }; })(),
+    sr: (() => { const r = q.getBoundingClientRect(); return { l: r.left, r: r.right, b: r.bottom }; })(),
+    cutNames: pops.filter((e) => { const n = e.querySelector('.dd-n'); return n.scrollWidth > n.clientWidth + 1; }).map((e) => e.querySelector('.dd-n').textContent),
   };
 };
 
@@ -82,7 +93,7 @@ async function open(w, url, recent, m) {
   return { ctx, p, before, h0 };
 }
 
-for (const w of [320, 360, 390, 430, 1280]) for (const [rn, recent] of [['최근 없음', null], ['최근 3개', RECENT]]) for (const v of [1, 0]) {
+for (const w of [320, 360, 390, 430, 768, 1280]) for (const [rn, recent] of [['최근 없음', null], ['최근 3개', RECENT]]) for (const v of [1, 0]) {
   const tag = `${w}px ${rn} v=${v} IONQ 상세`;
   const { ctx, p, before, h0 } = await open(w, '/ko/stock/IONQ', recent, { v });
   await p.waitForTimeout(800);
@@ -95,7 +106,7 @@ for (const w of [320, 360, 390, 430, 1280]) for (const [rn, recent] of [['최근
   if (x.rank !== '123456' || !x.logo) fail(tag, `순위 ${x.rank}·로고 ${x.logo}`);
   const excl = new Set(['IONQ', ...(recent ? recent.map((r) => r.t) : [])]);
   const popTs = await p.evaluate(() => [...document.querySelectorAll('#dd .dd-p')].map((e) => e.id));
-  const shown = POP.filter((y) => !excl.has(y.t)).slice(0, 6).map((y) => y.ko);
+  const shown = listOf().filter((y) => !excl.has(y.t)).slice(0, 6).map((y) => y.ko);
   if (JSON.stringify(x.pop) !== JSON.stringify(shown)) fail(tag, `인기 ${x.pop.join(',')} ≠ ${shown.join(',')}`);
   if (x.cols !== 2 || x.rows !== 3) fail(tag, `${x.cols}열 ${x.rows}줄`);
   if (x.minH < 44) fail(tag, `칸 높이 ${x.minH}`);
@@ -110,7 +121,7 @@ for (const w of [320, 360, 390, 430, 1280]) for (const [rn, recent] of [['최근
   await p.keyboard.press('ArrowUp');
   await p.keyboard.press('Enter');
   await p.waitForTimeout(800);
-  const want5 = POP.filter((y) => !excl.has(y.t))[4].t;
+  const want5 = listOf().filter((y) => !excl.has(y.t))[4].t;
   if (!p.url().endsWith(`/ko/stock/${want5}`)) fail(tag, `Enter 이동 ${p.url()}(기대 ${want5})`);
   // 같은 세션 다시 열기: /api/popular 다시 안 받음
   const h1 = popHits;
@@ -121,6 +132,42 @@ for (const w of [320, 360, 390, 430, 1280]) for (const [rn, recent] of [['최근
   await ctx.close();
 }
 
+// 목록 폭: 폰 폭(640 미만) = 본문 폭(홈·종목 상세 모두 같은 모양), 넓은 화면 = 검색창 오른쪽 끝에 맞추고 최소 360px, 화면 밖으로 안 넘침.
+// 세로 위치 = 검색창 아래 6px. 이름 잘림: 기본 목록(v=0)으로 390px 이상에서 인기 6개 이름 모두 말줄임 없음
+const widthRows = [];
+for (const w of [320, 360, 390, 430, 768, 1280]) for (const [where, url] of [['홈', '/ko'], ['종목 상세', '/ko/stock/IONQ']]) {
+  const tag = `${w}px ${where} 폭`;
+  const { ctx, p } = await open(w, url, null, { v: 0 });
+  await p.waitForTimeout(800);
+  const x = await p.evaluate(view);
+  const d = (a, b) => Math.abs(a - b) <= 0.5;
+  if (w < 640) { if (!d(x.dd.l, x.main.l) || !d(x.dd.r, x.main.r)) fail(tag, `목록 ${x.dd.l.toFixed(1)}~${x.dd.r.toFixed(1)} ≠ 본문 ${x.main.l}~${x.main.r}`); }
+  else if (!d(x.dd.r, x.sr.r) || x.dd.w < 360 - 0.5 || x.dd.w + 0.5 < x.sr.r - x.sr.l) fail(tag, `목록 ${x.dd.l.toFixed(1)}~${x.dd.r.toFixed(1)}(폭 ${x.dd.w}) 검색창 ${x.sr.l.toFixed(1)}~${x.sr.r.toFixed(1)}`);
+  if (x.dd.l < 0 || x.dd.r > x.vw || x.hs) fail(tag, `화면 밖·가로 스크롤 ${x.dd.l}~${x.dd.r}/${x.vw}`);
+  if (Math.abs(x.dd.t - x.sr.b - 6) > 1) fail(tag, `세로 위치 검색창 아래 ${(x.dd.t - x.sr.b).toFixed(1)}px`);
+  if (w >= 390 && x.cutNames.length) fail(tag, `이름 잘림 ${x.cutNames.join(', ')}`);
+  if (x.pop.length !== 6 || x.cols !== 2) fail(tag, `인기 ${x.pop.length}개 ${x.cols}열`);
+  widthRows.push(`${w}px ${where}: 목록 ${Math.round(x.dd.w)}px(본문 ${Math.round(x.main.r - x.main.l)}·검색창 ${Math.round(x.sr.r - x.sr.l)}) · 잘린 이름 ${x.cutNames.length ? x.cutNames.join(', ') : '없음'}`);
+  // 지금 기본 목록에 없을 수 있는 이름도: 칸에 넣어 보고 말줄임 없는지(390px)
+  if (w === 390) {
+    const cut = await p.evaluate((names) => { const n = document.querySelector('#dd .dd-p .dd-n'), o = n.textContent, out = []; for (const t of names) { n.textContent = t; if (n.scrollWidth > n.clientWidth + 1) out.push(t); } n.textContent = o; return out; }, ['SK하이닉스', '삼성전기', '샌디스크']);
+    if (cut.length) fail(tag, `칸에 넣은 이름 잘림 ${cut.join(', ')}`);
+  }
+  // 폭 바꾸기(회전): 열린 채로 390 ↔ 844, 다시 맞는지
+  if (w === 390) {
+    await p.setViewportSize({ width: 844, height: 390 });
+    await p.waitForTimeout(200);
+    const y = await p.evaluate(view);
+    if (!y.hidden && (y.dd.r > y.vw || y.dd.l < 0 || !d(y.dd.r, y.sr.r))) fail(`${where} 회전 844px`, `목록 ${y.dd.l}~${y.dd.r} 검색창 ${y.sr.l}~${y.sr.r}`);
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForTimeout(200);
+    const z = await p.evaluate(view);
+    if (!z.hidden && (!d(z.dd.l, z.main.l) || !d(z.dd.r, z.main.r))) fail(`${where} 회전 복귀 390px`, `목록 ${z.dd.l}~${z.dd.r} 본문 ${z.main.l}~${z.main.r}`);
+    widthRows.push(`  ↳ 열린 채 844px로 회전: ${y.hidden ? '닫힘' : `목록 ${Math.round(y.dd.w)}px`} → 390px 복귀: ${z.hidden ? '닫힘' : `목록 ${Math.round(z.dd.w)}px`}`);
+  }
+  await ctx.close();
+}
+log.push(...widthRows);
 // 같은 페이지에서 닫았다가(Esc) 🔍로 다시 열기(좁은 폭): 다시 열리고 인기 목록 그대로, /api/popular 다시 안 받음
 for (const w of [390, 1280]) {
   const { ctx, p } = await open(w, '/ko/stock/IONQ', null, {});
@@ -167,5 +214,5 @@ for (const w of [390, 1280]) {
 await b.close();
 srv.close();
 console.log(log.join('\n'));
-console.log(bad.length ? `✗ ${bad.length}건\n${bad.join('\n')}` : '✓ 빈 검색창: 구성·제목·제외·순위 실패·늦은 순위·크기·넘침·키보드·요청 수 모두 정상(320·360·390·430·1280px)');
+console.log(bad.length ? `✗ ${bad.length}건\n${bad.join('\n')}` : '✓ 빈 검색창: 구성·제목·제외·순위 실패·늦은 순위·크기·넘침·키보드·요청 수 모두 정상(320·360·390·430·768·1280px), 목록 폭 = 폰 폭은 본문 폭·넓은 화면은 검색창 오른쪽 맞춤 최소 360px');
 process.exit(bad.length ? 1 : 0);
