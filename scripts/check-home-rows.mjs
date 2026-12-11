@@ -3,7 +3,7 @@
 //   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-home-rows.mjs [--only=layout,subs,same] [티커,…(layout의 최근 탭)]
 //   운영 측정(맥): node scripts/check-home-rows.mjs --prod  → (2)(3)만, weekendgap.com + 실제 바이낸스 웹소켓, markInternal.
 //     거래소 REST는 페이지 진입분만(홈 ticker/price 폭마다 1회·탭당 60초 캐시, 종목 상세 2쪽 진입 REST 각 1회). 접속이 안 되는 환경(클라우드)은 "건너뜀"
-// (1) 레이아웃 = 아래 measure. (2)(3) = subsCheck·sameCheck(파일 아래쪽)
+// (1) 레이아웃 = 아래 measure. (2)(3) = subsCheck·sameCheck(파일 아래쪽). (4) header = 폭별 헤더 배치(로고 글자 표시·겹침·줄바꿈·검색창 폭, 로컬 빌드만)
 // - dist를 로컬에서 띄우고 거래소 fetch·WebSocket을 가짜로 바꾼다(운영 사이트·거래소 REST 호출 없음)
 // - 확인: (a) 스파크라인 왼쪽 좌표가 모든 행에서 같은지 (b) 말줄임된 작은 줄("TICKER · 기준 값")이 없는지 (c) 가격이 행 밖으로 넘치지 않는지
 //         (d) 값 도착 전후 행·목록 높이가 같은지 (e) 보인 뒤 2초 지나도 스켈레톤인 스파크라인이 없고, NVDA가 기준선만이 아니라 선으로 그려졌는지
@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = 'dist', PORT = 4398;
 const ARGS = process.argv.slice(2), PROD = ARGS.includes('--prod');
-const ONLY = (ARGS.find((a) => a.startsWith('--only='))?.slice(7) ?? (PROD ? 'subs,same' : 'layout,subs,same')).split(',');
+const ONLY = (ARGS.find((a) => a.startsWith('--only='))?.slice(7) ?? (PROD ? 'subs,same' : 'layout,header,subs,same')).split(',');
 const SEEN = (ARGS.find((a) => !a.startsWith('--')) || 'NAVER,SMSN,IONQ,NVDA,SKHX,TSLA,AAPL,HYUNDAI,PLTR').split(',');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 const srv = http.createServer((q, r) => {
@@ -278,10 +278,63 @@ async function sameCheck() {
   return fail;
 }
 
+// ── (4) 헤더: 320·360·390·430px(+ 1280px)에서 로고 글자(한국어 "주말갭"은 항상, 영문은 640px 이상)·심볼과 글자 세로 가운데·
+//    로고와 다음 요소(검색창, 종목 페이지는 작은 가격·검색 버튼) 겹침 없음·글자 줄바꿈 없음·헤더 넘침 없음·검색창 최소 폭·헤더 높이 56px·테마 버튼 오른쪽 끝
+const SR_MIN = 120;
+async function headerCheck() {
+  let fail = 0;
+  const pages = [['/ko', 'ko 홈'], ['/ko/stocks', 'ko 목록'], ['/ko/stock/SKHX', 'ko 종목'], ['/ko/stock/SKHX#mini', 'ko 종목(작은 가격)'], ['/ko/guide/perpetual-futures', 'ko 안내 글'], ['/en', 'en 홈'], ['/en/stock/SKHX#mini', 'en 종목(작은 가격)']];
+  for (const w of [320, 360, 390, 430, 1280]) {
+    const ctx = await b.newContext({ viewport: { width: w, height: 800 } });
+    await ctx.addInitScript(live, { prod: false, rare: [], ls: { 'wg:intro': '1' } }); // 가짜 거래소(거래소 REST·웹소켓 호출 없음)
+    const p = await ctx.newPage();
+    const out = [];
+    for (const [u, name] of pages) {
+      await p.goto(`http://localhost:${PORT}${u.split('#')[0]}`);
+      const m = await p.evaluate((mini) => {
+        if (mini) { document.documentElement.dataset.mini = '1'; const x = document.getElementById('hdpx'); if (x) { x.querySelector('.px').textContent = '₩1,278,000'; x.querySelector('.chg').textContent = '+12.34%'; } }
+        const r = (e) => e.getBoundingClientRect(), vis = (e) => !!e && getComputedStyle(e).display !== 'none' && r(e).width > 0;
+        const hd = document.querySelector('.hd'), inn = hd.querySelector('.hd-in'), logo = hd.querySelector('.logo'), tx = hd.querySelector('.logo-tx'), mk = hd.querySelector('.logo-mk');
+        const kids = [...inn.children].filter((e) => vis(e) && !e.classList.contains('hd-sp'));
+        const next = kids[kids.indexOf(logo) + 1];
+        const sr = hd.querySelector('.sr'), th = document.getElementById('theme');
+        const txt = vis(tx);
+        return {
+          txt, label: logo.getAttribute('aria-label'), text: tx.textContent,
+          over: next ? Math.round(r(logo).right - r(next).left) : null, nextOf: next?.id || next?.className.split(' ')[0],
+          wrap: txt && tx.getClientRects().length > 1 || (txt && r(tx).height > parseFloat(getComputedStyle(tx).fontSize) * 1.6),
+          mid: txt ? Math.round(Math.abs((r(tx).top + r(tx).bottom) / 2 - (r(mk).top + r(mk).bottom) / 2) * 10) / 10 : 0,
+          spill: inn.scrollWidth > inn.clientWidth + 0.5 || kids.some((e) => r(e).right > innerWidth + 0.5),
+          sr: vis(sr) ? Math.round(r(sr).width) : null, hh: Math.round(r(hd).height), th: Math.round(innerWidth - r(th).right),
+          tw: txt ? Math.round(r(tx).width) : 0,
+        };
+      }, u.endsWith('#mini'));
+      const ko = u.startsWith('/ko');
+      const bad = [];
+      if (ko && !m.txt) bad.push('글자 숨김');
+      if (!ko && m.txt !== (w >= 640)) bad.push('영문 글자 표시 규칙');
+      if (m.label !== (ko ? '주말갭' : 'WeekendGap') || m.text !== m.label) bad.push('이름');
+      if (m.over !== null && m.over > 0) bad.push(`겹침 ${m.over}px`);
+      if (m.wrap) bad.push('줄바꿈');
+      if (m.mid > 1) bad.push(`세로 어긋남 ${m.mid}px`);
+      if (m.spill) bad.push('넘침');
+      if (m.sr !== null && m.sr < SR_MIN) bad.push(`검색창 ${m.sr}px`);
+      if (m.hh !== 57 && m.hh !== 56) bad.push(`헤더 높이 ${m.hh}`);
+      if (m.th !== (w >= 640 ? 24 : 16)) bad.push(`테마 버튼 위치 ${m.th}`);
+      if (bad.length) fail++;
+      out.push(`${bad.length ? '✗' : '✓'} ${name}: 글자 ${m.txt ? `보임 ${m.tw}px` : '숨김'}${m.sr !== null ? ` · 검색창 ${m.sr}px` : ''} · 다음(${m.nextOf})과 간격 ${m.over === null ? '—' : -m.over}px${bad.length ? ` ← ${bad.join(', ')}` : ''}`);
+    }
+    console.log(`── 헤더 ${w}px\n  ${out.join('\n  ')}`);
+    await ctx.close();
+  }
+  return fail;
+}
+
 if (PROD) {
   const { unreachable } = await import('./lib/reach.mjs');
   if ((await unreachable([SITE, 'https://fapi.binance.com/fapi/v1/ping'])).length) { await b.close(); srv.close(); process.exit(0); }
 }
+if (ONLY.includes('header') && !PROD) bad += await headerCheck();
 if (ONLY.includes('subs')) bad += await subsCheck();
 if (ONLY.includes('same')) bad += await sameCheck();
 await b.close();

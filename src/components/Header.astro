@@ -1,6 +1,8 @@
 ---
 // 상단 바. 기본(홈·목록): 로고 · 검색창 · 테마. 종목 페이지: 뒤로 · 로고 · (스크롤 시 작은 가격) · 검색 버튼 · 테마(★는 이름 줄로)
+// 로고 글자(이름은 src/lib/seo.ts BRAND): 한국어 "주말갭"은 모든 폭에서(.logo-ko, 320px 종목 페이지 작은 가격과도 겹치지 않음: check:home-rows header), 영문 "WeekendGap"은 640px 이상에서만
 import { t } from '../lib/i18n';
+import { BRAND } from '../lib/seo';
 import type { Lang } from '../lib/format';
 interface Props { lang: Lang; stock?: { t: string } }
 const { lang, stock } = Astro.props;
@@ -13,8 +15,8 @@ const d = t(lang);
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
     )}
-    <a class="logo" href={`/${lang}`} aria-label="WeekendGap">
-      <svg class="logo-mk" viewBox="0 0 100 100" aria-hidden="true"><rect class="logo-g" x="8.67" y="59.97" width="38" height="13.3" rx="6.65"/><rect class="logo-b" x="53.32" y="26.73" width="38" height="13.3" rx="6.65"/></svg><span class="logo-tx">WeekendGap</span>
+    <a class="logo" href={`/${lang}`} aria-label={BRAND[lang]}>
+      <svg class="logo-mk" viewBox="0 0 100 100" aria-hidden="true"><rect class="logo-g" x="8.67" y="59.97" width="38" height="13.3" rx="6.65"/><rect class="logo-b" x="53.32" y="26.73" width="38" height="13.3" rx="6.65"/></svg><span class:list={['logo-tx', { 'logo-ko': lang === 'ko' }]}>{BRAND[lang]}</span>
     </a>
     {stock && <span class="hd-sp"></span>}
     {stock && <span class="hd-px m-auto" id="hdpx" aria-hidden="true"><span class="px"></span><span class="chg"></span></span>}

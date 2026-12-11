@@ -24,6 +24,6 @@ const otherHref = `/${other}${path && path !== '/' ? path : ''}`;
     <a href={`/${lang}/terms`}>{d.terms}</a>
     <a href={otherHref} hreflang={other} data-astro-reload>{other === 'en' ? 'English' : '한국어'}</a>
   </nav>
-  <p>© WeekendGap <button type="button" class="wgi" id="wgi" aria-expanded="false" aria-controls="wgih">{ic.tag}</button></p>
+  <p>© {lang === 'ko' ? '주말갭' : 'WeekendGap'} <button type="button" class="wgi" id="wgi" aria-expanded="false" aria-controls="wgih">{ic.tag}</button></p>
   <p class="wgih" id="wgih" hidden>{ic.help} <a href={`/${lang}?wg_internal=0`} data-astro-reload>{ic.off}</a></p>
 </footer>

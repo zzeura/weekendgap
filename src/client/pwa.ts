@@ -12,7 +12,7 @@ export function showInstall() {
   bar.setAttribute('role', 'dialog');
   const x = `<button type="button" data-a="x" aria-label="${ko ? '닫기' : 'Close'}">✕</button>`;
   bar.innerHTML = ev
-    ? `<span>${ko ? '홈 화면에 WeekendGap 추가' : 'Add WeekendGap to home screen'}</span><button type="button" data-a="i" style="width:auto;padding:0 12px">${ko ? '설치' : 'Install'}</button>${x}`
+    ? `<span>${ko ? '홈 화면에 주말갭 추가' : 'Add WeekendGap to Home Screen'}</span><button type="button" data-a="i" style="width:auto;padding:0 12px">${ko ? '설치' : 'Install'}</button>${x}`
     : `<span>${ko ? '공유 → 홈 화면에 추가로 앱처럼 쓸 수 있어요' : 'Share → Add to Home Screen'}</span>${x}`;
   bar.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;

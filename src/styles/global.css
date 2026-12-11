@@ -34,7 +34,7 @@ h1,h2,h3,p{margin:0}
 .logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;letter-spacing:-.02em;min-height:44px;flex:none}
 .logo-mk{width:28px;height:28px;flex:none;display:block}
 .logo-g{fill:var(--logo-lo)}.logo-b{fill:var(--logo-hi)}
-.logo-tx{display:none}
+.logo-tx{display:none;line-height:1;white-space:nowrap}.logo-ko{display:inline}
 .ib{width:40px;height:40px;border-radius:var(--rb);display:grid;place-items:center;flex:none;color:var(--mu)}
 .ib:hover{color:var(--tx)}
 .ib svg{width:20px;height:20px}
