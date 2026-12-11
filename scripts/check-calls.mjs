@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = process.env.WG_DIST || 'dist', PORT = +(process.env.WG_PORT || 4401);
-const ONLY = (process.argv.find((a) => /^[a-i]+$/.test(a)) ?? 'abcdefghi').split('');
+const ONLY = (process.argv.find((a) => /^[a-j]+$/.test(a)) ?? 'abcdefghij').split('');
 const JSON_OUT = process.argv.find((a) => a.startsWith('--json='))?.slice(7);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png' };
 const srv = http.createServer((q, r) => {
@@ -145,7 +145,7 @@ const b = await chromium.launch();
 const results = [];
 
 async function scenario(name, opts, fn) {
-  const ctx = await b.newContext({ viewport: opts.desktop ? { width: 1280, height: 2400 } : { width: 390, height: 2400 }, hasTouch: !opts.desktop, isMobile: !opts.desktop });
+  const ctx = await b.newContext({ viewport: opts.desktop ? { width: 1280, height: 2400 } : { width: opts.vw ?? 390, height: opts.vh ?? 2400 }, hasTouch: !opts.desktop, isMobile: !opts.desktop });
   await ctx.addInitScript(stub, [...BN]);
   const reqs = [];
   ctx.on('request', (r) => { const u = r.url(); if (u.startsWith(URL0)) reqs.push({ u: u.slice(URL0.length), t: Date.now(), type: r.resourceType() }); });
@@ -337,6 +337,21 @@ if (ONLY.includes('g')) await scenario('g 홈 10분(16:00 KST)', { clock: new Da
   await p.clock.runFor(595_000);
   const z = await snap();
   out.rows.push(['홈 10분', diff(null, z, { 첫5초뒤REST: diff(a, z).rest })]);
+});
+
+// j) 실제 폰 크기(390×844: 인기 8줄이 첫 화면에 다 보임, 360×640: 아래 줄이 첫 화면 밖)로 홈 진입 → 아래까지 천천히 스크롤: 진입분과 스크롤로 늘어난 분(아래 줄 스파크라인 캔들 등)을 따로 센다
+if (ONLY.includes('j')) for (const [vw, vh] of [[390, 844], [360, 640]]) await scenario(`j 홈에서 아래까지 스크롤(${vw}×${vh})`, { clock: true, vw, vh }, async (p, snap, out) => {
+  await p.goto(`${URL0}/ko`);
+  await p.waitForTimeout(5000);
+  await p.clock.runFor(10_000);
+  const z0 = await snap();
+  out.rows.push(['진입 15초(스크롤 없음)', diff(null, z0)]);
+  const H = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  for (let y = 0; y < H; y += 300) { await p.evaluate((y) => scrollTo(0, y), y + 300); await p.clock.runFor(800); await p.waitForTimeout(50); }
+  await p.clock.runFor(15_000);
+  await p.waitForTimeout(1000);
+  const z1 = await snap();
+  out.rows.push(['아래까지 스크롤 + 15초(늘어난 분)', diff(z0, z1)]);
 });
 
 // h) 상세에서 카드를 화면 밖으로 → 20초 뒤 복귀

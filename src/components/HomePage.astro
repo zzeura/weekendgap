@@ -35,8 +35,8 @@ const popRows = pl.us.map((t) => rowHtml(t, wld[t], lang)).join('');
 // 한국 정규장 시간 목록(빌드 시각부터 14일, src/lib/market-session.ts·holidays.ts). 인라인에는 작게(src/lib/popular.ts krWire):
 // B = 빌드 날의 한국 자정(ms), O·C = 가장 흔한 시작·끝(자정부터 분), M = 거래일 비트(B부터 d일째 = 1<<d), X = 시간이 다른 날 {d: [시작, 끝]}, E = 판단할 수 있는 끝(B부터 분)
 const kw = krWire(Date.now(), krRegularWindows(Date.now(), 14));
-// 지수 타일 아래 요약: 빌드 스냅샷으로 센다(추가 요청 없음). 지수 선물·레버리지·인버스 ETF는 뺀다.
-// 상승·하락은 화면과 같은 등락 함수(표시값 기준, src/lib/format.ts move)로, 0.00%(보합)는 어느 쪽에도 세지 않는다
+// 지수 타일 아래 요약: 화면 값은 진입 시점 실시간(src/lib/updown.ts). 여기 빌드 스냅샷 값은 빈 틀의 폭(보이지 않음)에만 쓴다.
+// 지수 선물·레버리지·인버스 ETF는 뺀다
 const fut = liveStocks.filter((s) => s.kind !== 'index' && !isLev(s));
 const dirs = fut.map((s) => (s.rep !== null && s.base !== null ? moveOf(s.kind, listing(s), s.rep, s.base, rateFor(listing(s), rate, s.baseFx)).dir : 'flat'));
 const up = dirs.filter((d) => d === 'up').length, down = dirs.filter((d) => d === 'down').length;
@@ -63,7 +63,8 @@ const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥10
       {/* 첫 그리기 전: 한국 정규장이 열려 있지 않으면(평일 저녁·밤·주말·한국 휴장일, 목록이 오래됐을 때도) 한국 먼저 → 코스피200 타일을 맨 앞으로.
           판단 결과(__wgKF)는 아래 인기 탭 스크립트가 쓴다. 규칙은 src/lib/popular.ts krFirst와 같다 */}
       <script is:inline data-astro-rerun set:html={krScript(kw)} />
-      <p class="ixs num">{c.home.summary(fut.length, up, down)}</p>
+      {/* 상승·하락 수: 진입 시점 실시간(src/client/home.ts, src/lib/updown.ts). 빈 틀 자리는 빌드 값 글자로 폭만 잡는다(보이지 않음) */}
+      <p class="ixs num" id="ixs" aria-busy="true" data-f={c.home.summary('{n}', '{u}', '{d}')} data-n={c.home.summaryN(fut.length)}><span class="sk">{c.home.summary(fut.length, up, down)}</span><button class="ti" type="button" data-tip="sum" aria-label={ko ? '용어 설명' : 'Terms'}>ⓘ</button></p>
     </section>
 
     <section class="sec" aria-labelledby="h-wl">

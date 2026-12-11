@@ -136,18 +136,27 @@ onPage('home', () => {
   b.add(() => { ro.disconnect(); cancelAnimationFrame(fitRaf); });
 
   // ── 기준가: 서버 값·이 브라우저 캐시가 없는 행(지수 타일 포함)만 직접 계산(첫 실시간 가격 표시 뒤 유휴 시간에). 마감이 지나면 다시
-  //    인기 탭은 8줄이지만 거래소 REST는 위 4줄만(8줄로 늘기 전과 같은 호출 상한, 스파크라인은 wl-spark.ts popTail). 아래 줄은 서버 기준가가 있을 때만 등락
-  const baseTickers = () => [...document.querySelectorAll<HTMLElement>('#home .ix-i[data-t], #wl:not([hidden]) .wr[data-t], #pop:not([hidden]) .wr[data-t]:nth-child(-n+4)')].map((e) => e.dataset.t!);
-  let primed = false;
+  //    인기 탭(8줄)은 화면 근처(rows.nearby, 위아래 한 화면)에 들어온 행만: 스크롤이 멈추면 다시 훑는다
+  const baseTickers = () => {
+    const nb = new Set(rows.nearby()), q = (s: string) => [...document.querySelectorAll<HTMLElement>(s)].map((e) => e.dataset.t!);
+    return [...q('#home .ix-i[data-t], #wl:not([hidden]) .wr[data-t]'), ...q('#pop:not([hidden]) .wr[data-t]').filter((t) => nb.has(t))];
+  };
+  let primed = false, est: { kick(): void } | null = null, kt = 0;
   function fillBases() {
     if (!primed) return;
     idle(() => {
       if (gone || !baseTickers().some((t) => rows.base(t) === null)) return;
-      import('./wl-base').then((m) => m.startWlBase(hv.q, baseTickers, rows, () => !gone));
+      import('./wl-base').then((m) => { est = m.startWlBase(hv.q, baseTickers, rows, () => !gone); });
     });
   }
+  b.on(window, 'scroll', () => { clearTimeout(kt); kt = window.setTimeout(() => (est ? est.kick() : fillBases()), 400); });
+  b.add(() => clearTimeout(kt));
   Promise.all([rows.ready, rows.firstShown]).then(() => { primed = true; fillBases(); });
   b.add(rows.onClose(fillBases));
+
+  // ── 지수 타일 아래 상승·하락 수(진입 시점, 새 요청 없음): 첫 가격과 무관해 따로 불러온다(src/client/home-sum.ts)
+  const sm = $('ixs');
+  if (sm) import('./home-sum').then((m) => { if (!gone) b.add(m.startSum(sm, hv, rows)); });
 
   // ── 주말에 많이 움직인 종목: 본장이 닫힌 주말·휴장일에만(코드는 그때만 불러온다)
   const mvSec = $('mvsec');

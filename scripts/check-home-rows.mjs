@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = process.env.WG_DIST || 'dist', PORT = +(process.env.WG_PORT || 4398);
 const ARGS = process.argv.slice(2), PROD = ARGS.includes('--prod');
-const ONLY = (ARGS.find((a) => a.startsWith('--only='))?.slice(7) ?? (PROD ? 'subs,same' : 'layout,header,order,subs,same')).split(',');
+const ONLY = (ARGS.find((a) => a.startsWith('--only='))?.slice(7) ?? (PROD ? 'subs,same' : 'layout,header,order,sum,subs,same')).split(',');
 const SEEN = (ARGS.find((a) => !a.startsWith('--')) || 'NAVER,SMSN,IONQ,NVDA,SKHX,TSLA,AAPL,HYUNDAI,PLTR').split(',');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 const srv = http.createServer((q, r) => {
@@ -139,15 +139,17 @@ const live = (cfg) => {
     return;
   }
   const orig = W.fetch;
-  let Q = null;
-  const q = () => (Q ??= JSON.parse(document.getElementById('hv')?.textContent || '{"q":{}}').q);
-  const base = (sym) => { for (const r of Object.values(q())) if (r[5] === 'bn:' + sym && r[3]) return r[3]; return 30; };
+  // ticker/price 응답의 심볼 목록은 문서가 다 읽힌 뒤 그때 읽는다(<head>의 첫 요청 때는 페이지 데이터가 아직 없음). 가격 규칙(base)은 그대로
+  const hvNow = () => JSON.parse(document.getElementById('hv')?.textContent || '{"q":{}}').q;
+  const dom = () => new Promise((r) => (document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => r(), { once: true }) : r()));
+  // 가짜 체결가의 바탕은 모든 종목·페이지에서 30(목록 행과 종목 상세가 같은 체결 = 같은 가격을 받게. 페이지마다 데이터가 달라도 같아야 한다)
+  const base = () => 30;
   const period = (sym) => (cfg.rare.includes(sym) ? 5000 : 300);
   const trade = (sym, now = Date.now()) => { const p = period(sym), id = Math.floor(now / p); return { id, T: id * p, px: (base(sym) * (1 + (id % 17) / 1000)).toFixed(2) }; };
   W.fetch = async (u, o) => {
     u = String(u);
     const s1 = u.match(/symbol=(\w+)/)?.[1];
-    if (u.includes('ticker/price')) return new Response(JSON.stringify(Object.values(q()).filter((r) => r[5].startsWith('bn:')).map((r) => { const s = r[5].slice(3), t = trade(s); return { symbol: s, price: t.px, time: t.T }; })), { status: 200 });
+    if (u.includes('ticker/price')) return dom().then(() => new Response(JSON.stringify(Object.values(hvNow()).filter((r) => r[5].startsWith('bn:')).map((r) => { const s = r[5].slice(3), t = trade(s); return { symbol: s, price: t.px, time: t.T }; })), { status: 200 }));
     if (s1 && u.includes('aggTrades')) { const t = trade(s1); return new Response(JSON.stringify([{ a: t.id, p: t.px, q: '1', f: t.id, l: t.id, T: t.T, m: false }]), { status: 200 }); }
     if (s1 && u.includes('ticker/24hr')) { const t = trade(s1); return new Response(JSON.stringify({ symbol: s1, lastPrice: t.px, quoteVolume: '1000000', closeTime: t.T }), { status: 200 }); }
     if (u.includes('fapi') || u.includes('hyperliquid')) return new Response('[]', { status: 200 });
@@ -356,7 +358,7 @@ async function orderCheck() {
     await p.goto(`http://localhost:${PORT}/ko`);
     await p.clock.resume();
     await p.waitForTimeout(3000);
-    const r = await p.evaluate(() => ({ fp: window.__fp, now: window.__snap(), cls: window.__cls, clsY: window.__clsY, kf: window.__wgKF, kr: (document.getElementById('pop').dataset.kr || '').split(',') }));
+    const r = await p.evaluate(() => ({ fp: window.__fp, now: window.__snap(), cls: window.__cls, sum: [document.getElementById('ixs')?.textContent ?? '', !!document.querySelector('#ixs .sk')], clsY: window.__clsY, kf: window.__wgKF, kr: (document.getElementById('pop').dataset.kr || '').split(',') }));
     await p.evaluate(() => { const r = document.getElementById('pop').getBoundingClientRect(); scrollBy(0, r.top - 70); });
     const c = await until(p);
     const html = await (await fetch(`http://localhost:${PORT}/ko`)).text();
@@ -370,8 +372,55 @@ async function orderCheck() {
     if (r.fp.pop.join() !== r.now.pop.join() || r.fp.ix.join() !== r.now.ix.join()) bad.push('첫 그리기 뒤 순서 바뀜');
     if (r.clsY > 0) bad.push(`세로 레이아웃 이동 ${r.clsY.toFixed(4)}`);
     if (c.missing.length || !c.bn) bad.push(`구독 빠짐 ${c.missing.join(',')}`);
+    if (r.sum[1]) bad.push(`요약 줄 빈 틀 그대로`); // 가짜 시계(빌드 뒤 날짜)라 기준가가 없으면 종목 수만이 맞다 → 숫자 검사는 (6) sum
     if (bad.length) fail++;
-    console.log(`${bad.length ? '✗' : '✓'} 순서 ${w}px ${name}(${new Date(at + 9 * 3_600_000).toISOString().slice(5, 16).replace('T', ' ')} KST): ${r.kf ? '한국 먼저' : '미국 먼저'} · 타일 ${r.now.ix.join(',')} · 인기 ${r.now.pop.join(',')} · 세로 이동 ${r.clsY} (가격 너비 가로 이동 ${r.cls.toFixed(4)}) · 보이는 바이낸스 ${c.bn}행 구독 빠짐 ${c.missing.length}${bad.length ? ` ← ${bad.join(', ')}` : ''}`);
+    console.log(`${bad.length ? '✗' : '✓'} 순서 ${w}px ${name}(${new Date(at + 9 * 3_600_000).toISOString().slice(5, 16).replace('T', ' ')} KST): ${r.kf ? '한국 먼저' : '미국 먼저'} · 타일 ${r.now.ix.join(',')} · 인기 ${r.now.pop.join(',')} · 세로 이동 ${r.clsY} (가격 너비 가로 이동 ${r.cls.toFixed(4)}) · 요약 「${r.sum[0]}」 · 보이는 바이낸스 ${c.bn}행 구독 빠짐 ${c.missing.length}${bad.length ? ` ← ${bad.join(', ')}` : ''}`);
+    await ctx.close();
+  }
+  return fail;
+}
+
+// ── (6) 지수 타일 아래 상승·하락 수(진입 시점): 지금 시각, 모든 종목 기준가를 /api/base로 주고(가짜) ticker/price 첫 값(가짜 거래소)으로 센 값이
+//    페이지 데이터로 계산한 기대값(지수·레버리지 빼고 메인이 Binance인 종목 수, 하락 0 — 가짜 가격 ≥ 기준가)과 같은지, 첫 값 실패 땐 종목 수만,
+//    빈 틀 → 숫자로 바뀔 때 세로 레이아웃 이동 0(ko·en, 320~430px)
+async function sumCheck() {
+  let fail = 0;
+  const esb = require('esbuild');
+  const code = esb.buildSync({ entryPoints: ['src/lib/market.ts'], bundle: true, format: 'esm', platform: 'node', write: false }).outputFiles[0].text;
+  const { lastClose } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  const close = { US: lastClose('US', Date.now()).close, KR: lastClose('KR', Date.now()).close };
+  for (const lang of ['ko', 'en']) for (const w of [320, 360, 390, 430]) for (const tp of ['ok', 'fail']) {
+    if (tp === 'fail' && (lang === 'en' || w !== 390)) continue;
+    const ctx = await b.newContext({ viewport: { width: w, height: 844 } });
+    await ctx.addInitScript(live, { prod: false, rare: [], ls: { 'wg:intro': '1', 'wg:tab': 'p' } });
+    await ctx.addInitScript(firstPaint);
+    if (tp === 'fail') await ctx.addInitScript(() => { const f = window.fetch; window.fetch = (u, o) => (String(u).includes('ticker/price') ? Promise.resolve(new Response('', { status: 500 })) : f(u, o)); });
+    await ctx.route('**/api/base*', async (rt) => {
+      const html = fs.readFileSync(path.join(ROOT, `${lang}.html`), 'utf8');
+      const q = JSON.parse(html.match(/<script type="application\/json" id="hv">([\s\S]*?)<\/script>/)[1]).q;
+      // 가짜 거래소 가격 = 30 × (1 + 0~1.6%)(live의 base()) → 기준가 30이면 상승 또는 보합
+      const base = Object.fromEntries(Object.keys(q).map((t) => [t, { px: 30, ts: close[q[t][1]], kind: 'provisional' }]));
+      await rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ fx: null, base }) });
+    });
+    const p = await ctx.newPage();
+    await p.goto(`http://localhost:${PORT}/${lang}`);
+    await p.waitForTimeout(3000);
+    const r = await p.evaluate(() => {
+      const e = document.getElementById('ixs'), q = JSON.parse(document.getElementById('hv').textContent).q;
+      const want = Object.values(q).filter((r) => r[2] !== 'index' && !r[8] && r[5].startsWith('bn:')).length;
+      return { txt: e.firstElementChild.textContent, sk: !!e.querySelector('.sk'), busy: e.hasAttribute('aria-busy'), n: e.dataset.n, f: e.dataset.f, want, h: e.getBoundingClientRect().height, clsY: window.__clsY };
+    });
+    const bad = [];
+    if (r.sk || r.busy) bad.push('빈 틀 그대로');
+    if (tp === 'fail') { if (r.txt !== r.n) bad.push('첫 값 실패인데 종목 수만이 아님'); }
+    else {
+      const m = r.txt.match(/(\d+)\D+(\d+)\D+(\d+)/);
+      if (!m || r.txt !== r.f.replace('{n}', m[1]).replace('{u}', m[2]).replace('{d}', m[3])) bad.push('문구 형식');
+      else if (+m[1] !== r.want || +m[3] !== 0 || +m[2] > r.want) bad.push(`센 수 ${m[1]}(기대 ${r.want}) · 하락 ${m[3]}(기대 0)`);
+    }
+    if (r.clsY > 0) bad.push(`세로 레이아웃 이동 ${r.clsY.toFixed(4)}`);
+    if (bad.length) fail++;
+    console.log(`${bad.length ? '✗' : '✓'} 요약 ${lang} ${w}px ${tp === 'ok' ? '첫 값 받음' : '첫 값 실패'}: 「${r.txt}」 · 높이 ${r.h}px · 세로 이동 ${r.clsY}${bad.length ? ` ← ${bad.join(', ')}` : ''}`);
     await ctx.close();
   }
   return fail;
@@ -383,6 +432,7 @@ if (PROD) {
 }
 if (ONLY.includes('header') && !PROD) bad += await headerCheck();
 if (ONLY.includes('order') && !PROD) bad += await orderCheck();
+if (ONLY.includes('sum') && !PROD) bad += await sumCheck();
 if (ONLY.includes('subs')) bad += await subsCheck();
 if (ONLY.includes('same')) bad += await sameCheck();
 await b.close();

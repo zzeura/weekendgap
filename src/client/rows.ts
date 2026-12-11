@@ -250,5 +250,5 @@ export function startRows(hv: Hv, scope: () => Iterable<HTMLElement>) {
   /** 화면 범위(위아래 한 화면 여유 포함)에 있는 행 */
   const nearby = () => [...near.keys()];
 
-  return { dir: (t: string): Dir => dirs.get(t) ?? 'flat', onTone: (f: (t: string, d: Dir) => void) => { toneCbs.add(f); return () => toneCbs.delete(f); }, needsEst, nearby, onClose: (f: () => void) => { closeCbs.add(f); return () => closeCbs.delete(f); }, onBase: (f: () => void) => { baseCbs.add(f); return () => baseCbs.delete(f); }, rescan: scan, base: (t: string) => base.get(t) ?? null, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
+  return { dir: (t: string): Dir => dirs.get(t) ?? 'flat', onTone: (f: (t: string, d: Dir) => void) => { toneCbs.add(f); return () => toneCbs.delete(f); }, needsEst, nearby, onClose: (f: () => void) => { closeCbs.add(f); return () => closeCbs.delete(f); }, onBase: (f: () => void) => { baseCbs.add(f); return () => baseCbs.delete(f); }, rescan: scan, base: (t: string) => base.get(t) ?? null, dirAt: (t: string, px: number): Dir | null => { const bs = base.get(t); return bs ? moveOf(hv.q[t][2], hv.q[t][1], px, bs, rt(t)).dir : null; }, rate: () => rate, paint, ready, firstShown, setBase, closeFor, dispose: () => b.dispose() };
 }

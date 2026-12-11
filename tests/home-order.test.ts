@@ -105,27 +105,3 @@ describe('인기 탭 8줄', () => {
     expect(p.us).not.toContain('GONE');
   });
 });
-
-describe('인기 탭 8줄이어도 거래소 REST는 위 4줄만', () => {
-  it('스파크라인: 인기 탭 5번째 줄부터만 보이는 종목은 요청하지 않음(popTail)', async () => {
-    const { popTail } = await import('../src/client/wl-spark');
-    const li = Array.from({ length: 8 }, (_, i) => ({ i }));
-    const pop = { children: li };
-    const el = (row: number | null, hidden = false) => ({
-      closest: (s: string) => (s === '[hidden]' ? (hidden ? {} : null) : row === null ? null : Object.assign(li[row], { parentElement: pop })),
-    });
-    const g = globalThis as { document?: unknown };
-    const old = g.document;
-    const set = (xs: unknown[]) => { g.document = { querySelectorAll: () => xs }; };
-    try {
-      set([el(5)]); expect(popTail('X')).toBe(true);
-      set([el(3)]); expect(popTail('X')).toBe(false);
-      set([el(6), el(null)]); expect(popTail('X')).toBe(false); // 다른 목록에도 보이면 요청
-      set([el(6), el(null, true)]); expect(popTail('X')).toBe(true); // 숨은 목록은 세지 않음
-      set([]); expect(popTail('X')).toBe(false);
-    } finally { g.document = old; }
-  });
-  it('기준가 계산 대상: 인기 탭은 위 4줄만', () => {
-    expect(fs.readFileSync('src/client/home.ts', 'utf8')).toContain("#pop:not([hidden]) .wr[data-t]:nth-child(-n+4)");
-  });
-});

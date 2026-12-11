@@ -1,7 +1,7 @@
 // 사이트 전체 용어(ko/en)와 ⓘ 설명. 화면·방법론·FAQ가 같은 단어를 쓴다.
 import { TAPE_COPY } from './copy';
 
-export type TermKey = 'gap' | 'spread' | 'mark' | 'index' | 'vol' | 'vsmain' | 'tape';
+export type TermKey = 'gap' | 'spread' | 'mark' | 'index' | 'vol' | 'vsmain' | 'tape' | 'sum';
 type T = { label: string; orig: string; desc: string };
 
 export const TERMS: Record<'ko' | 'en', Record<TermKey, T>> = {
@@ -13,6 +13,7 @@ export const TERMS: Record<'ko' | 'en', Record<TermKey, T>> = {
     vol: { label: '24h 거래대금', orig: '24h volume', desc: '최근 24시간 동안 이 거래소에서 거래된 금액(달러)이에요. 가장 큰 거래소를 메인으로 써요.' },
     vsmain: { label: '메인 대비', orig: 'vs main venue', desc: '이 거래소 선물가가 메인 거래소 선물가보다 얼마나 높거나 낮은지예요.' },
     tape: { label: TAPE_COPY.ko.title, orig: '', desc: '가격 색은 기준 종가보다 높으면 빨강, 낮으면 파랑이에요.<br>수량 색은 사는 쪽이 체결시키면 빨강, 파는 쪽이면 파랑이에요.<br>수량은 선물 계약 단위예요. 주식 수와 같지 않을 수 있어요.<br>매수·매도 가격 차이가 작을수록 거래가 활발해요.<br>거래소가 공식으로 내보내는 체결 기록을 그대로 보여 줘요. 거래소 화면은 여러 체결을 한 줄로 묶어 보여 줘서 줄 수와 수량, 시각이 조금 다르게 보일 수 있어요.' },
+    sum: { label: '상승·하락 수', orig: '', desc: '지수 3개와 레버리지·인버스 ETF는 다른 종목과 방향이 겹쳐 세지 않아요. 페이지를 연 순간의 바이낸스 체결가와 기준가가 모두 있는 종목만 셌어요.' },
   },
   en: {
     gap: { label: 'vs Index', orig: 'Mark vs Index', desc: 'How far the mark price is above or below the index price (mark ÷ index − 1).' },
@@ -22,5 +23,6 @@ export const TERMS: Record<'ko' | 'en', Record<TermKey, T>> = {
     vol: { label: '24h volume', orig: '24h volume', desc: 'USD traded on this venue in the last 24 hours. The largest venue is the main one.' },
     vsmain: { label: 'vs main', orig: 'vs main venue', desc: 'How far this venue’s mark is from the main venue’s mark.' },
     tape: { label: TAPE_COPY.en.title, orig: '', desc: 'Prices are red above the reference close and blue below it.<br>Sizes are red when a buyer started the trade and blue when a seller did.<br>Size is in futures contract units, which may not equal shares.<br>The smaller the bid-ask gap, the more active the trading.<br>These are the exchange’s official trade records as published. Exchange websites group several trades into one line, so line counts, sizes and times can look slightly different.' },
+    sum: { label: 'Up / down count', orig: '', desc: 'The 3 index futures and leveraged / inverse ETFs are left out because they move with other tickers. Counted at page load from Binance trade prices, only for tickers that have a reference close.' },
   },
 };
