@@ -2,6 +2,7 @@
 //   (a) 구성(최근 검색 유무별)·제목 문구(v=1 "지금 많이 보는 종목", v=0 "많이 찾는 종목")·최근 검색·지금 종목 제외 (b) 순위를 못 받으면 인기 영역 없음
 //   (c) 순위가 늦게 와도 최근 검색 줄이 밀리지 않음 (d) 칸 높이 44px 이상·2열이 넘치지 않음·가로 스크롤 없음(320·360·390·430·1280px)
 //   (e) 키보드 ↓↑·Enter가 인기 항목까지 이어짐, 스크린리더용 group·setsize (f) 검색창을 여는 동작으로 거래소 요청·웹소켓 구독이 늘지 않음, 홈은 /api/popular 요청 없음
+//   (g) 넓은 화면(1280px) 스크롤된 홈·종목 상세에서 입력·지우기·방향키·한글 조합·Esc·바깥 클릭 뒤 scrollY 그대로, 앵커 이동(장 상태 → 거래 시간 카드)은 헤더 아래 8px
 //   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-search-pop.mjs
 // - dist를 로컬에서 띄우고 /api/popular는 가짜(검색 인덱스 앞 14개), 거래소 fetch·WebSocket은 응답 없는 가짜(운영 사이트·거래소 호출 없음)
 import http from 'node:http';
@@ -424,6 +425,52 @@ for (const w of [768, 1280]) {
   await p.click('#dd .dd-p'); await p.waitForTimeout(1200);
   if (p.url().endsWith('/ko/stock/IONQ')) fail(tag, '클릭으로 이동 안 함');
   mobRows.push(`${tag}: 목록 아래 끝 ${Math.round(x.b)}/${x.h}px · 안에서 스크롤 · 바깥 클릭·Esc 닫힘`);
+  await ctx.close();
+}
+// 넓은 화면(1280px) 스크롤된 상태: 입력·지우기·한글 조합(Chromium)·방향키·Esc·바깥 클릭 뒤 scrollY 그대로
+// (html scroll-padding-top 때문에 브라우저가 sticky 헤더 안 캐럿을 보이려고 글자마다 페이지를 올리던 문제, global.css html:has(#q:focus))
+for (const [where, url] of [['홈', '/ko'], ['종목 상세', '/ko/stock/IONQ']]) {
+  const tag = `1280px 스크롤된 ${where}`;
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(stub, RECENT);
+  const p = await ctx.newPage();
+  await p.goto(URL0 + url); await p.waitForTimeout(1500);
+  await p.evaluate(() => scrollTo({ top: 600, behavior: 'instant' })); await p.waitForTimeout(300);
+  const y0 = await p.evaluate(() => scrollY);
+  if (y0 < 200) fail(tag, `스크롤이 안 됨(${y0})`);
+  const ys = [];
+  const rec = async (k) => { await p.waitForTimeout(200); ys.push([k, await p.evaluate(() => scrollY)]); };
+  const clickQ = async () => { const c = await p.evaluate(() => { const r = document.getElementById('q').getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; }); await p.mouse.click(c[0], c[1]); };
+  await clickQ(); await rec('포커스');
+  for (const ch of 'nvda') { await p.keyboard.type(ch); await rec(ch); }
+  for (let i = 0; i < 2; i++) { await p.keyboard.press('Backspace'); await rec('⌫'); }
+  for (let i = 0; i < 3; i++) { await p.keyboard.press('ArrowDown'); await rec('↓'); }
+  if (isCdp) {
+    await p.keyboard.press('Control+A'); await p.keyboard.press('Backspace'); await rec('⌫');
+    const cdp = await ctx.newCDPSession(p);
+    for (const s of ['ㅅ', '삼', '삼ㅅ', '삼서']) { await cdp.send('Input.imeSetComposition', { text: s, selectionStart: s.length, selectionEnd: s.length }); await rec(`조합 ${s}`); }
+    await cdp.send('Input.insertText', { text: '삼성' }); await rec('조합 끝');
+  }
+  await p.keyboard.press('Escape'); await rec('Esc');
+  await clickQ(); await p.keyboard.type('a'); await rec('다시 a');
+  await p.mouse.click(5, 700); await rec('바깥 클릭');
+  if (!(await p.evaluate(() => document.getElementById('dd').hidden))) fail(tag, '바깥 클릭으로 안 닫힘');
+  const moved = ys.filter(([, y]) => Math.abs(y - y0) > 1);
+  if (moved.length) fail(tag, `scrollY ${y0} → ${moved.map(([k, y]) => `${k}:${y}`).join(' ')}`);
+  mobRows.push(`${tag}: scrollY ${y0} 그대로(${ys.length}단계: 입력·지우기·↓${isCdp ? '·한글 조합' : ''}·Esc·바깥 클릭)`);
+  await ctx.close();
+}
+// 앵커 이동(종목 상세 장 상태 한 줄 → 거래 시간 카드): 제목이 헤더 아래 8px(scroll-padding-top = 헤더 높이 + 8px)에 멈춤, 390·1280px
+for (const w of [390, 1280]) {
+  const tag = `${w}px 앵커 이동`;
+  const ctx = await b.newContext({ viewport: { width: w, height: 800 } });
+  await ctx.addInitScript(stub, RECENT);
+  const p = await ctx.newPage();
+  await p.goto(URL0 + '/ko/stock/IONQ'); await p.waitForTimeout(1500);
+  await p.click('#nxs'); await p.waitForTimeout(1500);
+  const a = await p.evaluate(() => ({ y: Math.round(scrollY), top: Math.round(document.getElementById('h-nx').getBoundingClientRect().top), hb: Math.round(document.querySelector('.hd').getBoundingClientRect().bottom) }));
+  if (a.y < 100 || a.top !== a.hb + 8) fail(tag, JSON.stringify(a));
+  mobRows.push(`${tag}: scrollY ${a.y} · 제목 위 ${a.top}px(헤더 아래 끝 ${a.hb}px + 8)`);
   await ctx.close();
 }
 log.push(...mobRows);
