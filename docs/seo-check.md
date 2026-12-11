@@ -1,4 +1,4 @@
-# 색인 점검 (2026-12-10)
+# 색인 점검 (2026-12-11)
 
 `node scripts/check-seo.mjs` 결과(로컬 빌드 dist 기준). 공개 페이지 489쪽(한국어 248·영문 241), sitemap 248개.
 
@@ -8,11 +8,12 @@
 | sitemap: noindex 페이지가 없음 | ✓ | 없음 |
 | sitemap: 실제로 없는 주소가 없음 | ✓ | 없음 |
 | sitemap: 묶음 페이지(/ko/us·/ko/kr) 포함 | ✓ |  |
-| sitemap: lastmod | ✓ | 2026-12-10 240개, 2026-12-11 8개 (시세 페이지 = 빌드 커밋 시각과 스냅샷 시각 중 늦은 날짜, 글 페이지 = 파일 마지막 커밋 날짜) |
+| sitemap: lastmod | ✓ | 2026-12-11 246개, 2026-12-10 2개 (시세 페이지 = 빌드 커밋 시각과 스냅샷 시각 중 늦은 날짜, 글 페이지 = 파일 마지막 커밋 날짜) |
 | sitemap: lastmod가 7일 넘게 오래된 주소 없음 | ✓ | 없음 |
 | 종목 페이지 JSON-LD dateModified = sitemap lastmod | ✓ | 모두 같음 |
 | 영문 페이지 | 참고 | 영문 241쪽 중 noindex 241쪽(src/config.ts EN_INDEXABLE = false라 sitemap에서도 빠짐. 의도된 설정) |
 | robots.txt: sitemap 주소 | ✓ |  |
+| robots.txt: 다음 인증 줄(정확히 1번·맨 아래) | ✓ | 1번 |
 | 안내 글 공개: 목록 + 5편(색인·sitemap·canonical·Article) | ✓ | 모두 정상 |
 | 안내 글로 들어오는 링크(푸터·가격 안내·종목 거래 시간 표) | ✓ | 푸터(한국어)·가격 안내 끝·종목 거래 시간 표(상장 시장 기준, EWY=미국) 모두 있음, 영문 없음 |
 | robots.txt: /api/·/admin/ 막힘 | ✓ | Disallow: /api/ · Disallow: /admin/ |

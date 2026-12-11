@@ -71,6 +71,10 @@ rows.push(['영문 페이지', enNoindex === enAll ? '참고' : '✓', `영문 $
 // ── robots
 const rb = rd('robots.txt');
 rows.push(['robots.txt: sitemap 주소', ok(rb.includes(`Sitemap: ${SITE}/sitemap.xml`)), '']);
+// 다음 웹마스터도구 인증 줄(src/config.ts DAUM_WEBMASTER_TOKEN): 글자 그대로 정확히 한 번, 맨 아래 줄
+const DAUM_LINE = '#DaumWebMasterTool:24cde5d26f8cbf9e4038f067316d7bd880e8ad9fbea3bc2036e386b13000551e:B5EkreSpcB4xXMZcGTwTDQ==';
+const daumN = rb.split('\n').filter((l) => l === DAUM_LINE).length;
+rows.push(['robots.txt: 다음 인증 줄(정확히 1번·맨 아래)', ok(daumN === 1 && rb.split(DAUM_LINE).length === 2 && rb.trimEnd().split('\n').at(-1) === DAUM_LINE), `${daumN}번`]);
 // 안내 글(/ko/guide 목록 + 글): 색인 대상(noindex 없음)·sitemap 포함·canonical 자기 주소·글마다 Article(headline·publisher)
 const guideUrls = pub.filter((p) => p.url === `${SITE}/ko/guide` || p.url.startsWith(`${SITE}/ko/guide/`));
 const ldOf = (p) => [...p.h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1])).flatMap((x) => x['@graph'] ?? [x]);
