@@ -1,6 +1,6 @@
 # 색인 점검 (2026-12-11)
 
-`node scripts/check-seo.mjs` 결과(로컬 빌드 dist 기준). 공개 페이지 489쪽(한국어 248·영문 241), sitemap 248개.
+`node scripts/check-seo.mjs` 결과(로컬 빌드 dist 기준). 공개 페이지 491쪽(한국어 250·영문 241), sitemap 248개.
 
 | 항목 | 결과 | 비고 |
 |---|---|---|
@@ -16,15 +16,17 @@
 | robots.txt: 다음 인증 줄(정확히 1번·맨 아래) | ✓ | 1번 |
 | 안내 글 공개: 목록 + 5편(색인·sitemap·canonical·Article) | ✓ | 모두 정상 |
 | 안내 글로 들어오는 링크(푸터·가격 안내·종목 거래 시간 표) | ✓ | 푸터(한국어)·가격 안내 끝·종목 거래 시간 표(상장 시장 기준, EWY=미국) 모두 있음, 영문 없음 |
+| 안내 글 초안 2편: noindex·sitemap 제외·링크 없음 | ✓ | /ko/draft/monday-gap, /ko/draft/night-futures |
+| 검색어 반복: 야선·바이낸스 페이지당 5번 이하(색인 페이지) | ✓ | 최대 야선 2번, 바이낸스 5번 |
 | robots.txt: /api/·/admin/ 막힘 | ✓ | Disallow: /api/ · Disallow: /admin/ |
-| canonical = 자기 주소(489쪽) | ✓ | 모두 일치 |
+| canonical = 자기 주소(491쪽) | ✓ | 모두 일치 |
 | hreflang ko·en·x-default | ✓ | 모두 있음 |
 | hreflang 짝 페이지가 실제로 있음 | ✓ | 모두 있음 |
 | title·description 있음 | ✓ | 모두 있음 |
 | 색인 페이지 title 중복 없음 | ✓ | 없음 |
 | 색인 페이지 메타 설명 중복 없음 | ✓ | 없음 |
 | noindex 페이지 title 중복(참고) | ✓ | 없음 |
-| 공유 미리보기 og·twitter(489쪽) | ✓ | 모두 맞음(종목 = 종목별 이미지, 그 밖 = 기본 이미지, 이미지에 가격 없음: scripts/build-og.ts) |
+| 공유 미리보기 og·twitter(491쪽) | ✓ | 모두 맞음(종목 = 종목별 이미지, 그 밖 = 기본 이미지, 이미지에 가격 없음: scripts/build-og.ts) |
 | 같이 보는 종목 링크 5개(종목 466쪽) | ✓ | 모두 5개 |
 | 이동 경로 표시·BreadcrumbList(477쪽) | ✓ | 모두 같음(본문 아래쪽, 가격 영역 위치·높이 그대로) |
 | 헤더·푸터 링크 글자 | ✓ | 모두 글자 또는 aria-label 있음 |

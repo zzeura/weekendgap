@@ -90,9 +90,24 @@ const drafts = pages.filter((p) => p.url.startsWith(`${SITE}/ko/draft/`));
 const draftBad = drafts.filter((p) => !p.noindex || inSm.has(p.url)).map((p) => p.f)
   .concat(pages.filter((p) => /href="\/ko\/draft/.test(p.h)).slice(0, 3).map((p) => `${p.f}(초안에 링크)`));
 rows.push([`안내 글 초안 ${drafts.length}편: noindex·sitemap 제외·링크 없음`, ok(!draftBad.length), draftBad.slice(0, 3).join(', ') || drafts.map((p) => p.url.replace(SITE, '')).join(', ')]);
-// 검색어 반복: 보이는 글(+title·description)에 "야선"·"바이낸스"가 한 페이지 5번 넘게 나오면 경고(구조화 데이터·스크립트 제외)
+// 검색어 반복: 본문 문장(소개 = h-about 섹션, 질문과 답 = .faq card, 메타 설명)에 "야선"·"바이낸스"가 한 페이지 5번 넘게 나오면 경고.
+// 화면 라벨(거래소 이름 표시·ⓘ·카드 제목·푸터 출처)과 거래 시간 표·"이 가격의 출처"는 세지 않는다
+// (2026-12-11: 보이는 글 전체를 세어 라벨 때문에 종목 페이지마다 경고가 나던 것). 소개·FAQ가 없는 페이지(가격 안내·안내 글)는 메타 설명만
 const TERMS = ['야선', '바이낸스'], TERM_MAX = 5;
-const textOf = (p) => `${p.title ?? ''} ${p.desc ?? ''} ${ent(p.h.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' '))}`;
+/** 여는 태그 open부터 짝이 맞는 닫는 태그(tag)까지의 안쪽 HTML(같은 태그 중첩까지 맞춤) */
+const blocksOf = (h, open, tag) => {
+  const out = [];
+  for (let i = h.indexOf(open); i >= 0; i = h.indexOf(open, i + 1)) {
+    let depth = 0, j = h.length;
+    const re = new RegExp(`<\\/?${tag}\\b[^>]*>`, 'g');
+    re.lastIndex = i;
+    for (let m; (m = re.exec(h));) { depth += m[0][1] === '/' ? -1 : 1; if (depth === 0) { j = m.index; break; } }
+    out.push(h.slice(i + open.length, j));
+  }
+  return out;
+};
+const bodyOf = (h) => [...blocksOf(h, '<section class="sec" aria-labelledby="h-about">', 'section'), ...blocksOf(h, '<div class="faq card">', 'div')].join(' ');
+const textOf = (p) => `${p.desc ?? ''} ${ent(bodyOf(p.h).replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' '))}`;
 const termOver = [], termMax = Object.fromEntries(TERMS.map((t) => [t, 0]));
 for (const p of pub.filter((x) => !x.noindex)) {
   const tx = textOf(p);
