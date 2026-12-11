@@ -1,12 +1,17 @@
 ---
 // 상단 바. 기본(홈·목록): 로고 · 검색창 · 테마. 종목 페이지: 뒤로 · 로고 · (스크롤 시 작은 가격) · 검색 버튼 · 테마(★는 이름 줄로)
-// 로고 글자(이름은 src/lib/seo.ts BRAND): 한국어 "주말갭"은 모든 폭에서(.logo-ko, 320px 종목 페이지 작은 가격과도 겹치지 않음: check:home-rows header), 영문 "WeekendGap"은 640px 이상에서만
+// 로고 글자(이름은 src/lib/seo.ts BRAND): 한국어 "주말갭"은 모든 폭에서 SVG 글자(.logo-ko, 320px 종목 페이지 작은 가격과도 겹치지 않음: check:home-rows header),
+// 영문 "WeekendGap"은 640px 이상에서만 글자 그대로.
+// 한국어 로고 글자 = Pretendard ExtraBold "주말갭" 외곽선 그대로(SIL OFL 1.1, docs/third-party.md). viewBox는 잉크 범위(가로 23~2524, 세로 77~974)로 자름.
+// 크기: 지금 글자(17px ExtraBold)의 잉크 높이와 같게 16px(Noto Sans KR ExtraBold "주말갭" 잉크 0.934em × 17px ≈ 15.9px), 웹폰트 없음.
+// 검색엔진용으로 화면에 안 보이는 글자 "주말갭"(.vh, display:none 아님)을 같은 링크 안에 둔다
 import { t } from '../lib/i18n';
 import { BRAND } from '../lib/seo';
 import type { Lang } from '../lib/format';
 interface Props { lang: Lang; stock?: { t: string } }
 const { lang, stock } = Astro.props;
 const d = t(lang);
+const LOGO_KO = 'M841 567H23V679H359V974H499V679H841ZM769 122H97V231H349C333 309 248 391 61 412L112 523C272 503 378 438 433 351C486 438 593 503 754 523L806 412C615 391 531 309 518 231H769Z M1602 77H1461V523H1602V359H1718V244H1602ZM1346 116H911V493H1346ZM1050 228H1207V383H1050ZM1602 556H1000V663H1461V708H1001V964H1625V855H1140V809H1602Z M2524 78H2391V271H2324V94H2192V555H2324V382H2391V561H2524ZM2140 130H1790V243H1993C1975 354 1901 435 1744 494L1813 596C2041 505 2140 357 2140 130ZM2047 596H1907V960H2524V596H2385V671H2047ZM2047 850V779H2385V850Z';
 ---
 <header class:list={['hd', { 'hd-st': !!stock }]}>
   <div class="hd-in">
@@ -16,7 +21,9 @@ const d = t(lang);
       </button>
     )}
     <a class="logo" href={`/${lang}`} aria-label={BRAND[lang]}>
-      <svg class="logo-mk" viewBox="0 0 100 100" aria-hidden="true"><rect class="logo-g" x="8.67" y="59.97" width="38" height="13.3" rx="6.65"/><rect class="logo-b" x="53.32" y="26.73" width="38" height="13.3" rx="6.65"/></svg><span class:list={['logo-tx', { 'logo-ko': lang === 'ko' }]}>{BRAND[lang]}</span>
+      <svg class="logo-mk" viewBox="0 0 100 100" aria-hidden="true"><rect class="logo-g" x="8.67" y="59.97" width="38" height="13.3" rx="6.65"/><rect class="logo-b" x="53.32" y="26.73" width="38" height="13.3" rx="6.65"/></svg>{lang === 'ko'
+        ? <><svg class="logo-ko" viewBox="23 77 2501 897" role="img" aria-label={BRAND.ko}><path fill="currentColor" d={LOGO_KO} /></svg><span class="vh">{BRAND.ko}</span></>
+        : <span class="logo-tx">{BRAND[lang]}</span>}
     </a>
     {stock && <span class="hd-sp"></span>}
     {stock && <span class="hd-px m-auto" id="hdpx" aria-hidden="true"><span class="px"></span><span class="chg"></span></span>}

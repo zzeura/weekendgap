@@ -297,15 +297,16 @@ async function headerCheck() {
       const m = await p.evaluate((mini) => {
         if (mini) { document.documentElement.dataset.mini = '1'; const x = document.getElementById('hdpx'); if (x) { x.querySelector('.px').textContent = '₩1,278,000'; x.querySelector('.chg').textContent = '+12.34%'; } }
         const r = (e) => e.getBoundingClientRect(), vis = (e) => !!e && getComputedStyle(e).display !== 'none' && r(e).width > 0;
-        const hd = document.querySelector('.hd'), inn = hd.querySelector('.hd-in'), logo = hd.querySelector('.logo'), tx = hd.querySelector('.logo-tx'), mk = hd.querySelector('.logo-mk');
+        const hd = document.querySelector('.hd'), inn = hd.querySelector('.hd-in'), logo = hd.querySelector('.logo'), tx = hd.querySelector('svg.logo-ko, .logo-tx'), mk = hd.querySelector('.logo-mk'), hid = logo.querySelector('.vh');
         const kids = [...inn.children].filter((e) => vis(e) && !e.classList.contains('hd-sp'));
         const next = kids[kids.indexOf(logo) + 1];
         const sr = hd.querySelector('.sr'), th = document.getElementById('theme');
         const txt = vis(tx);
         return {
-          txt, label: logo.getAttribute('aria-label'), text: tx.textContent,
+          txt, label: logo.getAttribute('aria-label'), text: tx.tagName === 'svg' ? tx.getAttribute('aria-label') : tx.textContent,
+          svg: tx.tagName === 'svg' ? { role: tx.getAttribute('role'), fill: tx.querySelector('path')?.getAttribute('fill'), hid: hid?.textContent ?? null, hidOk: !!hid && getComputedStyle(hid).display !== 'none' && r(hid).width <= 1, h: Math.round(r(tx).height * 10) / 10, gap: Math.round((r(tx).left - r(mk).right) * 10) / 10 } : null,
           over: next ? Math.round(r(logo).right - r(next).left) : null, nextOf: next?.id || next?.className.split(' ')[0],
-          wrap: txt && tx.getClientRects().length > 1 || (txt && r(tx).height > parseFloat(getComputedStyle(tx).fontSize) * 1.6),
+          wrap: txt && tx.tagName !== 'svg' && (tx.getClientRects().length > 1 || r(tx).height > parseFloat(getComputedStyle(tx).fontSize) * 1.6),
           mid: txt ? Math.round(Math.abs((r(tx).top + r(tx).bottom) / 2 - (r(mk).top + r(mk).bottom) / 2) * 10) / 10 : 0,
           spill: inn.scrollWidth > inn.clientWidth + 0.5 || kids.some((e) => r(e).right > innerWidth + 0.5),
           sr: vis(sr) ? Math.round(r(sr).width) : null, hh: Math.round(r(hd).height), th: Math.round(innerWidth - r(th).right),
@@ -319,13 +320,16 @@ async function headerCheck() {
       if (m.label !== (ko ? '주말갭' : 'WeekendGap') || m.text !== m.label) bad.push('이름');
       if (m.over !== null && m.over > 0) bad.push(`겹침 ${m.over}px`);
       if (m.wrap) bad.push('줄바꿈');
+      // 한국어: Pretendard 글자 외곽선 SVG(role=img·aria-label·currentColor, 잉크 높이 16px, 심볼과 간격 8.7px = 지금 글자와 같음) + 화면에 안 보이는 글자
+      if (ko && (!m.svg || m.svg.role !== 'img' || m.svg.fill !== 'currentColor' || m.svg.hid !== '주말갭' || !m.svg.hidOk || m.svg.h !== 16 || Math.abs(m.svg.gap - 8.7) > 0.2)) bad.push(`SVG 로고 ${JSON.stringify(m.svg)}`);
+      if (!ko && m.svg) bad.push('영문에 SVG 로고');
       if (m.mid > 1) bad.push(`세로 어긋남 ${m.mid}px`);
       if (m.spill) bad.push('넘침');
       if (m.sr !== null && m.sr < SR_MIN) bad.push(`검색창 ${m.sr}px`);
       if (m.hh !== 57 && m.hh !== 56) bad.push(`헤더 높이 ${m.hh}`);
       if (m.th !== (w >= 640 ? 24 : 16)) bad.push(`테마 버튼 위치 ${m.th}`);
       if (bad.length) fail++;
-      out.push(`${bad.length ? '✗' : '✓'} ${name}: 글자 ${m.txt ? `보임 ${m.tw}px` : '숨김'}${m.sr !== null ? ` · 검색창 ${m.sr}px` : ''} · 다음(${m.nextOf})과 간격 ${m.over === null ? '—' : -m.over}px${bad.length ? ` ← ${bad.join(', ')}` : ''}`);
+      out.push(`${bad.length ? '✗' : '✓'} ${name}: 글자 ${m.txt ? `보임 ${m.tw}px${m.svg ? `(SVG 높이 ${m.svg.h}px · 심볼 간격 ${m.svg.gap}px)` : ''}` : '숨김'}${m.sr !== null ? ` · 검색창 ${m.sr}px` : ''} · 다음(${m.nextOf})과 간격 ${m.over === null ? '—' : -m.over}px${bad.length ? ` ← ${bad.join(', ')}` : ''}`);
     }
     console.log(`── 헤더 ${w}px\n  ${out.join('\n  ')}`);
     await ctx.close();

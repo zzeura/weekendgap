@@ -65,3 +65,11 @@ describe('홈 요약 줄', () => {
   });
   it('ⓘ 설명(지수 3개·레버리지/인버스 ETF를 세지 않는 이유)', () => expect(home).toContain('data-tip="sum"'));
 });
+
+describe('ⓘ 설명: 시간대에 따라 센 수가 크게 달라지는 이유', () => {
+  it('한국어·영문 모두', async () => {
+    const { TERMS } = await import('../src/lib/terms');
+    expect(TERMS.ko.sum.desc).toContain('시간대에 따라 센 수가 크게 달라요');
+    expect(TERMS.en.sum.desc).toContain('varies a lot by time of day');
+  });
+});
