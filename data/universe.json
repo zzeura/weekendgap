@@ -1,6 +1,6 @@
 {
  "baseline": "2026-12-06",
- "bnChecked": "2026-12-10T21:32:48.007Z",
+ "bnChecked": "2026-12-11T11:20:54.754Z",
  "stocks": [
   {
    "t": "EWY",
@@ -3926,7 +3926,7 @@
     {
      "ex": "bn",
      "sym": "STRCUSDT",
-     "fi": 1
+     "fi": 8
     }
    ],
    "head": "STRCUSDT",
@@ -4479,7 +4479,7 @@
     {
      "ex": "bn",
      "sym": "WMTUSDT",
-     "fi": 1
+     "fi": 8
     }
    ],
    "head": "WMTUSDT",

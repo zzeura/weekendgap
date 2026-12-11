@@ -1,1 +1,583 @@
-{}
+{
+ "US": {
+  "close": 1796936400000,
+  "date": "2026-12-10",
+  "at": 1796988054825,
+  "n": 112,
+  "items": {
+   "ABBV": {
+    "px": 292.5,
+    "src": "bn:last:ABBVUSDT",
+    "fx": 1322.24
+   },
+   "ADBE": {
+    "px": 203.93,
+    "src": "bn:last:ADBEUSDT",
+    "fx": 1322.24
+   },
+   "AGPU": {
+    "px": 4.929,
+    "src": "bn:last:AGPUUSDT",
+    "fx": 1322.24
+   },
+   "AKAM": {
+    "px": 107.96,
+    "src": "bn:last:AKAMUSDT",
+    "fx": 1322.24
+   },
+   "ALAB": {
+    "px": 179.45,
+    "src": "bn:last:ALABUSDT",
+    "fx": 1322.24
+   },
+   "AMC": {
+    "px": 3.773,
+    "src": "bn:last:AMCUSDT",
+    "fx": 1322.24
+   },
+   "AMDL": {
+    "px": 27.4,
+    "src": "bn:last:AMDLUSDT",
+    "fx": 1322.24
+   },
+   "AMGN": {
+    "px": 471.31,
+    "src": "bn:last:AMGNUSDT",
+    "fx": 1322.24
+   },
+   "ANDD": {
+    "px": 7.279,
+    "src": "bn:last:ANDDUSDT",
+    "fx": 1322.24
+   },
+   "ANET": {
+    "px": 188.24,
+    "src": "bn:last:ANETUSDT",
+    "fx": 1322.24
+   },
+   "ANUU": {
+    "px": 24.11,
+    "src": "bn:last:ANUUUSDT",
+    "fx": 1322.24
+   },
+   "APLD": {
+    "px": 11.69,
+    "src": "bn:last:APLDUSDT",
+    "fx": 1322.24
+   },
+   "ARTY": {
+    "px": 58.44,
+    "src": "bn:last:ARTYUSDT",
+    "fx": 1322.24
+   },
+   "ASTS": {
+    "px": 24.97,
+    "src": "bn:last:ASTSUSDT",
+    "fx": 1322.24
+   },
+   "BAC": {
+    "px": 45.37,
+    "src": "bn:last:BACUSDT",
+    "fx": 1322.24
+   },
+   "BITO": {
+    "px": 12.54,
+    "src": "bn:last:BITOUSDT",
+    "fx": 1322.24
+   },
+   "BNC": {
+    "px": 2.43,
+    "src": "bn:last:BNCUSDT",
+    "fx": 1322.24
+   },
+   "BRKB": {
+    "px": 564.62,
+    "src": "bn:last:BRKBUSDT",
+    "fx": 1322.24
+   },
+   "BSP": {
+    "px": 39.56,
+    "src": "bn:last:BSPUSDT",
+    "fx": 1322.24
+   },
+   "BWET": {
+    "px": 787.17,
+    "src": "bn:last:BWETUSDT",
+    "fx": 1322.24
+   },
+   "CAT": {
+    "px": 530.97,
+    "src": "bn:last:CATUSDT",
+    "fx": 1322.24
+   },
+   "CCJ": {
+    "px": 63,
+    "src": "bn:last:CCJUSDT",
+    "fx": 1322.24
+   },
+   "CEG": {
+    "px": 234.5,
+    "src": "bn:last:CEGUSDT",
+    "fx": 1322.24
+   },
+   "CIEN": {
+    "px": 233.38,
+    "src": "bn:last:CIENUSDT",
+    "fx": 1322.24
+   },
+   "CRDO": {
+    "px": 86.92,
+    "src": "bn:last:CRDOUSDT",
+    "fx": 1322.24
+   },
+   "CRM": {
+    "px": 169.56,
+    "src": "bn:last:CRMUSDT",
+    "fx": 1322.24
+   },
+   "CRML": {
+    "px": 2.35,
+    "src": "bn:last:CRMLUSDT",
+    "fx": 1322.24
+   },
+   "CSCO": {
+    "px": 116.23,
+    "src": "bn:last:CSCOUSDT",
+    "fx": 1322.24
+   },
+   "CVNA": {
+    "px": 74.38,
+    "src": "bn:last:CVNAUSDT",
+    "fx": 1322.24
+   },
+   "CYPH": {
+    "px": 1.182,
+    "src": "bn:last:CYPHUSDT",
+    "fx": 1322.24
+   },
+   "DAMD": {
+    "px": 11.25,
+    "src": "bn:last:DAMDUSDT",
+    "fx": 1322.24
+   },
+   "DDOG": {
+    "px": 174.43,
+    "src": "bn:last:DDOGUSDT",
+    "fx": 1322.24
+   },
+   "DIS": {
+    "px": 132.49,
+    "src": "bn:last:DISUSDT",
+    "fx": 1322.24
+   },
+   "DJT": {
+    "px": 3.186,
+    "src": "bn:last:DJTUSDT",
+    "fx": 1322.24
+   },
+   "EIDO": {
+    "px": 10.506,
+    "src": "bn:last:EIDOUSDT",
+    "fx": 1322.24
+   },
+   "EQT": {
+    "px": 50.86,
+    "src": "bn:last:EQTUSDT",
+    "fx": 1322.24
+   },
+   "ETN": {
+    "px": 320.4,
+    "src": "bn:last:ETNUSDT",
+    "fx": 1322.24
+   },
+   "EWZS": {
+    "px": 10.366,
+    "src": "bn:last:EWZSUSDT",
+    "fx": 1322.24
+   },
+   "FLEX": {
+    "px": 66.63,
+    "src": "bn:last:FLEXUSDT",
+    "fx": 1322.24
+   },
+   "FLNC": {
+    "px": 5.041,
+    "src": "bn:last:FLNCUSDT",
+    "fx": 1322.24
+   },
+   "FRHC": {
+    "px": 188.85,
+    "src": "bn:last:FRHCUSDT",
+    "fx": 1322.24
+   },
+   "FWDI": {
+    "px": 2.883,
+    "src": "bn:last:FWDIUSDT",
+    "fx": 1322.24
+   },
+   "GDX": {
+    "px": 78.64,
+    "src": "bn:last:GDXUSDT",
+    "fx": 1322.24
+   },
+   "GPRO": {
+    "px": 0.484,
+    "src": "bn:last:GPROUSDT",
+    "fx": 1322.24
+   },
+   "GS": {
+    "px": 791.02,
+    "src": "bn:last:GSUSDT",
+    "fx": 1322.24
+   },
+   "GTLB": {
+    "px": 50.37,
+    "src": "bn:last:GTLBUSDT",
+    "fx": 1322.24
+   },
+   "HD": {
+    "px": 345.69,
+    "src": "bn:last:HDUSDT",
+    "fx": 1322.24
+   },
+   "HPE": {
+    "px": 43.79,
+    "src": "bn:last:HPEUSDT",
+    "fx": 1322.24
+   },
+   "HUT": {
+    "px": 59.14,
+    "src": "bn:last:HUTUSDT",
+    "fx": 1322.24
+   },
+   "IBIT": {
+    "px": 26.77,
+    "src": "bn:last:IBITUSDT",
+    "fx": 1322.24
+   },
+   "IBKR": {
+    "px": 77.43,
+    "src": "bn:last:IBKRUSDT",
+    "fx": 1322.24
+   },
+   "IGV": {
+    "px": 97.68,
+    "src": "bn:last:IGVUSDT",
+    "fx": 1322.24
+   },
+   "INTW": {
+    "px": 4.414,
+    "src": "bn:last:INTWUSDT",
+    "fx": 1322.24
+   },
+   "IWM": {
+    "px": 264.25,
+    "src": "bn:last:IWMUSDT",
+    "fx": 1322.24
+   },
+   "JNJ": {
+    "px": 257.5,
+    "src": "bn:last:JNJUSDT",
+    "fx": 1322.24
+   },
+   "JPM": {
+    "px": 303.56,
+    "src": "bn:last:JPMUSDT",
+    "fx": 1322.24
+   },
+   "KLAC": {
+    "px": 136.02,
+    "src": "bn:last:KLACUSDT",
+    "fx": 1322.24
+   },
+   "KO": {
+    "px": 95.25,
+    "src": "bn:last:KOUSDT",
+    "fx": 1322.24
+   },
+   "MARA": {
+    "px": 5.083,
+    "src": "bn:last:MARAUSDT",
+    "fx": 1322.24
+   },
+   "MCD": {
+    "px": 283.02,
+    "src": "bn:last:MCDUSDT",
+    "fx": 1322.24
+   },
+   "MDB": {
+    "px": 260.17,
+    "src": "bn:last:MDBUSDT",
+    "fx": 1322.24
+   },
+   "MDT": {
+    "px": 89.92,
+    "src": "bn:last:MDTUSDT",
+    "fx": 1322.24
+   },
+   "MELI": {
+    "px": 1423.48,
+    "src": "bn:last:MELIUSDT",
+    "fx": 1322.24
+   },
+   "MP": {
+    "px": 36.38,
+    "src": "bn:last:MPUSDT",
+    "fx": 1322.24
+   },
+   "MRK": {
+    "px": 139.51,
+    "src": "bn:last:MRKUSDT",
+    "fx": 1322.24
+   },
+   "NIO": {
+    "px": 2.507,
+    "src": "bn:last:NIOUSDT",
+    "fx": 1322.24
+   },
+   "NKE": {
+    "px": 34.09,
+    "src": "bn:last:NKEUSDT",
+    "fx": 1322.24
+   },
+   "NU": {
+    "px": 12.26,
+    "src": "bn:last:NUUSDT",
+    "fx": 1322.24
+   },
+   "NVD": {
+    "px": 6.306,
+    "src": "bn:last:NVDUSDT",
+    "fx": 1322.24
+   },
+   "NVDL": {
+    "px": 9.39,
+    "src": "bn:last:NVDLUSDT",
+    "fx": 1322.24
+   },
+   "NVO": {
+    "px": 40.63,
+    "src": "bn:last:NVOUSDT",
+    "fx": 1322.24
+   },
+   "OKLO": {
+    "px": 18.45,
+    "src": "bn:last:OKLOUSDT",
+    "fx": 1322.24
+   },
+   "ONDS": {
+    "px": 4.113,
+    "src": "bn:last:ONDSUSDT",
+    "fx": 1322.24
+   },
+   "OXY": {
+    "px": 52.77,
+    "src": "bn:last:OXYUSDT",
+    "fx": 1322.24
+   },
+   "PATH": {
+    "px": 9.35,
+    "src": "bn:last:PATHUSDT",
+    "fx": 1322.24
+   },
+   "PAYP": {
+    "px": 13.26,
+    "src": "bn:last:PAYPUSDT",
+    "fx": 1322.24
+   },
+   "PDD": {
+    "px": 87.55,
+    "src": "bn:last:PDDUSDT",
+    "fx": 1322.24
+   },
+   "PENG": {
+    "px": 39.05,
+    "src": "bn:last:PENGUSDT",
+    "fx": 1322.24
+   },
+   "PFE": {
+    "px": 28.13,
+    "src": "bn:last:PFEUSDT",
+    "fx": 1322.24
+   },
+   "PYPL": {
+    "px": 54.59,
+    "src": "bn:last:PYPLUSDT",
+    "fx": 1322.24
+   },
+   "RAM": {
+    "px": 4.602,
+    "src": "bn:last:RAMUSDT",
+    "fx": 1322.24
+   },
+   "RDW": {
+    "px": 6.768,
+    "src": "bn:last:RDWUSDT",
+    "fx": 1322.24
+   },
+   "RUM": {
+    "px": 3.987,
+    "src": "bn:last:RUMUSDT",
+    "fx": 1322.24
+   },
+   "SECZ": {
+    "px": 5.361,
+    "src": "bn:last:SECZUSDT",
+    "fx": 1322.24
+   },
+   "SHOP": {
+    "px": 146.25,
+    "src": "bn:last:SHOPUSDT",
+    "fx": 1322.24
+   },
+   "SKDD": {
+    "px": 7.925,
+    "src": "bn:last:SKDDUSDT",
+    "fx": 1322.24
+   },
+   "SMR": {
+    "px": 2.773,
+    "src": "bn:last:SMRUSDT",
+    "fx": 1322.24
+   },
+   "SNPS": {
+    "px": 441.45,
+    "src": "bn:last:SNPSUSDT",
+    "fx": 1322.24
+   },
+   "SOFI": {
+    "px": 12.66,
+    "src": "bn:last:SOFIUSDT",
+    "fx": 1322.24
+   },
+   "SONY": {
+    "px": 25.36,
+    "src": "bn:last:SONYUSDT",
+    "fx": 1322.24
+   },
+   "SOXX": {
+    "px": 128.86,
+    "src": "bn:last:SOXXUSDT",
+    "fx": 1322.24
+   },
+   "STM": {
+    "px": 39.69,
+    "src": "bn:last:STMUSDT",
+    "fx": 1322.24
+   },
+   "STXX": {
+    "px": 504.19,
+    "src": "bn:last:STXXUSDT",
+    "fx": 1322.24
+   },
+   "TBT": {
+    "px": 38.21,
+    "src": "bn:last:TBTUSDT",
+    "fx": 1322.24
+   },
+   "TEAM": {
+    "px": 128.6,
+    "src": "bn:last:TEAMUSDT",
+    "fx": 1322.24
+   },
+   "TEM": {
+    "px": 54.65,
+    "src": "bn:last:TEMUSDT",
+    "fx": 1322.24
+   },
+   "TER": {
+    "px": 211.27,
+    "src": "bn:last:TERUSDT",
+    "fx": 1322.24
+   },
+   "TMF": {
+    "px": 29.77,
+    "src": "bn:last:TMFUSDT",
+    "fx": 1322.24
+   },
+   "TSLL": {
+    "px": 7.877,
+    "src": "bn:last:TSLLUSDT",
+    "fx": 1322.24
+   },
+   "TXN": {
+    "px": 270.02,
+    "src": "bn:last:TXNUSDT",
+    "fx": 1322.24
+   },
+   "TZA": {
+    "px": 53.41,
+    "src": "bn:last:TZAUSDT",
+    "fx": 1322.24
+   },
+   "UBER": {
+    "px": 60.61,
+    "src": "bn:last:UBERUSDT",
+    "fx": 1322.24
+   },
+   "UNH": {
+    "px": 346.17,
+    "src": "bn:last:UNHUSDT",
+    "fx": 1322.24
+   },
+   "V": {
+    "px": 430.6,
+    "src": "bn:last:VUSDT",
+    "fx": 1322.24
+   },
+   "VKTX": {
+    "px": 40.45,
+    "src": "bn:last:VKTXUSDT",
+    "fx": 1322.24
+   },
+   "VRT": {
+    "px": 170.83,
+    "src": "bn:last:VRTUSDT",
+    "fx": 1322.24
+   },
+   "VST": {
+    "px": 131.59,
+    "src": "bn:last:VSTUSDT",
+    "fx": 1322.24
+   },
+   "WEN": {
+    "px": 9.654,
+    "src": "bn:last:WENUSDT",
+    "fx": 1322.24
+   },
+   "WMT": {
+    "px": 124.63,
+    "src": "bn:last:WMTUSDT",
+    "fx": 1322.24
+   },
+   "XOM": {
+    "px": 161.35,
+    "src": "bn:last:XOMUSDT",
+    "fx": 1322.24
+   },
+   "ZCSH": {
+    "px": 20.08,
+    "src": "bn:last:ZCSHUSDT",
+    "fx": 1322.24
+   },
+   "ZS": {
+    "px": 262.24,
+    "src": "bn:last:ZSUSDT",
+    "fx": 1322.24
+   }
+  }
+ },
+ "KR": {
+  "close": 1796970600000,
+  "date": "2026-12-11",
+  "at": 1796988054825,
+  "n": 1,
+  "items": {
+   "LGE": {
+    "px": 109.77,
+    "src": "bn:last:LGELECTRONICSUSDT",
+    "fx": 1322.24
+   }
+  }
+ }
+}
