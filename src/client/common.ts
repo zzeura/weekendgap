@@ -50,6 +50,7 @@ document.addEventListener('click', (e) => {
     if (history.length > 1 && document.referrer.startsWith(location.origin)) history.back();
     else location.href = `/${root.lang === 'en' ? 'en' : 'ko'}`;
   } else if (btn.id === 'sbtn') {
+    w.__wgSY = scrollY; // 폰 폭 검색 화면이 닫을 때 돌아갈 위치(WebKit은 검색창 포커스 뒤 검색 화면 코드가 오기 전에 페이지를 움직이기도 함)
     btn.closest('.hd')?.classList.add('sopen');
     document.getElementById('q')?.focus({ preventScroll: true }); // 방금 보이게 한 검색창에 포커스하며 페이지가 맨 위로 튀지 않게
   } else if (btn.classList.contains('star') && btn.dataset.t) {

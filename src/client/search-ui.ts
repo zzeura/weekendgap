@@ -80,14 +80,19 @@ export function initSearch() {
 
   const hrefOf = (p: SearchItem) => `/${lang}/stock/${encodeURIComponent(p.t)}`;
   const hd = box.closest<HTMLElement>('.hd');
-  const cancel = document.getElementById('srx'), shade = document.getElementById('srbd');
+  const cancel = document.getElementById('srx');
   const root = document.documentElement;
-  // ── 열기·닫기. 폰 폭(640px 미만)은 검색 화면: 헤더 = 검색창 + "취소"(.hd.sx), 뒤 화면 덮개·스크롤 잠금·inert, 기록 한 단계(#search)로 뒤로 가기 = 닫기.
+  // ── 열기·닫기. 폰 폭(640px 미만)은 전체 화면 검색: 헤더 = 검색창 + "취소"(.hd.sx, 다른 버튼은 숨김), 목록(#dd)은 헤더 밖(body)으로 옮겨
+  //    헤더 아래 ~ 화면 끝을 불투명하게 덮고 그 안에서만 스크롤(.dd-full). 덮개·기록 단계 없음: 닫기는 취소·Esc·종목 선택.
+  //    목록을 sticky 헤더 안의 position:fixed로 두면 iOS 사파리에서 키보드·화면 이동과 얽혀 스크롤·누르기가 어긋날 수 있어(2026-12-11 아이폰 실측) 헤더 밖으로 뺀다.
+  //    키보드 높이는 목록을 자르지 않고 아래 여백(--kb)으로만 준다: visualViewport 값이 틀리거나 늦어도 스크롤은 항상 된다.
   //    넓은 화면은 지금처럼 검색창 아래 목록(바깥 클릭·Esc·빈 검색어로 포커스가 빠지면 닫힘)
   let isOpen = false, mob = false, y0 = 0, inerted: HTMLElement[] = [];
   const vv = window.visualViewport;
-  // 목록 높이: 헤더 아래 ~ 보이는 화면 아래 끝(키보드가 있으면 키보드 바로 위). visualViewport가 없으면 CSS(100dvh 기준)
-  const fit = () => { if (!mob || !vv) return; const top = parseFloat(getComputedStyle(dd!).top) || 0; dd!.style.maxHeight = `${Math.max(120, Math.floor(vv.offsetTop + vv.height - top - 6))}px`; };
+  // 뒤 페이지 고정: html overflow:hidden만으로는 iOS가 페이지 스크롤을 막지 않고, WebKit은 포커스된 검색창을 보이게 하려고
+  //   연 직후 페이지를 비동기로 움직인다(WebKit 실측 300→209px). 열린 동안 페이지가 움직이면 연 때 위치로 바로 되돌림(목록 스크롤은 별개)
+  const pin = () => { if (mob && scrollY !== y0) scrollTo({ top: y0, behavior: 'instant' }); };
+  const kb = () => { if (mob && vv) dd!.style.setProperty('--kb', `${Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))}px`); };
   function show() {
     dd!.hidden = false;
     input!.setAttribute('aria-expanded', 'true');
@@ -96,18 +101,23 @@ export function initSearch() {
     cur = api;
     mob = MQ.matches;
     if (!mob) return;
-    y0 = scrollY;
+    const w = window as unknown as { __wgSY?: number };
+    y0 = w.__wgSY ?? scrollY; // 🔍 버튼을 누른 순간의 위치(common.ts), 검색창을 바로 누른 경우는 지금 위치
+    w.__wgSY = undefined;
     hd?.classList.add('sx');
     root.classList.add('sx-lock');
-    // 스크린리더가 뒤 페이지로 빠지지 않게(헤더 밖 본문·푸터)
-    inerted = [...document.body.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.contains(box) && !el.inert);
+    // 스크린리더가 뒤 페이지로 빠지지 않게(헤더 밖 본문·푸터). 옮길 목록은 빼고
+    inerted = [...document.body.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.contains(box) && el !== dd && !el.inert);
     for (const el of inerted) el.inert = true;
-    fit();
-    vv?.addEventListener('resize', fit);
-    vv?.addEventListener('scroll', fit);
-    pushStep();
+    dd!.classList.add('dd-full');
+    document.body.appendChild(dd!);
+    dd!.scrollTop = 0;
+    kb();
+    addEventListener('scroll', pin, { passive: true });
+    pin();
+    vv?.addEventListener('resize', kb);
+    vv?.addEventListener('scroll', kb);
   }
-  /** 화면만 닫는다(기록은 건드리지 않음) */
   function hide(clear = false) {
     dd!.hidden = true;
     input!.setAttribute('aria-expanded', 'false');
@@ -121,41 +131,22 @@ export function initSearch() {
     root.classList.remove('sx-lock');
     for (const el of inerted) el.inert = false;
     inerted = [];
-    vv?.removeEventListener('resize', fit);
-    vv?.removeEventListener('scroll', fit);
-    dd!.style.maxHeight = '';
-    if (scrollY !== y0) scrollTo(0, y0); // 뒤 페이지 스크롤 위치는 열기 전 그대로
+    removeEventListener('scroll', pin);
+    vv?.removeEventListener('resize', kb);
+    vv?.removeEventListener('scroll', kb);
+    dd!.classList.remove('dd-full');
+    dd!.style.removeProperty('--kb');
+    if (dd!.parentElement !== box) box!.appendChild(dd!);
+    if (scrollY !== y0) scrollTo({ top: y0, behavior: 'instant' }); // 뒤 페이지 스크롤 = 열기 전 그대로(html은 scroll-behavior:smooth라 움직임 없이)
   }
-  // 기록 한 단계: 라우터(ClientRouter)가 있으면 라우터의 navigate로 #search(같은 페이지 해시 이동 = 다시 받지 않음, 뒤로 가기도 해시 이동),
-  // 아직 없으면(첫 가격 전) 해시만 바꾼다(라우터 없음 → 브라우저 기본). 같은 주소에 상태만 넣으면 라우터가 뒤로 가기를 페이지 이동으로 처리해 다시 그린다
-  async function pushStep() {
-    if (location.hash === STEP) return;
-    try { sessionStorage.setItem('wg:sx', location.pathname); } catch { /* 저장소 불가 */ } // 열린 채 새로고침하면 router.ts가 단계를 되돌린다
-    const nav = (window as { __wgNav?: (href: string) => Promise<void> }).__wgNav; // router.ts가 불러와졌으면
-    if (nav && typeof history.state?.index === 'number') {
-      try { await nav(location.pathname + location.search + STEP); return; } catch { /* 아래 해시 */ }
-    }
-    if (isOpen && mob && location.hash !== STEP) location.hash = STEP.slice(1);
-  }
-  let backDone: (() => void) | null = null;
-  /** 사용자가 닫음(취소·덮개·Esc·종목 선택): 폰 폭이면 기록 단계도 되돌린다(뒤로 가기 한 번이 그대로 이전 페이지로) */
-  function close(clear = false): Promise<void> {
-    const wasMob = mob;
+  /** 사용자가 닫음(취소·Esc·종목 선택) */
+  function close(clear = false) {
     hide(clear);
     if (document.activeElement === input) input!.blur();
-    if (!wasMob || location.hash !== STEP) return Promise.resolve();
-    return new Promise((res) => { backDone = res; history.back(); setTimeout(() => { if (backDone === res) { backDone = null; res(); } }, 800); });
   }
-  // 뒤로 가기(기록 단계를 떠남) = 닫기. 앞으로 가기로 단계에 다시 오면 열지 않고 되돌린다. bfcache 복귀도 열린 채로 두지 않는다
-  const api = {
-    pop() {
-      if (location.hash === STEP) { if (!isOpen) history.back(); return; }
-      try { sessionStorage.removeItem('wg:sx'); } catch { /* 저장소 불가 */ }
-      if (isOpen && mob) { hide(); refocus(); }
-      const r = backDone; backDone = null; r?.();
-    },
-    show(persisted: boolean) { if (persisted && (isOpen || location.hash === STEP)) { if (isOpen) close(); else history.back(); } },
-  };
+  // bfcache로 돌아온 페이지에서 열린 채로 두지 않는다(기록은 건드리지 않음)
+  // drop: 열린 채 사이트 내 이동(뒤로 가기 등)으로 페이지가 바뀔 때 — 목록을 헤더로 돌리고 잠금·inert·visualViewport 감시를 풀되 스크롤은 라우터에 맡김
+  const api = { show(persisted: boolean) { if (persisted && isOpen) close(); }, drop() { if (isOpen) { y0 = scrollY; hide(); } } };
   cur = api;
   // 닫은 뒤 포커스: 종목 페이지(좁은 폭)는 🔍 버튼으로. 홈은 검색창에 다시 두면 키보드가 올라오므로 두지 않는다
   const refocus = () => { const b = document.getElementById('sbtn'); if (b && b.offsetParent) b.focus({ preventScroll: true }); };
@@ -165,15 +156,13 @@ export function initSearch() {
     const recent = get<{ t: string }[]>('wg:recent', []).filter((x) => x && x.t && x.t !== p.t);
     // i(로고 있음)도 저장: 인덱스가 오기 전 첫 그리기에서도 로고 칸으로(대체 글자 → 로고 깜빡임 없음)
     set('wg:recent', [{ t: p.t, ko: p.ko, en: p.en, m: p.m, s: p.s, i: p.i }, ...recent].slice(0, MAX_RECENT));
-    // 기록 단계를 먼저 되돌린 뒤 이동(되돌리기가 새 페이지 기록을 지우지 않게)
-    close().then(() => {
-      const a = document.createElement('a');
-      a.href = hrefOf(p);
-      if (p.h) a.dataset.h = p.h;
-      document.body.appendChild(a);
-      a.click(); // ClientRouter가 가로채 사이트 내 이동(소켓 유지). 진입 REST 미리 받기도 이 클릭에서(common.ts)
-      a.remove();
-    });
+    close();
+    const a = document.createElement('a');
+    a.href = hrefOf(p);
+    if (p.h) a.dataset.h = p.h;
+    document.body.appendChild(a);
+    a.click(); // ClientRouter가 가로채 사이트 내 이동(소켓 유지). 진입 REST 미리 받기도 이 클릭에서(common.ts)
+    a.remove();
   }
   function open(v: boolean) { if (v) show(); else hide(); }
   // 인기 한 칸: 순위 숫자 · 로고 · 종목명(가격 없음). 순위는 이 목록 안의 순서(1~6)
@@ -297,17 +286,13 @@ export function initSearch() {
   input.addEventListener('click', () => { if (dd.hidden) { ensure(); render(); } });
   // 넓은 화면: 빈 검색어로 포커스가 빠지면 닫힘(지금 동작). 폰 폭 검색 화면은 포커스가 빠져도(키보드가 내려가도) 열린 채로
   input.addEventListener('blur', () => setTimeout(() => { if (isOpen && !mob && !input.value.trim()) hide(); }, 150));
-  cancel?.addEventListener('click', () => { close(true).then(refocus); });
-  shade?.addEventListener('click', () => { close().then(refocus); });
-  // 덮개·헤더에서 손가락으로 밀어도 뒤 페이지가 움직이지 않게
-  for (const el of [shade, hd]) el?.addEventListener('touchmove', (e) => { if (mob && isOpen && !dd.contains(e.target as Node)) e.preventDefault(); }, { passive: false });
+  cancel?.addEventListener('click', () => { close(true); refocus(); });
   // 넓은 화면: 바깥 클릭으로 닫힘. 헤더 🔍 버튼(#sbtn)은 바깥이 아니다(같은 클릭에서 common.ts가 연 목록을 바로 닫으면 두 번째부터 안 열림)
   document.addEventListener('click', (e) => { if (box.isConnected && isOpen && !mob && !box.contains(e.target as Node) && !(e.target as Element).closest?.('#sbtn')) hide(); });
 }
 
-// 뒤로 가기·bfcache: 지금 페이지의 검색창 하나에만(사이트 내 이동으로 헤더가 바뀌면 새 검색창이 cur)
-const STEP = '#search';
+// bfcache 복귀: 지금 페이지의 검색창 하나에만(사이트 내 이동으로 헤더가 바뀌면 새 검색창이 cur)
 const MQ = matchMedia('(max-width:639.98px)');
-let cur: { pop(): void; show(persisted: boolean): void } | null = null;
-addEventListener('popstate', () => cur?.pop());
+let cur: { show(persisted: boolean): void; drop(): void } | null = null;
 addEventListener('pageshow', (e) => cur?.show(e.persisted));
+document.addEventListener('astro:before-swap', () => cur?.drop());

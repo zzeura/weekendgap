@@ -127,15 +127,3 @@ if (supportsViewTransitions || getFallback() !== 'none') {
 
 	init({ prefetchAll: true });
 }
-
-// ── 주말갭 추가(Astro 원본과 맞출 때 이 블록은 남긴다): 폰 폭 검색 화면이 열린 채 새로고침하면 주소가 #search(src/client/search-ui.ts의 기록 단계)로 남는다.
-//    그대로 두면 뒤로 가기를 두 번 해야 이전 페이지로 가므로, 이 문서가 만든 단계가 아니면(sessionStorage 표시) 한 단계 되돌린다.
-//    라우터는 첫 가격 뒤(또는 3초 뒤) 불러오므로 첫 화면 JS는 늘지 않는다.
-//    검색 화면의 기록 단계는 라우터의 navigate로 넣는다(검색 묶음이 라우터 모듈을 직접 import하면 첫 화면 LazyRouter 스크립트에 미리 받기 코드가 붙는다)
-(window as any).__wgNav = navigate;
-try {
-	if (location.hash === '#search' && sessionStorage.getItem('wg:sx') === location.pathname && !document.querySelector('.hd.sx')) {
-		sessionStorage.removeItem('wg:sx');
-		history.back();
-	}
-} catch { /* 저장소 불가 */ }
