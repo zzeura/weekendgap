@@ -136,7 +136,8 @@ onPage('home', () => {
   b.add(() => { ro.disconnect(); cancelAnimationFrame(fitRaf); });
 
   // ── 기준가: 서버 값·이 브라우저 캐시가 없는 행(지수 타일 포함)만 직접 계산(첫 실시간 가격 표시 뒤 유휴 시간에). 마감이 지나면 다시
-  const baseTickers = () => [...document.querySelectorAll<HTMLElement>('#home .ix-i[data-t], #wl:not([hidden]) .wr[data-t], #pop:not([hidden]) .wr[data-t]')].map((e) => e.dataset.t!);
+  //    인기 탭은 8줄이지만 거래소 REST는 위 4줄만(8줄로 늘기 전과 같은 호출 상한, 스파크라인은 wl-spark.ts popTail). 아래 줄은 서버 기준가가 있을 때만 등락
+  const baseTickers = () => [...document.querySelectorAll<HTMLElement>('#home .ix-i[data-t], #wl:not([hidden]) .wr[data-t], #pop:not([hidden]) .wr[data-t]:nth-child(-n+4)')].map((e) => e.dataset.t!);
   let primed = false;
   function fillBases() {
     if (!primed) return;

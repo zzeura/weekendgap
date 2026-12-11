@@ -21,6 +21,13 @@ const CAP = 20, GAP_MS = 300, RETRY_MS = 60_000, SK_MAX_MS = 2_000, MAX_DRAW = 1
 
 export interface WlInfo { v: { ex: 'hl' | 'bn'; sym: string } | null; baseTs: number | null; base: number | null; dir: Dir }
 
+/** 홈 인기 탭은 8줄이지만 캔들 요청은 위 4줄만(8줄로 늘기 전과 같은 거래소 호출 상한).
+ *  숨기지 않은 스파크라인 자리가 모두 인기 탭 5번째 줄부터면 true */
+export function popTail(t: string) {
+  const xs = [...document.querySelectorAll<HTMLElement>(`.wsp[data-t="${t}"]`)].filter((e) => !e.closest?.('[hidden]'));
+  return xs.length > 0 && xs.every((e) => { const li = e.closest?.('#pop>li'); return !!li && [...li.parentElement!.children].indexOf(li) > 3; });
+}
+
 /** 간격 2배로 묶기: 새 k번 점 = 옛 2k+1번(구간 마지막 값), 0번(기준가 출발점)은 그대로 */
 export function rebin(d: SparkData) {
   const px = [d.px[0]];
@@ -101,6 +108,7 @@ export function startWlSpark(info: (t: string) => WlInfo | null) {
     if (!i?.v || !i.baseTs) return flat(t); // 그릴 데이터를 구할 수 없음: 기준선만
     const c = cachedCandles(i.v.sym, i.baseTs);
     if (c) { series.set(t, structuredClone(c)); return paint(t); }
+    if (popTail(t)) return flat(t); // 홈 인기 탭 5번째 줄부터만 보이는 종목: 요청하지 않고 기준선만(캐시가 있으면 위에서 그림)
     // 마감 직후: 캔들 점이 5개가 안 되면 요청하지 않고 기준선만, 5개가 되는 시각에(아직 보이면) 다시
     const ps = pickStep(i.baseTs, Date.now());
     if (ps.n < MIN_PTS) {

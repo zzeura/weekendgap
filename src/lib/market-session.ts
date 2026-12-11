@@ -83,6 +83,20 @@ export function tradingDay(mkt: Market, y: number, m: number, d: number): Tradin
   return { date, segs };
 }
 
+/**
+ * 홈 첫 화면 순서용(빌드 때): from부터 days일 동안의 한국 정규장 [시작, 끝](UTC ms) 목록. 휴장·주말은 빠지고 특수일 시간은 holidays.ts 그대로.
+ * 홈 인라인 스크립트는 이 목록만 받아 지금이 한국 정규장인지 본다(이 모듈은 번들에 넣지 않음: HomePage.astro)
+ */
+export function krRegularWindows(from: number, days = 14): [number, number][] {
+  const l = localParts(TZ.KR, from), out: [number, number][] = [];
+  for (let i = 0; i <= days; i++) {
+    const [y, m, d] = shift(l.y, l.m, l.d, i);
+    const r = tradingDay('KR', y, m, d)?.segs.find((x) => x.name === 'regular');
+    if (r && r.end > from) out.push([r.start, r.end]);
+  }
+  return out;
+}
+
 /** now 앞뒤의 거래일들(시장 현지 날짜 기준 -1일 ~ +14일) */
 function* daysAround(mkt: Market, now: number) {
   const l = localParts(TZ[mkt], now);

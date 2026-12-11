@@ -4,6 +4,7 @@
 //   운영 측정(맥): node scripts/check-home-rows.mjs --prod  → (2)(3)만, weekendgap.com + 실제 바이낸스 웹소켓, markInternal.
 //     거래소 REST는 페이지 진입분만(홈 ticker/price 폭마다 1회·탭당 60초 캐시, 종목 상세 2쪽 진입 REST 각 1회). 접속이 안 되는 환경(클라우드)은 "건너뜀"
 // (1) 레이아웃 = 아래 measure. (2)(3) = subsCheck·sameCheck(파일 아래쪽). (4) header = 폭별 헤더 배치(로고 글자 표시·겹침·줄바꿈·검색창 폭, 로컬 빌드만)
+//   (5) order = 한국 정규장 중/아닐 때 홈 순서(코스피200 타일·인기 탭 8줄)·첫 그리기 뒤 순서 변화 없음·레이아웃 이동 0·보이는 행 체결 구독(로컬 빌드만)
 // - dist를 로컬에서 띄우고 거래소 fetch·WebSocket을 가짜로 바꾼다(운영 사이트·거래소 REST 호출 없음)
 // - 확인: (a) 스파크라인 왼쪽 좌표가 모든 행에서 같은지 (b) 말줄임된 작은 줄("TICKER · 기준 값")이 없는지 (c) 가격이 행 밖으로 넘치지 않는지
 //         (d) 값 도착 전후 행·목록 높이가 같은지 (e) 보인 뒤 2초 지나도 스켈레톤인 스파크라인이 없고, NVDA가 기준선만이 아니라 선으로 그려졌는지
@@ -15,9 +16,9 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const ROOT = 'dist', PORT = 4398;
+const ROOT = process.env.WG_DIST || 'dist', PORT = +(process.env.WG_PORT || 4398);
 const ARGS = process.argv.slice(2), PROD = ARGS.includes('--prod');
-const ONLY = (ARGS.find((a) => a.startsWith('--only='))?.slice(7) ?? (PROD ? 'subs,same' : 'layout,header,subs,same')).split(',');
+const ONLY = (ARGS.find((a) => a.startsWith('--only='))?.slice(7) ?? (PROD ? 'subs,same' : 'layout,header,order,subs,same')).split(',');
 const SEEN = (ARGS.find((a) => !a.startsWith('--')) || 'NAVER,SMSN,IONQ,NVDA,SKHX,TSLA,AAPL,HYUNDAI,PLTR').split(',');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 const srv = http.createServer((q, r) => {
@@ -330,11 +331,58 @@ async function headerCheck() {
   return fail;
 }
 
+// ── (5) 홈 순서: 가짜 시계(빌드 목록 안의 시각)로 한국 정규장 중(미국 먼저)·밤(한국 먼저)을 열어
+//    첫 그리기 순간(첫 rAF)의 순서 = 3초 뒤 순서, 세로 레이아웃 이동(layout-shift) 0(가격이 들어와 칸 너비가 바뀌는 가로 이동은 바꾸기 전에도 있어 따로 표시), 인기 탭 순서 = 서버가 준 순서(미국 먼저)/data-kr(한국 먼저),
+//    지수 타일 첫 번째(한국 먼저면 코스피200), 목록으로 스크롤했을 때 보이는 바이낸스 행이 모두 aggTrade 구독
+const firstPaint = () => {
+  const snap = () => ({ pop: [...(document.getElementById('pop')?.children ?? [])].map((e) => e.dataset.t), ix: [...document.querySelectorAll('#home .ix .ix-i')].map((e) => e.dataset.t) });
+  window.__cls = 0; window.__clsY = 0;
+  // 가격이 들어와 칸 너비가 바뀌는 가로 이동(바꾸기 전 빌드에도 있음)과 세로 이동(순서·줄 바뀜)을 나눠 센다
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__cls += e.value; if ((e.sources || []).some((x) => Math.abs(x.previousRect.y - x.currentRect.y) > 0.5 || x.previousRect.height !== x.currentRect.height)) window.__clsY += e.value; } }).observe({ type: 'layout-shift', buffered: true }); } catch { /* 무시 */ }
+  requestAnimationFrame(() => { window.__fp = snap(); });
+  window.__snap = snap;
+};
+async function orderCheck() {
+  let fail = 0;
+  const day = (h) => { const d = new Date(Date.now() + 9 * 3_600_000); for (let i = 1; i < 10; i++) { const x = new Date(d.getTime() + i * 86_400_000); if (x.getUTCDay() >= 1 && x.getUTCDay() <= 5) return Date.parse(`${x.toISOString().slice(0, 10)}T${h}:00+09:00`); } return 0; };
+  // 다음 평일 10:00(한국 장중, 휴장일이면 한국 먼저가 맞음 → 아래에서 HTML의 판단 결과와 비교), 같은 날 22:00(한국 먼저)
+  const cases = [['한국 장중', day('10:00')], ['평일 밤', day('22:00')]];
+  for (const w of [320, 360, 390, 430]) for (const [name, at] of cases) {
+    const ctx = await b.newContext({ viewport: { width: w, height: 844 } });
+    await ctx.addInitScript(live, { prod: false, rare: [], ls: { 'wg:intro': '1', 'wg:tab': 'p' } });
+    await ctx.addInitScript(firstPaint);
+    const p = await ctx.newPage();
+    await p.clock.install({ time: at });
+    await p.goto(`http://localhost:${PORT}/ko`);
+    await p.clock.resume();
+    await p.waitForTimeout(3000);
+    const r = await p.evaluate(() => ({ fp: window.__fp, now: window.__snap(), cls: window.__cls, clsY: window.__clsY, kf: window.__wgKF, kr: (document.getElementById('pop').dataset.kr || '').split(',') }));
+    await p.evaluate(() => { const r = document.getElementById('pop').getBoundingClientRect(); scrollBy(0, r.top - 70); });
+    const c = await until(p);
+    const html = await (await fetch(`http://localhost:${PORT}/ko`)).text();
+    const us = [...html.match(/<ul class="list wl pop" id="pop"[^>]*>([\s\S]*?)<\/ul>/)[1].matchAll(/<li class="wr[^"]*" data-t="([^"]+)"/g)].map((m) => m[1]);
+    const want = r.kf ? r.kr : us;
+    const bad = [];
+    if (name === '평일 밤' && !r.kf) bad.push('밤인데 미국 먼저');
+    if (r.now.pop.join() !== want.join()) bad.push(`인기 순서 ${r.now.pop.join(',')}`);
+    if (r.now.pop.length !== 8 || new Set(r.now.pop).size !== 8) bad.push('8줄·중복');
+    if ((r.now.ix[0] === 'KR200') !== !!r.kf) bad.push(`타일 ${r.now.ix.join(',')}`);
+    if (r.fp.pop.join() !== r.now.pop.join() || r.fp.ix.join() !== r.now.ix.join()) bad.push('첫 그리기 뒤 순서 바뀜');
+    if (r.clsY > 0) bad.push(`세로 레이아웃 이동 ${r.clsY.toFixed(4)}`);
+    if (c.missing.length || !c.bn) bad.push(`구독 빠짐 ${c.missing.join(',')}`);
+    if (bad.length) fail++;
+    console.log(`${bad.length ? '✗' : '✓'} 순서 ${w}px ${name}(${new Date(at + 9 * 3_600_000).toISOString().slice(5, 16).replace('T', ' ')} KST): ${r.kf ? '한국 먼저' : '미국 먼저'} · 타일 ${r.now.ix.join(',')} · 인기 ${r.now.pop.join(',')} · 세로 이동 ${r.clsY} (가격 너비 가로 이동 ${r.cls.toFixed(4)}) · 보이는 바이낸스 ${c.bn}행 구독 빠짐 ${c.missing.length}${bad.length ? ` ← ${bad.join(', ')}` : ''}`);
+    await ctx.close();
+  }
+  return fail;
+}
+
 if (PROD) {
   const { unreachable } = await import('./lib/reach.mjs');
   if ((await unreachable([SITE, 'https://fapi.binance.com/fapi/v1/ping'])).length) { await b.close(); srv.close(); process.exit(0); }
 }
 if (ONLY.includes('header') && !PROD) bad += await headerCheck();
+if (ONLY.includes('order') && !PROD) bad += await orderCheck();
 if (ONLY.includes('subs')) bad += await subsCheck();
 if (ONLY.includes('same')) bad += await sameCheck();
 await b.close();

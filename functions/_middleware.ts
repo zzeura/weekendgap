@@ -14,6 +14,7 @@ import { BUILD_ID } from './_build';
 import { INTERNAL_SET_COOKIE, INTERNAL_CLEAR_COOKIE } from '../src/lib/internal';
 import allowIndex from '../data/nofut-index.json';
 import { accessOk, type AccessEnv } from './_access';
+import { popLists } from '../src/lib/popular';
 
 interface Env extends AccessEnv { DB: D1Database; KV: KVNamespace; ASSETS: Fetcher }
 type Ctx = Parameters<PagesFunction<Env>>[0];
@@ -66,21 +67,25 @@ const handle: PagesFunction<Env> = async (ctx) => {
 };
 
 const DEFAULT_POP = 'SMSN,SKHX,NVDA,TSLA'; // src/lib/watchlist.ts DEFAULT_WATCH와 같아야 한다
-let popRows: Promise<Record<'ko' | 'en', Record<string, string>>> | null = null;
+type PopRows = Record<'ko' | 'en', Record<string, string>> & { kr?: string[]; fill?: string[] };
+let popRows: Promise<PopRows> | null = null;
 async function homeWithPopular(ctx: Ctx, url: URL, lang: 'ko' | 'en'): Promise<Response> {
   const res = await ctx.next();
   if (res.status !== 200 || !(res.headers.get('content-type') ?? '').includes('text/html')) return res;
   let top: string[] | null = null;
   try { top = await ctx.env.KV.get<string[]>('popular', { type: 'json', cacheTtl: 300 }); } catch { /* 정적 그대로 */ }
   if (!top?.length || top.join(',') === DEFAULT_POP) return res;
-  let rows: Record<string, string>;
+  let all: PopRows;
   try {
-    rows = (await (popRows ??= ctx.env.ASSETS.fetch(`${url.origin}/pop-rows.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .catch((e) => { popRows = null; throw e; }) as Promise<Record<'ko' | 'en', Record<string, string>>>))[lang];
+    all = await (popRows ??= ctx.env.ASSETS.fetch(`${url.origin}/pop-rows.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .catch((e) => { popRows = null; throw e; }) as Promise<PopRows>);
   } catch { return res; }
-  const html = top.map((t) => rows[t]).filter(Boolean).join('');
+  const rows = all[lang];
+  // 8줄(src/lib/popular.ts popLists): 그리는 순서 = 미국 먼저(인기 → 한국 묶음), data-kr = 한국 먼저. 고르는 것은 홈 인라인 스크립트(첫 그리기 전)
+  const pl = popLists(top, all.kr ?? [], all.fill ?? [], (t) => !!rows[t]);
+  const html = pl.us.map((t) => rows[t]).join('');
   if (!html) return res;
-  const out = new HTMLRewriter().on('ul#pop', { element(el) { el.setInnerContent(html, { html: true }); } }).transform(res);
+  const out = new HTMLRewriter().on('ul#pop', { element(el) { el.setInnerContent(html, { html: true }); el.setAttribute('data-kr', pl.kr.join(',')); } }).transform(res);
   const r = new Response(out.body, out);
   r.headers.delete('etag');
   r.headers.set('cache-control', 'public, max-age=0, must-revalidate');
