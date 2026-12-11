@@ -1,6 +1,6 @@
 {
  "baseline": "2026-12-06",
- "bnChecked": "2026-12-11T11:20:54.754Z",
+ "bnChecked": "2026-12-11T23:32:16.980Z",
  "stocks": [
   {
    "t": "EWY",
@@ -465,6 +465,11 @@
    "theme": "semis",
    "added": "2026-08-01",
    "venues": [
+    {
+     "ex": "hl",
+     "dex": "io",
+     "sym": "io:AMD"
+    },
     {
      "ex": "hl",
      "dex": "xyz",
@@ -1647,6 +1652,14 @@
     }
    ],
    "head": "EWJUSDT",
+   "sw": {
+    "to": "xyz:EWJ",
+    "n": 1,
+    "d": "2026-12-12",
+    "r": [
+     1.5
+    ]
+   },
    "bm": "hl"
   },
   {
