@@ -376,6 +376,9 @@ export function seedBn(): Promise<Seed | null> {
   return seedP;
 }
 
+/** 지금 갖고 있는 첫 값 결과(60초 안의 것)만 돌려준다. 요청은 하지 않는다(홈 많이 움직인 종목: 실패 뒤 다른 곳이 다시 받은 값을 쓰려고) */
+export const seedHeld = (): Promise<Seed | null> | null => (seedP && Date.now() - seedAt < SEED_MS ? seedP : null);
+
 /** REST 값 넣기: 더 최신이면 가격 교체, 지금 값이 더 최신(그 사이 체결 없음)이면 값은 두고 "최신 확인"(live)만 */
 function restPut(sym: string, px: number, xt: number) {
   if (isDetail(sym)) { tradePut(sym, px, xt, 0, 'rest'); return; } // 상세: ticker/price의 price·time은 체결 한 쌍

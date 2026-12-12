@@ -154,7 +154,9 @@ const extra = {
       summaryN: (n: number) => `레버리지 제외 ${n}개`,
       listTitle: '종목', tabW: '관심', tabR: '최근', tabP: '인기', edit: '편집', done: '완료',
       emptyW: '☆를 누르면 여기 모여요', emptyR: '본 종목이 여기 쌓여요',
-      movers: '주말에 많이 움직인 종목', all: '전체 종목 보기 →',
+      // 많이 움직인 종목: 주말 구간(isWeekendGap)엔 movers, 그 밖엔 moversNow. 실패 문구는 같은 높이 안에 한 줄(home-mv.ts)
+      movers: '주말에 많이 움직인 종목', moversNow: '지금 많이 움직인 종목', moversWait: '잠시 후 다시 보여 드려요',
+      mvEx: '레버리지·인버스 ETF 제외', mvVs: (b: string) => `${b} 대비`, mvPrev: '직전 종가', all: '전체 종목 보기 →',
     },
   },
   en: {
@@ -167,7 +169,8 @@ const extra = {
       summaryN: (n: number) => `${n} stocks & ETFs (ex-leveraged)`,
       listTitle: 'Tickers', tabW: 'Watchlist', tabR: 'Recent', tabP: 'Popular', edit: 'Edit', done: 'Done',
       emptyW: 'Tap ☆ to collect tickers here', emptyR: 'Tickers you view show up here',
-      movers: 'Biggest weekend movers', all: 'All tickers →',
+      movers: 'Biggest weekend movers', moversNow: 'Biggest movers now', moversWait: 'Back in a moment',
+      mvEx: 'Excludes leveraged/inverse ETFs', mvVs: (b: string) => `vs ${b}`, mvPrev: 'prior close', all: 'All tickers →',
     },
   },
 };

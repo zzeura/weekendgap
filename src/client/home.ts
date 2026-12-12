@@ -1,4 +1,4 @@
-// 홈: 소개 한 줄 · 장 상태 한 줄 · 지수 타일 · 종목 탭 [관심 | 최근 | 인기] · 주말에 많이 움직인 종목. 실시간 구독은 보이는 행만(약 20개 이내).
+// 홈: 소개 한 줄 · 장 상태 한 줄 · 지수 타일 · 종목 탭 [관심 | 최근 | 인기] · 많이 움직인 종목. 실시간 구독은 보이는 행만(약 20개 이내).
 // 탭 규칙은 src/lib/watchlist.ts(wlView)와 같고, 첫 페인트 전 그리기는 HomePage.astro 인라인 스크립트(window.__wgRenderWL)가 한다.
 // 첫 가격과 무관한 코드(움직인 종목·편집·스파크라인·기준가 계산·진단)는 동적 import.
 import { marketStatus, isWeekendGap, untilText } from '../lib/market-session';
@@ -158,11 +158,9 @@ onPage('home', () => {
   const sm = $('ixs');
   if (sm) import('./home-sum').then((m) => { if (!gone) b.add(m.startSum(sm, hv, rows)); });
 
-  // ── 주말에 많이 움직인 종목: 본장이 닫힌 주말·휴장일에만(코드는 그때만 불러온다)
-  const mvSec = $('mvsec');
-  const showMv = isWeekendGap(Date.now());
-  if (mvSec) mvSec.hidden = !showMv;
-  if (showMv && mvSec) import('./home-mv').then((m) => { if (!gone) b.add(m.startMovers(hv, rows, lang)); });
+  // ── 많이 움직인 종목(언제나. 제목은 주말 구간이면 "주말에…", 아니면 "지금…"): 첫 가격과 무관해 따로 불러온다.
+  //    순위 값은 요약 줄과 같은 첫 값 REST(seedBn, 페이지당 1회·60초 캐시)를 같이 쓴다(평일에도 호출 수 그대로)
+  if ($('mvsec')) import('./home-mv').then((m) => { if (!gone) b.add(m.startMovers(hv, rows, lang, isWeekendGap(Date.now()))); });
 
   // ── 진단 모드(?debug=1)
   if (new URLSearchParams(location.search).get('debug') === '1') {

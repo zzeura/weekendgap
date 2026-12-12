@@ -48,8 +48,9 @@ const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥10
   <div class="home" id="home" data-rate={rate}>
     <h1 class="vh">{BRAND[lang]} · {t(lang).slogan}</h1>
     <p class="intro" id="intro" hidden><span>{c.home.intro(liveStocks.length)}</span><button type="button" class="intro-x" id="introx" aria-label={c.common.close}>×</button></p>
-    {/* 첫 그리기 전에 결정(밀림 없음): 닫은 적 없고 이전 방문(wg:visits, common.ts가 페이지를 열 때마다 +1)이 2번 미만일 때만 = 3번째 방문부터 안 뜸 */}
-    <script is:inline data-astro-rerun>try{if(!localStorage.getItem('wg:intro')&&!(+localStorage.getItem('wg:visits')>=2))document.getElementById('intro').hidden=false}catch(e){}</script>
+    {/* 첫 그리기 전에 결정(밀림 없음): 닫은 적 없고(wg:intro) 처음 본 날(KST, wg:intro0)일 때만. 다른 날 다시 오면 안 뜸.
+        wg:intro0이 없으면 오늘로 적는다. 단 이 값이 생기기 전에 이미 여러 번 온 브라우저(wg:visits ≥ 2, 예전 규칙으로 이미 안 뜨던 사람)는 '-'(다시 안 뜸) */}
+    <script is:inline data-astro-rerun>try{var S=localStorage,d=new Date(Date.now()+324e5).toISOString().slice(0,10),f=S.getItem('wg:intro0');if(!f){f=+S.getItem('wg:visits')>=2?'-':d;S.setItem('wg:intro0',f)}if(!S.getItem('wg:intro')&&f===d)document.getElementById('intro').hidden=false}catch(e){}</script>
     <section aria-label={c.home.status}>
       <p class="mst"><span class="mst-i" id="mb-US"><i class="mb-d"></i><span class="mb-s">{c.home.us}</span></span><span class="mst-sep" aria-hidden="true">·</span><span class="mst-i" id="mb-KR"><i class="mb-d"></i><span class="mb-s">{c.home.kr}</span></span></p>
       <div class="ix">
@@ -100,7 +101,7 @@ try{S.setItem('wg:watch',JSON.stringify(w));S.setItem('wg:wadd',JSON.stringify(A
 var v=w.filter(function(t){return D[t]}),r=g('wg:seen',[]);if(!Array.isArray(r))r=[];r=r.filter(function(t){return D[t]});
 var c=cur===undefined?g('wg:tab',null):cur,tab=(c==='w'||c==='r'||c==='p')?c:v.length?'w':r.length?'r':'p',rows=tab==='w'?v:tab==='r'?r:null,h='';
 if(rows)rows.forEach(function(t){h+=row(t,tab==='w')});
-$('wl').innerHTML=h;$('wl').hidden=!rows;$('pop').hidden=!!rows;$('wl').classList.remove('edit');
+$('wl').innerHTML=h;$('wl').hidden=!rows;$('pop').hidden=!!rows;$('wl').classList.remove('edit');$('wl').classList.toggle('wt',tab==='w');
 $('wlempty').hidden=!(rows&&!rows.length);$('wlempty').textContent=tab==='w'?EW:ER;
 [].forEach.call(document.querySelectorAll('#tabs [data-tab]'),function(b){b.setAttribute('aria-selected',String(b.getAttribute('data-tab')===tab))});
 $('wledit').hidden=!(tab==='w'&&v.length);return tab}
@@ -109,11 +110,12 @@ window.__wgRenderWL=R;window.__wgTab=R()})();
       </script>
     </section>
 
-    <section class="sec" aria-labelledby="h-mv" id="mvsec" hidden>
-      {/* 본장이 닫힌 주말에만 보인다: 첫 페인트 전에 판단(휴장일은 home.ts가 장 상태 함수로 다시 판단) */}
-      <script is:inline data-astro-rerun>(function(){try{var p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value});var h=+p.hour,d=p.weekday;if(d==='Sat'||(d==='Fri'&&h>=20)||(d==='Sun'&&h<20))document.getElementById('mvsec').hidden=false}catch(e){}})()</script>
+    <section class="sec" aria-labelledby="h-mv" id="mvsec" data-we={c.home.movers} data-now={c.home.moversNow} data-wait={c.home.moversWait} data-ex={c.home.mvEx} data-vs={c.home.mvVs('{b}')} data-prev={c.home.mvPrev}>
+      {/* 언제나 보인다(평일 = "지금 많이 움직인 종목"). 제목만 첫 페인트 전에 주말 구간(금 20시 ET ~ 일 20시 ET)이면 "주말에…"로.
+          휴장일 등 정확한 판단은 home-mv.ts가 장 상태 함수(isWeekendGap)로 다시 한다(제목 글자만 바뀜, 세로 이동 없음) */}
       <div class="sec-h">
-        <h2 id="h-mv" style="font-size:inherit">{c.home.movers}</h2>
+        <h2 id="h-mv" style="font-size:inherit">{c.home.moversNow}</h2>
+        <script is:inline data-astro-rerun>(function(){try{var p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value});var h=+p.hour,d=p.weekday;if(d==='Sat'||(d==='Fri'&&h>=20)||(d==='Sun'&&h<20))document.getElementById('h-mv').textContent=document.getElementById('mvsec').dataset.we}catch(e){}})()</script>
         <div class="seg" role="group" aria-label={ko ? '상승·하락' : 'Up/Down'}>
           <button type="button" data-mv="up" aria-pressed="true">{ko ? '상승' : 'Up'}</button><button type="button" data-mv="down" aria-pressed="false">{ko ? '하락' : 'Down'}</button>
         </div>
@@ -123,7 +125,7 @@ window.__wgRenderWL=R;window.__wgTab=R()})();
           <li class="wr"><span class="wr-a"><span class="ic ic36 sk"></span><span class="wr-n"><b class="sk">0000000000</b><small class="sk">0000 · 0000</small></span><span class="wr-p"><span class="px sk">$000.00</span><span class="chg sk">▲0.00%</span></span></span><span class="star" aria-hidden="true"></span></li>
         ))}
       </ul>
-      <p class="note" id="mvnote">{ko ? '레버리지·인버스 ETF 제외' : 'Excludes leveraged/inverse ETFs'}</p>
+      <p class="note" id="mvnote">{c.home.mvEx}</p>
     </section>
     </div>
 
