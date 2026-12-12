@@ -36,6 +36,13 @@ const canonical = path !== null ? href(lang) : undefined;
 <meta charset="utf-8" />
 {/* 내부 접속 표시(?wg_internal=1/0)는 어떤 연결보다 먼저(src/lib/internal.ts) */}
 <script is:inline set:html={INTERNAL_HEAD_JS} />
+{/* 배포 직후 옛 HTML이 사라진 해시 파일(/_astro)을 부르면 스크립트가 안 돌아 가격·체결이 빈 틀로 남는다(2026-12-12 NVDA 재현).
+    화면의 핵심(페이지 스크립트, 종목 상세의 차트·체결 카드 지연 청크: window.__wgReload)을 못 받으면 한 번만 전체 새로고침.
+    60초 안에 이미 한 번 했으면 그대로 둔다(무한 반복 금지). 스크롤은 브라우저 복원(라우터가 manual로 바꿨을 수 있어 auto로 되돌림) */}
+<script is:inline>
+(function(){window.__wgReload=function(){try{var S=sessionStorage,t=+S.getItem('wg:rl')||0;if(Date.now()-t<6e4)return;S.setItem('wg:rl',String(Date.now()));history.scrollRestoration='auto'}catch(e){return}location.reload()};
+addEventListener('error',function(e){var s=e.target;if(s&&s.tagName==='SCRIPT'&&s.type==='module'&&/\/_astro\//.test(s.src))window.__wgReload()},true)})();
+</script>
 {early && <EarlyWs plan={early.plan} home={early.home} />}
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 {/* 첫 페인트 전에 테마·통화·관심 별을 적용(깜빡임 없음). 사이트 내 이동 뒤에는 common.ts가 window.__wgP()를 다시 부른다 */}

@@ -23,7 +23,7 @@ import { tradeClock, stlFit } from './stl';
 import { seed24, seedLast, restDiag } from './seed24';
 import { fetchBase } from './base';
 import { setDigits } from './flash';
-import { onPage, bag, entryMode, pageStart } from './page';
+import { onPage, bag, lazyStart, entryMode, pageStart } from './page';
 import * as clock from './clock';
 import { liveChg, lang as getLang } from './state';
 
@@ -273,7 +273,9 @@ onPage('stock', (root) => {
   // 차트 코드(canvas·캔들)는 첫 가격 뒤에 불러온다(동적 import)
   let spark: ReturnType<typeof import('./spark').sparkline> | null = null;
   let curDir: Dir = 'flat';
-  const chartMods = () => Promise.all([import('./spark'), import('./candles'), import('../lib/exrest')]);
+  // 핵심 지연 청크(차트·체결 카드)를 못 받으면(배포 직후 옛 해시) 한 번만 전체 새로고침(Base.astro __wgReload). 실패 처리는 기존 catch 그대로
+  const core = (e: unknown): never => { (window as { __wgReload?: () => void }).__wgReload?.(); throw e; };
+  const chartMods = () => Promise.all([import('./spark'), import('./candles'), import('../lib/exrest')]).catch(core);
   const makeSpark = (m: typeof import('./spark')) => (spark ??= m.sparkline({
     canvas: el('spark') as HTMLCanvasElement,
     tip: el('sptip')!,
@@ -327,7 +329,7 @@ onPage('stock', (root) => {
     const v = vOf(headSym);
     const src = root.querySelector('.tc-src');
     if (src) src.textContent = `${venueShort(v, lang, dupEx(q.venues, v.ex))} ${C.fut}`;
-    import('./tape').then((m) => {
+    import('./tape').catch(core).then((m) => {
       if (!alive || !tapeOn || vOf(headSym).sym !== v.sym || !root.isConnected) return;
       tapeOff = m.startTape({
         venue: v, lang,
@@ -494,12 +496,17 @@ onPage('stock', (root) => {
     if (!document.querySelector('#rel .chip[data-t]')) return;
     let alive = true;
     b.add(() => { alive = false; });
-    import('./rows').then((m) => {
+    // 못 불러오면 6초 뒤 등락 빈 틀을 같은 크기로 숨기고, 화면으로 돌아올 때 다시 시도(lazyStart, src/client/page.ts)
+    let on = false;
+    const hide = (h: boolean) => document.querySelectorAll<HTMLElement>('#rel .chip[data-t] .chg.sk').forEach((e) => { e.style.visibility = h ? 'hidden' : ''; });
+    lazyStart(b, () => import('./rows').then((m) => {
       const hv = m.readHv();
-      if (!hv || !alive) return;
+      if (!hv || !alive || on) return;
+      on = true;
+      hide(false);
       const r = m.startRows(hv, () => document.querySelectorAll<HTMLElement>('#rel .chip[data-t]'));
       b.add(r.dispose);
-    });
+    }), () => hide(true), 6000);
   }
   relRows();
 

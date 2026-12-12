@@ -33,3 +33,22 @@ export function bag() {
     dispose() { while (fs.length) try { fs.pop()!(); } catch { /* 계속 */ } },
   };
 }
+
+/**
+ * 지연 로드 영역의 시작 보장(홈 많이 움직인 종목·요약 줄·스파크라인, 종목 상세 관련 종목): 청크 불러오기·시작이 실패하거나(배포 직후 옛 HTML이
+ * 사라진 해시 청크를 부름 — 2026-12-12 재현) ms 안에 시작하지 못하면 fallback(같은 자리 안에서 안내·빈 틀 멈춤, 세로 이동 없음).
+ * 화면으로 돌아올 때(visibilitychange) 아직 시작 못 했으면 한 번 더 시도. 요청·구독은 start 안의 기존 코드 그대로
+ */
+export function lazyStart(bg: ReturnType<typeof bag>, start: () => Promise<unknown>, fallback: () => void, ms = 5000) {
+  let ok = false, busy = false, fb = false;
+  const fail = () => { if (!ok && !fb) { fb = true; fallback(); } };
+  const t = window.setTimeout(fail, ms);
+  const go = () => {
+    if (ok || busy) return;
+    busy = true;
+    start().then(() => { ok = true; clearTimeout(t); }, () => { clearTimeout(t); fail(); }).finally(() => { busy = false; });
+  };
+  go();
+  bg.on(document, 'visibilitychange', () => { if (!document.hidden) go(); });
+  bg.add(() => clearTimeout(t));
+}

@@ -3,7 +3,7 @@
 // 첫 가격과 무관한 코드(움직인 종목·편집·스파크라인·기준가 계산·진단)는 동적 import.
 import { marketStatus, isWeekendGap, untilText } from '../lib/market-session';
 import { lastClose } from '../lib/market';
-import { onPage, bag } from './page';
+import { onPage, bag, lazyStart } from './page';
 import { watchlist, set, syncStars } from './prefs';
 import * as clock from './clock';
 import { readHv, startRows, type Hv } from './rows';
@@ -57,15 +57,19 @@ onPage('home', () => {
   let spark: { observe(): void; dispose(): void; tone(t: string, d: Dir): void } | null = null;
   b.add(() => spark?.dispose());
   b.add(rows.onTone((t, d) => spark?.tone(t, d))); // 스파크라인 색 = 행 등락 숫자 색
-  idle(() => import('./wl-spark').then((m) => {
-    if (gone) return;
+  // 스파크라인 청크를 못 받으면 빈 틀(반짝임)을 같은 크기로 숨기고(spFail), 화면으로 돌아올 때 다시 시도(lazyStart)
+  let spFail = false;
+  const spHide = (on: boolean) => document.querySelectorAll<HTMLElement>('.wsp.sk').forEach((e) => { e.style.visibility = on ? 'hidden' : ''; });
+  lazyStart(b, () => new Promise<void>((res) => idle(res)).then(() => import('./wl-spark')).then((m) => {
+    if (gone || spark) return;
     spark = m.startWlSpark((t) => {
       const r = hv.q[t];
       if (!r || !r[5]) return null;
       const i = r[5].indexOf(':');
       return { v: { ex: r[5].slice(0, i) as 'hl' | 'bn', sym: r[5].slice(i + 1) }, baseTs: lastClose(r[1], Date.now()).close, base: rows.base(t), dir: rows.dir(t) };
     });
-  }));
+    if (spFail) { spFail = false; spHide(false); }
+  }), () => { spFail = true; spHide(true); }, 8000);
 
   // ── 탭: 지금 보이는 탭은 메모리로 유지(☆를 눌러도 그대로), 사용자가 고른 탭만 'wg:tab'에 기억
   let tab: Tab = w.__wgTab ?? 'p';
@@ -75,6 +79,7 @@ onPage('home', () => {
     if (editing) $('wl')?.classList.add('edit');
     syncStars(); // 다시 그린 줄의 별 aria-pressed를 관심 여부에 맞춤(색은 <head> 관심 별 스타일이 이미 맞춤)
     rows.rescan(); spark?.observe(); fitRows(); fillBases();
+    if (spFail) spHide(true);
   };
   b.on($('tabs')!, 'click', (e) => {
     const t = (e.target as Element).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
@@ -157,11 +162,31 @@ onPage('home', () => {
 
   // ── 지수 타일 아래 상승·하락 수(진입 시점, 새 요청 없음): 첫 가격과 무관해 따로 불러온다(src/client/home-sum.ts)
   const sm = $('ixs');
-  if (sm) import('./home-sum').then((m) => { if (!gone) b.add(m.startSum(sm, hv, rows)); });
+  //    못 불러오면 6초 뒤 종목 수만(home-sum의 실패 표시와 같음), 화면 복귀 때 다시 시도(lazyStart)
+  if (sm) {
+    let on = false;
+    lazyStart(b, () => import('./home-sum').then((m) => { if (!gone && !on) { on = true; b.add(m.startSum(sm, hv, rows)); } }), () => {
+      const x = sm.firstElementChild;
+      if (x?.classList.contains('sk')) { x.textContent = sm.dataset.n ?? ''; x.classList.remove('sk'); sm.removeAttribute('aria-busy'); }
+    }, 6000);
+  }
 
   // ── 많이 움직인 종목(언제나. 제목은 주말 구간이면 "주말에…", 아니면 "지금…"): 첫 가격과 무관해 따로 불러온다.
   //    순위 값은 요약 줄과 같은 첫 값 REST(seedBn, 페이지당 1회·60초 캐시)를 같이 쓴다(평일에도 호출 수 그대로)
-  if ($('mvsec')) import('./home-mv').then((m) => { if (!gone) b.add(m.startMovers(hv, rows, lang, isWeekendGap(Date.now()))); });
+  //    못 불러오면(배포 직후 옛 청크 404 — 2026-12-12 빈 틀 5줄에서 멈춤 재현) 5초 뒤 같은 높이 안에서 "잠시 후 다시 보여 드려요"(home-mv의 실패 표시와 같음),
+  //    화면으로 돌아올 때 다시 시도(lazyStart). 늦게라도 시작하면 startMovers가 그 높이 그대로 채운다
+  const mvSec = $('mvsec');
+  if (mvSec) {
+    let on = false;
+    lazyStart(b, () => import('./home-mv').then((m) => { if (!gone && !on) { on = true; b.add(m.startMovers(hv, rows, lang, isWeekendGap(Date.now()))); } }), () => {
+      const ul = $('mv');
+      if (!ul || ul.querySelector('.wr[data-t]')) return;
+      ul.style.minHeight = `${ul.offsetHeight}px`;
+      const li = document.createElement('li'), sp = document.createElement('span');
+      li.className = 'wr'; sp.className = 'wr-a'; sp.style.color = 'var(--mu)'; sp.textContent = mvSec.dataset.wait ?? '';
+      li.append(sp); ul.replaceChildren(li);
+    });
+  }
 
   // ── 진단 모드(?debug=1)
   if (new URLSearchParams(location.search).get('debug') === '1') {
