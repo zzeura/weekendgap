@@ -4,6 +4,7 @@
 // - 브라우저: Chromium·WebKit. 폭 320·360·390·430(높이 800)과 넓은 화면 1280×900. 종목: 체결 많은 미국(NVDA), 체결 뜸한 한국(NAVER), 지수(SPX), 하이퍼리퀴드 메인(GME)
 // - 확인: 순서(가격 #px < 카드 #tc < 차트 #ch, 넓은 화면은 왼쪽 열 안에서), 가로 넘침(문서 폭 > 화면 폭), 카드 칸 글자 잘림(scrollWidth > clientWidth)·줄 겹침,
 //   줄 높이, 줄 수 6, CLS(layout-shift, 입력 없음: 카드·차트가 움직인 값은 0이어야 함, 전체 합은 참고 — 가격 영역 자체의 작은 흔들림은 이번 범위 밖), 빈 틀 높이 = 채운 뒤 높이, 콘솔 오류
+// - 가격 줄(320·360·390): 빈 틀·첫 값·통화 전환 뒤 큰 가격 높이가 같은지(원화 긴 SKHX·NAVER·달러 NVDA·지수 SPX, CLS 전체 0.01 미만)
 // - 390×660: 체결 6줄이 모두 보이는지(마지막 줄 아래 끝 ≤ 660), 차트 카드가 몇 px 보이는지
 import http from 'node:http';
 import fs from 'node:fs';
@@ -34,9 +35,9 @@ const stub = () => {
   W.fetch = async (u, o) => {
     u = String(u);
     const m = u.match(/aggTrades\?symbol=(\w+)/);
-    if (m) { await new Promise((r) => setTimeout(r, 150)); const now = Date.now(); return new Response(JSON.stringify(Array.from({ length: 100 }, (_, i) => { const T = Math.floor(now / 2000) * 2000 - (100 - i) * 2000, a = T / 2000; return { a, p: (30 + (a % 7) * 0.01).toFixed(2), q: String(1 + (a % 4) * 0.25), f: a, l: a, T, m: a % 3 === 0 }; })), { status: 200 }); }
+    if (m) { await new Promise((r) => setTimeout(r, 150)); const now = Date.now(); return new Response(JSON.stringify(Array.from({ length: 100 }, (_, i) => { const T = Math.floor(now / 2000) * 2000 - (100 - i) * 2000, a = T / 2000; return { a, p: (+(W.__pxv ?? 30) + (a % 7) * 0.01).toFixed(2), q: String(1 + (a % 4) * 0.25), f: a, l: a, T, m: a % 3 === 0 }; })), { status: 200 }); }
     if (u.includes('ticker/bookTicker')) { const sym = u.split('symbol=')[1]; return new Response(JSON.stringify({ symbol: sym, bidPrice: '29.97', bidQty: '1', askPrice: '30.03', askQty: '1', time: Date.now() }), { status: 200 }); }
-    if (u.includes('ticker/24hr')) return new Response(JSON.stringify({ symbol: u.split('symbol=')[1], lastPrice: '30', quoteVolume: '1000000', closeTime: Date.now() }), { status: 200 });
+    if (u.includes('ticker/24hr')) return new Response(JSON.stringify({ symbol: u.split('symbol=')[1], lastPrice: W.__pxv ?? '30', quoteVolume: '1000000', closeTime: Date.now() }), { status: 200 });
     if (u.includes('klines')) return new Response(JSON.stringify(kl(300, 30)), { status: 200 });
     if (u.includes('hyperliquid') && o?.body && String(o.body).includes('candleSnapshot')) return new Response(JSON.stringify(kl(300, 20).map((k) => ({ t: k[0], T: k[6], o: k[1], h: k[2], l: k[3], c: k[4], v: '1', n: 1 }))), { status: 200 });
     if (u.includes('fapi') || u.includes('hyperliquid')) return new Response('[]', { status: 200 });
@@ -51,8 +52,8 @@ const stub = () => {
         if (this.readyState !== 1) return;
         for (const s of this.subs) {
           const sym = s.split('@')[0].toUpperCase(), send = (data) => this.onmessage?.({ data: JSON.stringify({ stream: s, data }) });
-          if (s.endsWith('@miniTicker')) send({ e: '24hrMiniTicker', s: sym, c: '30.00', q: '1000000', E: Date.now() });
-          if (s.endsWith('@aggTrade') && Math.random() < (sym === 'NVDAUSDT' ? 0.9 : 0)) { const a = gid++; send({ e: 'aggTrade', s: sym, a, p: '30.01', q: '12.5', l: 900000 + a, T: Date.now(), m: a % 2 === 0 }); }
+          if (s.endsWith('@miniTicker')) send({ e: '24hrMiniTicker', s: sym, c: W.__pxv ?? '30.00', q: '1000000', E: Date.now() });
+          if (s.endsWith('@aggTrade') && Math.random() < (sym === 'NVDAUSDT' ? 0.9 : 0)) { const a = gid++; send({ e: 'aggTrade', s: sym, a, p: W.__pxv ?? '30.01', q: '12.5', l: 900000 + a, T: Date.now(), m: a % 2 === 0 }); }
         }
       }, 500);
     }
@@ -126,6 +127,37 @@ for (const br of ['chromium', 'webkit']) {
       await p.close();
     }
     await ctx.close();
+  }
+  await b.close();
+}
+
+// 가격 줄(320·360·390): 빈 틀(스크립트 없이 연 같은 문서)·첫 값 뒤·통화 전환($/원) 뒤 큰 가격(#px) 높이가 같은지.
+// 원화가 긴 종목(SKHX ≈ ₩1,216,000: 가짜 가격 $922), 원화 보통(NAVER $30 → ₩39,650), 달러(NVDA $187.20), 지수(SPX). 390px 미만은 병기 통화가 언제나 다음 줄(global.css .pp .px2)
+for (const br of ['chromium', 'webkit']) {
+  const b = await pw[br].launch();
+  for (const w of [320, 360, 390]) {
+    for (const [t, pxv] of [['SKHX', '922'], ['NAVER', '30'], ['NVDA', '187.2'], ['SPX', '6012.5']]) {
+      const ctx = await b.newContext({ viewport: { width: w, height: 800 } });
+      await ctx.addInitScript((v) => { window.__pxv = v; }, pxv);
+      await ctx.addInitScript(stub);
+      const p0 = await ctx.newPage();
+      await p0.route('**/*.js', (r) => r.abort());
+      await p0.goto(`http://localhost:${PORT}/ko/stock/${t}`);
+      const h0 = await p0.evaluate(() => document.getElementById('px').getBoundingClientRect().height);
+      await p0.close();
+      const p = await ctx.newPage();
+      await p.goto(`http://localhost:${PORT}/ko/stock/${t}`);
+      await p.waitForTimeout(3500);
+      const [h1, txt, cls] = await p.evaluate(() => [document.getElementById('px').getBoundingClientRect().height, document.getElementById('px').innerText.replace(/\n/g, ' '), window.__lsh]);
+      await p.evaluate(() => { const y = document.getElementById('tc').getBoundingClientRect().top; window.__tcY = y; document.getElementById('px').click(); });
+      await p.waitForTimeout(400);
+      const [h2, txt2, dy] = await p.evaluate(() => [document.getElementById('px').getBoundingClientRect().height, document.getElementById('px').innerText.replace(/\n/g, ' '), document.getElementById('tc').getBoundingClientRect().top - window.__tcY]);
+      await p.evaluate(() => document.getElementById('px').click());
+      const ok = Math.abs(h0 - h1) < 0.5 && Math.abs(h1 - h2) < 0.5 && Math.abs(dy) < 0.5 && (cls === null || cls < 0.01);
+      if (!ok) bad = true;
+      out.push(`${ok ? '✓' : '✗'} 가격 줄 ${br} ${w} ${t}: 빈 틀 ${h0.toFixed(0)} → 값 ${h1.toFixed(0)}(${txt}) → 통화 전환 ${h2.toFixed(0)}(${txt2}, 아래 카드 이동 ${dy.toFixed(1)}) · CLS 전체 ${cls === null ? '측정 불가' : cls.toFixed(4)}`);
+      await ctx.close();
+    }
   }
   await b.close();
 }

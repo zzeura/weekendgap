@@ -229,6 +229,9 @@ html[data-theme=light] .ic:not(.icf){box-shadow:0 0 0 1px var(--line)}
 .pp{margin-top:4px}
 .pp .px{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:10px;width:100%;min-width:0;font-size:44px;font-weight:700;letter-spacing:-.02em;line-height:1.15;background:none;border:0;padding:0;text-align:left;color:var(--tx)}
 .px2{font-size:15px;font-weight:600;letter-spacing:0;color:var(--mu);white-space:nowrap}
+/* 390px 미만: 병기 통화(px2)는 언제나 다음 줄. 값 길이에 따라 큰 가격 옆·아래로 오가면 빈 틀(₩000,000)과 실제 값(₩39,650·₩1,216,000)의
+   줄 수가 달라 첫 값 때 세로 이동(320px NAVER CLS 0.166, 360px SKHX)·값이 자릿수를 넘을 때 흔들림. 390px 이상은 가장 긴 값도 한 줄(check:stock-layout) */
+@media (max-width:389px){.pp .px2{flex-basis:100%}}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--live);flex:none}
 .dot.pl{animation:pl 2s ease-in-out infinite}
 @keyframes pl{50%{opacity:.4}}
