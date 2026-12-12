@@ -58,9 +58,9 @@ async function us(): Promise<Row[]> {
 const redact = (e: unknown, key: string) => String((e as Error)?.message ?? e).split(key).join('***').replace(/crtfc_key=[^&\s]+/g, 'crtfc_key=***');
 
 async function dartCorpCodes(key: string): Promise<{ code: string; corp: string; name: string; en: string }[]> {
-  // 고유번호 파일은 수 MB zip: 해외(GitHub Actions 미국 러너)에서는 받는 데 30초가 넘을 수 있어 본문까지 2분
+  // 고유번호 파일은 수 MB zip: 해외(GitHub Actions 미국 러너)에서는 받는 데 30초가 넘을 수 있어 본문까지 2분, 2회(최대 약 4분)
   const t0 = Date.now();
-  const zip = Buffer.from(await fetchRead(`https://opendart.fss.or.kr/api/corpCode.xml?crtfc_key=${encodeURIComponent(key)}`, (r) => r.arrayBuffer(), {}, { timeoutMs: 120_000 }));
+  const zip = Buffer.from(await fetchRead(`https://opendart.fss.or.kr/api/corpCode.xml?crtfc_key=${encodeURIComponent(key)}`, (r) => r.arrayBuffer(), {}, { tries: 2, timeoutMs: 120_000 }));
   console.log(`DART corpCode.xml: ${(zip.length / 1e6).toFixed(1)}MB, ${((Date.now() - t0) / 1000).toFixed(1)}초`);
   // zip 안의 단일 파일(CORPCODE.xml)을 의존성 없이 푼다
   if (zip.readUInt32LE(0) !== 0x04034b50) throw new Error(`DART 응답이 zip이 아님(키·한도 확인): ${zip.subarray(0, 120).toString().replace(/[^\x20-\x7e가-힣]/g, '')}`);
@@ -91,18 +91,30 @@ async function kr(): Promise<{ rows: Row[]; dropped: number }> {
     const all = await dartCorpCodes(key);
     if (all.length < 2000) throw new Error(`DART 종목코드 보유 회사가 너무 적음: ${all.length}`);
     const rows: Row[] = [];
-    let i = 0, dropped = 0, errs = 0;
+    let i = 0, done = 0, dropped = 0, errs = 0, stop: Error | null = null;
     const t0 = Date.now();
+    // 상장사 수(약 2,800)만큼 부르므로 전체에 제한 시간을 둔다(2026-12-11 GitHub 미국 러너: 고유번호 파일은 6.6초에 받았지만 이 반복이
+    // 20분 넘게 끝나지 않아 작업이 취소됨 — 요청당 30초×3회라 느린 응답이 이어지면 끝이 없었다). 넘으면 'timeout' 오류 → 아래 main이
+    // 이전 한국 목록을 유지한 부분 갱신(종료 코드 3)으로 끝낸다. 요청당 10초·2회, 진행 상황은 500회마다 한 줄
+    const budget = Number(process.env.DART_BUDGET_MS) || 6 * 60_000;
     const worker = async () => {
-      while (i < all.length) {
+      while (!stop && i < all.length) {
         const c = all[i++];
-        const j = await getJson<{ status: string; corp_cls?: string }>(`https://opendart.fss.or.kr/api/company.json?crtfc_key=${encodeURIComponent(key)}&corp_code=${c.corp}`).catch(() => { errs++; return null; });
-        if (j?.status === '020') throw new Error('DART 일일 호출 한도 초과');
+        const j = await getJson<{ status: string; corp_cls?: string }>(`https://opendart.fss.or.kr/api/company.json?crtfc_key=${encodeURIComponent(key)}&corp_code=${c.corp}`, {}, { tries: 2, timeoutMs: 10_000 }).catch(() => { errs++; return null; });
+        done++;
+        if (j?.status === '020') { stop = new Error('DART 일일 호출 한도 초과'); break; }
         if (j?.status === '000' && (j.corp_cls === 'Y' || j.corp_cls === 'K')) rows.push([c.code, c.name, prettyName(c.en), 'KR']);
         else dropped++;
+        const ms = Date.now() - t0;
+        if (done % 500 === 0) console.log(`DART company.json 진행: ${done}/${all.length}, ${(ms / 1000).toFixed(0)}초, 오류 ${errs}`);
+        // 제한 시간 초과, 또는 100회 뒤 이 속도로는 제한 시간 안에 못 끝남(예상 시간이 제한의 1.5배 초과), 또는 오류 5% 초과 → 바로 멈춤
+        if (ms > budget) stop = new Error(`DART 기업개황 조회 제한 시간(${budget / 1000}초) 초과 timeout: ${done}/${all.length}`);
+        else if (done >= 100 && (ms / done) * all.length > budget * 1.5) stop = new Error(`DART 기업개황 조회가 너무 느림 timeout: ${done}회 ${(ms / 1000).toFixed(0)}초 → 예상 ${((ms / done) * all.length / 60_000).toFixed(0)}분`);
+        else if (done >= 100 && errs > done * 0.05) stop = new Error(`DART 기업개황 조회 오류가 많음(fetch failed): ${errs}/${done}`);
       }
     };
     await Promise.all(Array.from({ length: 4 }, worker));
+    if (stop) throw stop;
     console.log(`DART company.json: ${all.length}회, ${((Date.now() - t0) / 1000).toFixed(0)}초, 오류 ${errs}`);
     if (errs > all.length * 0.05) throw new Error(`DART 기업개황 조회 오류가 많음: ${errs}/${all.length}`);
     rows.sort((a, z) => a[0].localeCompare(z[0]));
@@ -115,7 +127,7 @@ async function kr(): Promise<{ rows: Row[]; dropped: number }> {
 async function main() {
   const prev: Row[] = (() => { try { return JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch { return []; } })();
   const u = await us();
-  // DART에 닿지 못하면(해외 IP인 GitHub Actions에서 고유번호 파일이 2분×3회 안에 안 받아짐, 2026-12-10) 이전 한국 목록을 그대로 쓰고
+  // DART에 닿지 못하면(해외 IP인 GitHub Actions에서 고유번호 파일이 2분×2회 안에 안 받아짐, 2026-12-10 — 또는 기업개황 조회가 제한 시간을 넘김, 2026-12-11) 이전 한국 목록을 그대로 쓰고
   // 미국만 갱신한 뒤 종료 코드 3(부분 갱신, Binance 접근 불가와 같은 처리). 키가 없거나 한도 초과는 지금처럼 실패(1)
   let partial = false;
   const k = await kr().catch((e: Error) => {
