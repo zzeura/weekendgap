@@ -26,7 +26,6 @@ export function loadIndex(): Promise<void> {
     all = rows.map(([t, ko, en, m, a]) => prepare({ t, ko: ko || undefined, en: en || undefined, m, ...(a ? { a: a.split('|') } : {}) }));
   }));
 }
-export const supportedItem = (t: string) => bySym.get(t);
 
 // 인기 종목(빈 검색창, src/lib/search-pop.ts): 홈이면 화면의 인기 탭 목록(ul#pop, 서버가 넣은 순위·순서 그대로)을 쓰고,
 // 다른 페이지는 자체 서버 /api/popular를 세션 동안 한 번만 받는다(sessionStorage). 거래소 호출 없음

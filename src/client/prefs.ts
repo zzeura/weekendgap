@@ -12,9 +12,6 @@ export function set(k: string, v: unknown): void {
     localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
   } catch { /* 저장 불가: 이번 방문에만 반영 */ }
 }
-export function getRaw(k: string): string | null {
-  try { return localStorage.getItem(k); } catch { return null; }
-}
 
 const TK = /^[A-Z0-9.]{1,12}$/;
 export const watchlist = (): string[] => get<string[]>('wg:watch', []).filter((x) => TK.test(x));

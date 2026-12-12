@@ -174,7 +174,6 @@ export function sparkline(o: SparkOpts) {
   return {
     set(d: SparkData) { data = { ...d, px: d.px.slice() }; draw(); },
     redraw: () => draw(),
-    data: () => data,
     dispose: () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(raf); pushDraw.cancel(); },
     /** 등락 방향(등락 숫자와 같은 move().dir). 바뀔 때만 다음 프레임에 한 번 그린다(같은 틱의 push가 먼저 그리면 생략) */
     tone(d: Dir) {

@@ -106,7 +106,6 @@ export const krStocks = liveStocks
   .filter((s) => s.mkt === 'KR')
   .sort((a, b) => (KR_ORDER.indexOf(a.t) + 1 || 99) - (KR_ORDER.indexOf(b.t) + 1 || 99) || b.vol - a.vol);
 export const usStocks = liveStocks.filter((s) => s.mkt === 'US').sort((a, b) => b.vol - a.vol);
-export const newStocks = liveStocks.filter((s) => s.isNew).sort((a, b) => b.added.localeCompare(a.added));
 
 /** 같이 보는 종목 5개: data/related.json 수동 매핑(auto=false, 등락% 칩) 먼저, 모자라면 빌드 때 자동 선택(auto=true, 글자 링크만). 규칙은 src/lib/related.ts */
 export function related(s: StockVM, n = 5): Rel[] {

@@ -19,7 +19,6 @@ export interface VisitSignal {
   /** localStorage를 못 쓰는 브라우저(오늘 첫 방문으로 한 번만, 빈도 집계 제외) */ u?: 1;
 }
 export type PageKind = 'home' | 'stock' | 'list' | 'bundle' | 'doc' | 'guide' | 'other';
-export const PAGE_KINDS: PageKind[] = ['home', 'stock', 'list', 'bundle', 'doc', 'guide', 'other'];
 
 export const kstDay = (ts: number) => new Date(ts + 9 * 3_600_000).toISOString().slice(0, 10);
 const dayBefore = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) - n * DAY).toISOString().slice(0, 10);
