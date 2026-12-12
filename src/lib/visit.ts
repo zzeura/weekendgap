@@ -1,6 +1,7 @@
 // 방문 세기(브라우저 localStorage만, 서버에는 개인을 구분할 수 없는 합계만). src/client/presence.ts가 쓰고, 서버 집계는 workers/cron/src/visit-agg.ts.
 // 방문 1회 = 페이지를 새로 열었거나 5분 넘게 화면을 안 보다가 다시 본 것. 사이트 안 이동·5분 안의 재진입(새로고침·새 탭 포함)은 같은 방문. 머문 시간 조건 없음.
 // 저장(키 wg:vs): d 오늘 날짜(KST) · n 오늘 방문 횟수 · days 최근 7일 중 방문한 날짜 · f 첫 방문 날짜 · ls 마지막으로 본 시각
+import type { UsageSignal } from './usage';
 export const VISIT_LS = 'wg:vs';
 export const VISIT_GAP = 5 * 60_000;
 const DAY = 86_400_000;
@@ -77,9 +78,9 @@ export function autoInternal(host: string, webdriver: boolean): boolean {
 export const VLOG_LS = 'wg:vlog';
 /** 보낸 방문 신호 + 보낸 시각의 시(KST 0~23) */
 export type VisitLogEntry = VisitSignal & { h: number };
-/** v = 방문 신호들, pr = 실시간 접속의 탭 첫 연결 때 보낸 유입 도메인들, x = 이미 소급함(그날은 다시 쌓지·보내지 않음) */
-export interface VisitLog { d: string; id: string; v: VisitLogEntry[]; pr: string[]; x?: 1 }
-export const LOG_MAX = 200, LOG_PR_MAX = 50;
+/** v = 방문 신호들, pr = 실시간 접속의 탭 첫 연결 때 보낸 유입 도메인들, u = 보낸 이용 패턴(src/lib/usage.ts), x = 이미 소급함(그날은 다시 쌓지·보내지 않음) */
+export interface VisitLog { d: string; id: string; v: VisitLogEntry[]; pr: string[]; u?: UsageSignal[]; x?: 1 }
+export const LOG_MAX = 200, LOG_PR_MAX = 50, LOG_U_MAX = 100;
 export const kstHour = (ts: number) => new Date(ts + 9 * 3_600_000).getUTCHours();
 
 /** 저장값 → 오늘 기록(날짜가 다르거나 깨졌으면 null = 자정에 비움) */
@@ -92,12 +93,13 @@ export function readLog(raw: string | null, now: number): VisitLog | null {
   } catch { return null; }
 }
 /** 보낸 값 하나를 기록에 더한다(없거나 어제 것이면 새로). 이미 소급한 날이면 그대로 */
-export function logAdd(log: VisitLog | null, now: number, newId: () => string, add: { v?: VisitSignal; pr?: string }): VisitLog {
+export function logAdd(log: VisitLog | null, now: number, newId: () => string, add: { v?: VisitSignal; pr?: string; u?: UsageSignal }): VisitLog {
   const d = kstDay(now);
   const l: VisitLog = log && log.d === d ? log : { d, id: newId(), v: [], pr: [] };
   if (l.x) return l;
   if (add.v && l.v.length < LOG_MAX) l.v.push({ ...add.v, h: kstHour(now) });
   if (add.pr !== undefined && l.pr.length < LOG_PR_MAX) l.pr.push(add.pr);
+  if (add.u && (l.u ??= []).length < LOG_U_MAX) l.u.push(add.u);
   return l;
 }
 

@@ -8,8 +8,11 @@
 // 계산은 이 브라우저 localStorage에서만(src/lib/visit.ts), 서버는 날짜별 합계만. 자동 내부: 자동화 브라우저·localhost·*.pages.dev
 // 화면이 실제로 보일 때(visibilityState = visible)만 방문으로 센다(숨긴 채 열린 탭은 처음 보일 때). 내부가 아닌 상태로 보낸 방문·유입은
 // 오늘치 요약을 wg:vlog에 남긴다: 나중에 관리 화면이 이 기기를 제외로 표시할 때 그만큼 합계에서 뺀다(소급 제외, src/client/admin-visits.ts)
+// 이용 패턴(2026-12-12, src/client/usage.ts): 같은 방문 정의로 숫자만 모아 방문이 끝날 때 sendBeacon 1회. 보낸 값도 wg:vlog(u)에 남긴다
 import { INTERNAL_LS, isInternal } from '../lib/internal';
 import { VISIT_LS, VLOG_LS, parseState, visitStart, visitTouch, pageKind, autoInternal, readLog, logAdd, visitGate, type VisitSignal } from '../lib/visit';
+import { startUsage, usageCheck } from './usage';
+import type { UsageSignal } from '../lib/usage';
 let ws: WebSocket | null = null;
 let started = false, hidT = 0, retryT = 0, tries = 0;
 const HIDE_MS = 5 * 60_000;
@@ -49,10 +52,12 @@ function visitCheck(opened0: boolean) {
   const prev = readVs();
   const { st, sig } = visitStart(prev, Date.now(), w);
   writeVs(st);
+  let started = false;
   if (!lsOk) {
     // 저장소를 못 쓰면 페이지를 열 때 한 번만 "오늘 첫 방문(측정 불가)"으로
-    if (opened && !unmeasuredSent) { unmeasuredSent = true; pendingV = { f: 1, n: 1, d7: 1, nw: 0, u: 1, ...w }; }
-  } else if (sig) pendingV = sig;
+    if (opened && !unmeasuredSent) { unmeasuredSent = true; started = true; pendingV = { f: 1, n: 1, d7: 1, nw: 0, u: 1, ...w }; }
+  } else if (sig) { pendingV = sig; started = true; }
+  try { usageCheck(started, opened); } catch { /* 이용 패턴(src/client/usage.ts, 같은 방문 정의로 시작·이어짐): 실패해도 방문 세기와 무관 */ }
   flushV();
 }
 function refHost() {
@@ -65,7 +70,7 @@ function flushV() {
   if (lastI === 0 && !v.u) logSent({ v });
 }
 /** 내부가 아닌 상태로 보낸 값의 오늘치 요약(소급 제외용, src/lib/visit.ts logAdd) */
-function logSent(add: { v?: VisitSignal; pr?: string }) {
+function logSent(add: { v?: VisitSignal; pr?: string; u?: UsageSignal }) {
   try {
     const now = Date.now();
     const id = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -114,6 +119,8 @@ function revive() {
 export function startPresence() {
   if (started || !('WebSocket' in window)) return;
   started = true;
+  // 이용 패턴: 방문이 끝날 때 1회 전송. 내부 여부는 보낼 때 새로 읽고, 내부가 아니면 소급 제외용 오늘 기록에 남긴다
+  try { startUsage({ internal: () => internalNow() === 1, sent: (u) => logSent({ u }) }); } catch { /* 무시 */ }
   visitCheck(true);
   connect();
   // 보는 동안 1분마다 "마지막으로 본 시각"(5분 규칙용, 이 브라우저에만)

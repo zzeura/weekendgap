@@ -153,6 +153,7 @@ export function initSearch() {
   MQ.addEventListener?.('change', () => { if (isOpen && mob && !MQ.matches) close(); });
 
   function go(p: SearchItem) {
+    try { sessionStorage.setItem('wg:usp', p.t); } catch { /* 저장소 불가 */ } // 이용 패턴: 검색으로 고른 종목(src/client/usage.ts가 읽고 지움)
     const recent = get<{ t: string }[]>('wg:recent', []).filter((x) => x && x.t && x.t !== p.t);
     // i(로고 있음)도 저장: 인덱스가 오기 전 첫 그리기에서도 로고 칸으로(대체 글자 → 로고 깜빡임 없음)
     set('wg:recent', [{ t: p.t, ko: p.ko, en: p.en, m: p.m, s: p.s, i: p.i }, ...recent].slice(0, MAX_RECENT));
@@ -249,7 +250,7 @@ export function initSearch() {
     ensure();
     render();
   });
-  input.addEventListener('input', () => { ensure(); render(); });
+  input.addEventListener('input', () => { ensure(); render(); try { sessionStorage.setItem('wg:usq', '1'); } catch { /* 저장소 불가 */ } }); // wg:usq = 이용 패턴 "검색 사용"
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }

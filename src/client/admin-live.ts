@@ -1,4 +1,5 @@
-// 관리 화면(/admin/live): /admin/api/live(Access 보호 경로 안)를 5초마다(탭이 보일 때만) 받아 그린다. 종목 경로는 종목명으로(/search-index.json).
+// 관리 화면(/admin/live): /admin/api/live(Access 보호 경로 안)를 5초마다(탭이 보일 때만) 받아 그린다. 종목 경로는 종목명으로(admin-names.ts: 선물 없는 종목도 이름).
+import { tickName, namesReady } from './admin-names';
 // 모든 숫자는 실제 접속자(내부 제외) 기준. 내부 접속이 있으면 큰 숫자 아래에 "(나·테스트 n명 제외)".
 // 상태: 첫 응답 전 스켈레톤 → 숫자(0이면 "0명") / 인증 실패(본문 없는 404) "로그인 확인 실패…" / 인증 뒤 실패 "불러오지 못했어요 (오류 코드)".
 // 기록이 없는 카드는 "아직 기록 없음".
@@ -14,12 +15,10 @@ const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const hm = (ts: number) => { const d = new Date(ts + 9 * 3_600_000); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
 
-let names = new Map<string, string>();
-fetch('/search-index.json').then((r) => r.json()).then((xs: { t: string; ko?: string; en?: string }[]) => { names = new Map(xs.map((x) => [x.t, x.ko || x.en || x.t])); }).catch(() => {});
 function pageName(p: string) {
   if (C.page[p]) return C.page[p];
   const m = p.match(/^\/(ko|en)\/stock\/([A-Za-z0-9.]+)$/);
-  if (m) return `${names.get(m[2].toUpperCase()) ?? m[2]}${m[1] === 'en' ? ' (영문)' : ''}`;
+  if (m) return `${tickName(m[2])}${m[1] === 'en' ? ' (영문)' : ''}`;
   return p;
 }
 
@@ -41,6 +40,12 @@ function fail(text: string) {
   $('n').textContent = text;
 }
 
+let lastTop: [string, number][] = [];
+function drawTop(top: [string, number][]) {
+  $('top').innerHTML = top.length ? top.map(([p, n]) => `<li><b>${esc(pageName(p))}</b><span class="num">${n}${D.unit}</span></li>`).join('') : `<li><span>${D.none}</span></li>`;
+}
+namesReady.then(() => drawTop(lastTop)); // 종목명을 받기 전에 그렸으면 이름으로 다시
+
 function draw(x: Live) {
   if (!x.ready) fail(`${D.err} (${x.error ?? 'do_error'})`);
   else {
@@ -56,8 +61,7 @@ function draw(x: Live) {
   drawRecent();
   $('pk').textContent = x.ready && x.peak?.n ? `${x.peak.n}${D.unit}` : D.none!;
   $('pkt').textContent = x.ready && x.peak?.n ? hm(x.peak.ts) : '';
-  const top = x.top ?? [];
-  $('top').innerHTML = top.length ? top.map(([p, n]) => `<li><b>${esc(pageName(p))}</b><span class="num">${n}${D.unit}</span></li>`).join('') : `<li><span>${D.none}</span></li>`;
+  drawTop(lastTop = x.top ?? []);
   const refs = Object.entries(x.refs ?? {}).filter(([, n]) => n > 0).sort((a, z) => z[1] - a[1]);
   const tot = refs.reduce((s, [, n]) => s + n, 0);
   $('refs').innerHTML = tot ? refs.map(([k, n]) => {

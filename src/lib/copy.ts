@@ -244,10 +244,25 @@ export const ADMIN_COPY = {
   where: '어디서 오나', defWhere: '오늘 방문자 기준 유입 경로(첫 방문의 이전 페이지 도메인 분류).',
   days30: '최근 30일', defDays30: '날짜별 방문자·방문 횟수·1인당 평균·5회 이상 방문자 비율(측정 가능 기준).',
   th30: ['날짜', '방문자', '방문', '평균', '5회+'],
-  data: '데이터 상태', dataUniverse: '종목 목록 기준일', dataSnap: '스냅샷 생성', dataRefresh: '마지막 자동 갱신', dataBn: '바이낸스 목록 확인',
+  // dataRefresh = GitHub Actions refresh-symbols(하이퍼리퀴드·미국 상장 목록·로고)가 끝까지 돈 마지막 날짜(UTC, data/refresh-status.json). 맥 예약 작업은 바이낸스·기준가 줄
+  data: '데이터 상태', dataUniverse: '종목 목록 기준일', dataSnap: '스냅샷 생성', dataRefresh: 'GitHub 종목 갱신 마지막 완료(UTC)', dataBn: '바이낸스 목록 확인(맥)',
   dataMacUs: '미국 기준가 계산(맥)', dataMacKr: '한국 기준가 계산(맥)', dataMacFmt: '{d} 마감 · {n}종목',
   dataPartial: '부분 갱신', dataNone: '확인 불가',
   liveHead: '실시간 접속',
+  // 이용 패턴(2026-12-12, src/client/admin-usage.ts). 방문 하나 단위 숫자를 날짜별로 더한 합계. 방문이 끝날 때(화면을 처음 떠날 때) 받는다
+  usage: '이용 패턴', usD1: '오늘', usD7: '최근 7일',
+  usN: '집계된 방문 {n}회(방문이 끝날 때 숫자만 받음)', usFew: '표본이 적어 참고만',
+  usDw: '머문 시간', usDwBands: ['10초 미만', '10~60초', '1~5분', '5~15분', '15분 이상'],
+  usDwDef: '방문 한 번에 화면이 실제로 보인 시간(다른 탭·앱에 가 있던 시간 제외). 처음 화면을 떠날 때까지.',
+  usPg: '방문당 본 페이지', usPgBands: ['1장', '2~3장', '4~7장', '8장 이상'], usPgDef: '방문 한 번에 연 페이지 수(사이트 안 이동·새로고침 포함).',
+  usK: '첫 페이지', usKDef: '방문이 시작된 페이지 종류.',
+  usKind: { home: '홈', stock: '종목 상세', list: '전체 종목', bundle: '묶음', guide: '가이드', nofut: '선물 없음 안내', other: '기타', search: '검색' } as Record<string, string>,
+  usTr: '이동 흐름', usTrDef: '페이지 종류 → 종류로 옮긴 횟수(많은 순 10). "검색 →"은 검색 목록에서 종목을 골라 이동. 어느 종목에서 어느 종목으로 갔는지는 세지 않음.',
+  usS: '검색 사용', usSLabel: '검색을 쓴 방문', usSDef: '검색창에 입력했거나 검색 목록에서 고른 방문의 비율.',
+  usDd: '종목 상세에 머문 시간', usDdBands: ['10초 미만', '10~60초', '1~5분', '5분 이상'], usDdDef: '종목 상세 페이지를 한 번 볼 때마다 화면이 보인 시간.',
+  usPop: '많이 본 종목', usPopDef: '종목 페이지를 연 사람 수(같은 사람·같은 종목은 하루 1번, 인기 탭과 같은 집계). 상위 10.',
+  usSt: '검색으로 많이 찾은 종목', usStDef: '검색 목록에서 골라 이동한 횟수. 상위 10.',
+  usMiss: '못 찾은 검색어', usMissDef: '결과가 0건이었던 검색어(입력을 1.5초 멈춘 것만). 상위 10. 이 기록은 UTC 날짜라 오전 9시에 날이 바뀜.',
 };
 
 /** 이동 경로(홈 > 미국주식/한국주식 > 종목) 글자. 화면 nav와 BreadcrumbList 구조화 데이터가 같은 글자를 쓴다 */

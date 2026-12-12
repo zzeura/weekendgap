@@ -6,6 +6,7 @@
 // 맨 위 한 줄: 이 기기가 지금 집계에서 빠지는지(쿠키·localStorage 기준), 방금 소급했으면 뺀 방문 수
 import { macStale } from '../lib/mac-stale';
 import { todayCard, freqBands, returnBands, topN, weekday, ratio, type Agg } from '../lib/visit-view';
+import { tickName, namesReady } from './admin-names';
 
 const V = JSON.parse(document.getElementById('avc')!.textContent!) as {
   unit: string; none: string; vsY: string; freqBands: string[]; retBands: string[]; kindName: Record<string, string>; ref: Record<string, string>;
@@ -42,12 +43,12 @@ let retrying = false;
 function retractToday() {
   if (retrying) return;
   const kd = kstNow().toISOString().slice(0, 10);
-  let log: { d?: string; id?: string; v?: unknown[]; pr?: unknown[]; x?: 1 } | null = null;
+  let log: { d?: string; id?: string; v?: unknown[]; pr?: unknown[]; u?: unknown[]; x?: 1 } | null = null;
   try { log = JSON.parse(localStorage.getItem(V.vlog) ?? 'null'); } catch { /* 깨진 값 */ }
-  if (!log || log.d !== kd || log.x || typeof log.id !== 'string' || !(log.v?.length || log.pr?.length)) return;
+  if (!log || log.d !== kd || log.x || typeof log.id !== 'string' || !(log.v?.length || log.pr?.length || log.u?.length)) return;
   retrying = true;
   const done = () => { try { localStorage.setItem(V.vlog, JSON.stringify({ d: log!.d, id: log!.id, v: [], pr: [], x: 1 })); } catch { /* 저장소 불가 */ } };
-  fetch('/admin/api/retract', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: log.id, d: log.d, v: log.v ?? [], pr: log.pr ?? [] }) })
+  fetch('/admin/api/retract', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: log.id, d: log.d, v: log.v ?? [], pr: log.pr ?? [], u: log.u ?? [] }) })
     .then(async (r) => {
       const j = (await r.json().catch(() => null)) as { ok?: boolean; n?: number } | null;
       // 409 = 이미 뺌, 400 = 날짜가 바뀌었거나 값이 틀림(다시 보내도 같음) → 기록을 비운다. 404(인증)·5xx는 남겨 둔다
@@ -92,7 +93,7 @@ function draw() {
   const kinds = topN(t.kinds, 10), kt = kinds.reduce((a, [, n]) => a + n, 0);
   $('vkd').innerHTML = kt ? kinds.map(([k, n]) => li(V.kindName[k] ?? k, `${pct(ratio(n, kt))} · ${n}`)).join('') : li(V.none, '');
   const tk = topN(t.tick, 20);
-  $('vtk').innerHTML = tk.length ? tk.map(([k, n]) => li(k, `${n}`)).join('') : '';
+  $('vtk').innerHTML = tk.length ? tk.map(([k, n]) => li(tickName(k), `${n}`)).join('') : '';
   const refs = topN(t.refs, 10), rt = refs.reduce((a, [, n]) => a + n, 0);
   $('vrf').innerHTML = rt ? refs.map(([k, n]) => { const p = Math.round((n / rt) * 100); return `<li><div class="adm-row"><b>${esc(V.ref[k] ?? k)}</b><span class="num">${p}% · ${n}</span></div><div class="adm-bar"><i style="width:${p}%"></i></div></li>`; }).join('') : li(V.none, '');
   // 최근 7일 요일별(오늘 포함), 최근 30일 표(최신 먼저)
@@ -102,13 +103,17 @@ function draw() {
   $('v30').innerHTML = `<tr>${V.th30.map((x) => `<th>${esc(x)}</th>`).join('')}</tr>` + all.slice(-30).reverse().map((d) => `<tr><td>${d.day.slice(5)}</td><td>${d.visitors}</td><td>${d.visits}</td><td>${d.visitors ? (d.visits / d.visitors).toFixed(1) : '—'}</td><td>${pct(ratio(d.r5, d.meas))}</td></tr>`).join('');
 }
 
+namesReady.then(draw);
 addEventListener('wg:live', (e) => { const x = (e as CustomEvent).detail as { visits?: Agg }; if (x?.visits) { today = x.visits; draw(); } });
 
 let vt = 0;
 async function loadDays() {
   clearTimeout(vt);
   if (document.hidden) return;
-  try { const r = await fetch('/admin/api/visits', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) { days = ((await r.json()) as { days: Agg[] }).days ?? []; draw(); } } catch { /* 다음에 */ }
+  try {
+    const r = await fetch('/admin/api/visits', { cache: 'no-store', credentials: 'same-origin' });
+    if (r.ok) { const j = (await r.json()) as { days: Agg[] }; days = j.days ?? []; draw(); dispatchEvent(new CustomEvent('wg:days', { detail: j })); } // 이용 패턴 카드(admin-usage.ts)도 같은 응답
+  } catch { /* 다음에 */ }
   vt = window.setTimeout(loadDays, 60_000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) loadDays(); });
@@ -132,6 +137,7 @@ fetch('/admin/build-status.json', { cache: 'no-store', credentials: 'same-origin
     `<li><b>${esc(V.dataBn)}</b><span class="num${bnOld ? ' warn' : ''}">${esc(bn ? fmt(bn) : V.dataNone)}</span></li>`,
     `<li><b>${esc(V.dataMacUs)}</b><span class="num${macStale(mu, s?.macUsCloses, Date.now()) ? ' warn' : ''}">${esc(macTx(mu))}</span></li>`,
     li(V.dataMacKr, macTx(s?.macBase?.KR)),
+    // GitHub Actions refresh-symbols가 끝까지 돈 마지막 날짜(UTC, data/refresh-status.json). 맥 예약 작업은 이 값을 바꾸지 않는다(위 바이낸스·기준가 줄)
     `<li><b>${esc(V.dataRefresh)}</b><span class="num${old ? ' warn' : ''}">${esc(rd ?? V.dataNone)}</span></li>`,
     ...(part.length ? [li(V.dataPartial, [...new Set(part)].join(', '))] : []),
   ].join('');

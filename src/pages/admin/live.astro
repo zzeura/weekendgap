@@ -1,7 +1,7 @@
 ---
 // 관리 화면: 실시간 접속(한국어, 다크, 모바일 우선). /admin/*은 Cloudflare Access 검증 뒤에만 열린다(functions/_middleware.ts, fail closed).
 // 숫자는 모두 실제 접속자 기준(내부 표시 ?wg_internal=1 브라우저 제외, 제외 수는 큰 숫자 아래 작게).
-// 위쪽 = 방문 합계(src/client/admin-visits.ts, 2026-12-11), 아래쪽 = 기존 실시간 접속. "이 기기 집계 제외" 스위치(기본 켬)가 이 브라우저를 내부로 표시
+// 위쪽 = 방문 합계(src/client/admin-visits.ts, 2026-12-11) + 이용 패턴(src/client/admin-usage.ts, 2026-12-12, "오늘" 카드들 아래), 아래쪽 = 기존 실시간 접속. "이 기기 집계 제외" 스위치(기본 켬)가 이 브라우저를 내부로 표시
 // 사이트 공통 레이아웃·스크립트(가격 소켓·접속 세기)는 쓰지 않는다 → 이 화면은 접속 수에 잡히지 않는다(하단 안내). 데이터는 /admin/api/live(5초마다, Access 보호 경로 안).
 // 클래스는 adm- 접두사(global.css의 .ad = 광고 칸 높이 100px·점선·overflow hidden과 겹치지 않게). innerHTML로 넣는 줄도 꾸미도록 is:global.
 // noindex, sitemap 제외(src/pages/sitemap.xml.ts는 목록에 없는 경로를 넣지 않는다), 별도 매니페스트(/admin/manifest.webmanifest).
@@ -59,6 +59,7 @@ import { VLOG_LS } from '../../lib/visit';
   .adm-dev{font-size:14px;font-weight:700;margin:0 0 12px;padding:8px 12px;border-radius:var(--r);background:var(--card);border:1px solid var(--line)}
   .adm-dev.inc{color:#1a1200;background:#f5b400;border-color:#f5b400}
   .adm-sub{font-size:13px;color:var(--mu);font-weight:600;margin:20px 2px 8px}
+  .adm-def.warn{color:#f5b400}
 </style>
 </head>
 <body>
@@ -81,6 +82,17 @@ import { VLOG_LS } from '../../lib/visit';
   <section class="adm-c"><h2>{A.when}</h2><div class="adm-hb" id="vhb" aria-hidden="true"></div><div class="adm-ax"><span>0시</span><span>12시</span><span>23시</span></div><table class="adm-t num" id="vwk"></table><p class="adm-def">{A.defWhen}</p></section>
   <section class="adm-c"><h2>{A.what}</h2><ul class="adm-ls" id="vkd"></ul><ul class="adm-ls" id="vtk" style="margin-top:12px"></ul><p class="adm-def">{A.defWhat}</p></section>
   <section class="adm-c"><h2>{A.where}</h2><ul class="adm-ls adm-rf" id="vrf"></ul><p class="adm-def">{A.defWhere}</p></section>
+  {/* 이용 패턴(src/client/admin-usage.ts): 오늘·최근 7일 전환 */}
+  <section class="adm-c"><div class="adm-row"><h2 style="margin:0">{A.usage}</h2><div class="seg" role="group" id="useg" aria-label={A.usage}><button type="button" data-sp="d1" aria-pressed="true">{A.usD1}</button><button type="button" data-sp="d7" aria-pressed="false">{A.usD7}</button></div></div><p class="adm-def" id="usn"></p></section>
+  <section class="adm-c"><h2>{A.usDw}</h2><ul class="adm-ls adm-rf" id="u-dw"></ul><p class="adm-def">{A.usDwDef}</p></section>
+  <section class="adm-c"><h2>{A.usPg}</h2><ul class="adm-ls adm-rf" id="u-pg"></ul><p class="adm-def">{A.usPgDef}</p></section>
+  <section class="adm-c"><h2>{A.usK}</h2><ul class="adm-ls adm-rf" id="u-k"></ul><p class="adm-def">{A.usKDef}</p></section>
+  <section class="adm-c"><h2>{A.usTr}</h2><ul class="adm-ls" id="u-tr"></ul><p class="adm-def">{A.usTrDef}</p></section>
+  <section class="adm-c"><h2>{A.usS}</h2><ul class="adm-ls" id="u-s"></ul><p class="adm-def">{A.usSDef}</p></section>
+  <section class="adm-c"><h2>{A.usDd}</h2><ul class="adm-ls adm-rf" id="u-dd"></ul><p class="adm-def">{A.usDdDef}</p></section>
+  <section class="adm-c"><h2>{A.usPop}</h2><ul class="adm-ls" id="u-pop"></ul><p class="adm-def">{A.usPopDef}</p></section>
+  <section class="adm-c"><h2>{A.usSt}</h2><ul class="adm-ls" id="u-st"></ul><p class="adm-def">{A.usStDef}</p></section>
+  <section class="adm-c"><h2>{A.usMiss}</h2><ul class="adm-ls" id="u-miss"></ul><p class="adm-def">{A.usMissDef}</p></section>
   <section class="adm-c"><h2>{A.days30}</h2><table class="adm-t num" id="v30"></table><p class="adm-def">{A.defDays30}</p></section>
   <section class="adm-c"><h2>{A.data}</h2><ul class="adm-ls adm-st" id="vds"></ul></section>
   <p class="adm-sub">{A.liveHead}</p>
@@ -92,9 +104,11 @@ import { VLOG_LS } from '../../lib/visit';
 </main>
 <script type="application/json" id="ac" set:html={JSON.stringify({ ref: A.ref, page: A.page })} />
 <script type="application/json" id="avc" set:html={JSON.stringify({ unit: A.unit, none: A.none, vsY: A.vsY, freqBands: A.freqBands, retBands: A.retBands, kindName: A.kindName, ref: A.ref, th30: A.th30, defFreq: A.defFreq, exToday: A.exToday, exBot: A.exBot, devOn: A.devOn, devOff: A.devOff, retracted: A.retracted, vlog: VLOG_LS, dataUniverse: A.dataUniverse, dataSnap: A.dataSnap, dataRefresh: A.dataRefresh, dataBn: A.dataBn, dataMacUs: A.dataMacUs, dataMacKr: A.dataMacKr, dataMacFmt: A.dataMacFmt, dataPartial: A.dataPartial, dataNone: A.dataNone, ils: INTERNAL_LS, ion: INTERNAL_SET_COOKIE, ioff: INTERNAL_CLEAR_COOKIE })} />
+<script type="application/json" id="auc" set:html={JSON.stringify({ unit: '회', none: A.none, n: A.usN, few: A.usFew, dwBands: A.usDwBands, pgBands: A.usPgBands, ddBands: A.usDdBands, kind: A.usKind, srch: A.usSLabel })} />
 <script>
   import '../../client/admin-live';
   import '../../client/admin-visits';
+  import '../../client/admin-usage';
 </script>
 </body>
 </html>

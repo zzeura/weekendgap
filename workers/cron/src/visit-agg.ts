@@ -1,5 +1,6 @@
 // 방문 합계(순수 함수, 테스트용으로 분리). 브라우저가 방문을 시작할 때 presence 연결로 보낸 {v}(src/lib/visit.ts VisitSignal)를
 // 날짜(KST)별 숫자로만 더한다. 티커·진입 종류·유입 경로 분류 외의 값(유입 호스트 등)은 버린다. 개인을 구분하는 값은 없다.
+import { cleanU, addU, type UsageAgg, type UsageSignal } from '../../../src/lib/usage';
 export const KINDS = ['home', 'stock', 'list', 'bundle', 'doc', 'guide', 'other'] as const;
 export interface VisitAgg {
   day: string;
@@ -17,6 +18,7 @@ export interface VisitAgg {
   /** 내부(나·테스트·자동) 방문 신호 — 합계에서 뺀 수(소급 제외로 뺀 방문 포함) */ ex: number;
   /** 알려진 검색·미리보기 로봇 연결에서 온 방문 신호(합계에 넣지 않음). 예전 행에는 없다 */ bot?: number;
   /** 관리 화면 소급 제외로 뺀 방문 수(ex에도 포함) */ rx?: number;
+  /** 이용 패턴 합계(2026-12-12, src/lib/usage.ts). 예전 행에는 없다 */ u?: UsageAgg;
 }
 export const emptyAgg = (day: string): VisitAgg => ({ day, visits: 0, visitors: 0, newV: 0, meas: 0, unm: 0, r2: 0, r5: 0, r10: 0, d2: 0, d4: 0, hv: Array(24).fill(0), hu: Array(24).fill(0), kinds: {}, tick: {}, refs: {}, ex: 0, bot: 0, rx: 0 });
 
@@ -64,8 +66,8 @@ export function addVisit(a: VisitAgg, v: CleanV, hour: number, internal: boolean
 
 // ── 소급 제외(관리 화면 /admin/api/retract → cron /retract → Presence DO). 브라우저가 오늘 내부가 아닌 상태로 보낸 방문 신호 요약
 //    (src/lib/visit.ts VisitLog)을 그대로 되돌린다: addVisit의 내부가 아닌 경우와 정확히 반대, 어떤 값도 0 아래로 내리지 않는다
-export interface RetractBody { id: string; d: string; v: (CleanV & { h: number })[]; pr: string[] }
-export const RETRACT_MAX = 200, RETRACT_PR_MAX = 50;
+export interface RetractBody { id: string; d: string; v: (CleanV & { h: number })[]; pr: string[]; u: UsageSignal[] }
+export const RETRACT_MAX = 200, RETRACT_PR_MAX = 50, RETRACT_U_MAX = 100;
 /** 값 범위 검증(틀린 항목이 하나라도 있으면 전체를 버림). today와 날짜가 다르면 null(어제 것은 이미 D1에 확정) */
 export function cleanRetract(x: unknown, today: string): RetractBody | null {
   if (!x || typeof x !== 'object') return null;
@@ -81,8 +83,14 @@ export function cleanRetract(x: unknown, today: string): RetractBody | null {
     v.push({ ...c, h: h as number });
   }
   if (!b.pr.every((r) => typeof r === 'string' && r.length <= 80)) return null;
-  if (!v.length && !b.pr.length) return null;
-  return { id: b.id, d: b.d, v, pr: b.pr as string[] };
+  // 이용 패턴(예전 기록에는 없음)
+  const u: UsageSignal[] = [];
+  if (b.u !== undefined) {
+    if (!Array.isArray(b.u) || b.u.length > RETRACT_U_MAX) return null;
+    for (const e of b.u) { const c = cleanU(e); if (!c) return null; u.push(c); }
+  }
+  if (!v.length && !b.pr.length && !u.length) return null;
+  return { id: b.id, d: b.d, v, pr: b.pr as string[], u };
 }
 const dec = (o: Record<string, number>, k: string) => { if ((o[k] ?? 0) > 0) { o[k]--; if (!o[k]) delete o[k]; } };
 const decN = <K extends 'visits' | 'visitors' | 'newV' | 'meas' | 'r2' | 'r5' | 'r10' | 'd2' | 'd4'>(a: VisitAgg, k: K) => { if (a[k] > 0) a[k]--; };
@@ -108,6 +116,7 @@ export function subVisit(a: VisitAgg, v: CleanV, hour: number, ref: (h: string) 
 export function retract(a: VisitAgg, b: RetractBody, ref: (h: string) => string): { agg: VisitAgg; n: number } {
   let n = 0;
   for (const e of b.v) { if (a.visits > 0) n++; subVisit(a, e, e.h, ref); }
+  for (const e of b.u) if (a.u) addU(a.u, e, -1); // 이용 패턴도 같은 만큼(0 아래로 내리지 않음)
   a.ex += n;
   a.rx = (a.rx ?? 0) + n;
   return { agg: a, n };

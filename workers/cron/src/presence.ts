@@ -7,11 +7,13 @@
 // - 오늘(KST) 최고 동시 접속·유입 경로 집계는 DO 저장소(SQLite)에. 유입은 탭의 첫 연결 때 브라우저가 보낸 referrer 호스트로만 분류하고 호스트는 버린다.
 // - 5분마다 cron(scheduled)이 /tick을 불러 D1 presence_5m에 1행(하루 288행). 14일 지난 행은 cron이 지운다.
 // - 로봇: 연결 때 Pages Function이 User-Agent로 알려진 검색·미리보기 로봇이라 판별하면 ?b=1(UA는 넘기지도 저장하지도 않음) → 제외된 접속(bot)으로만
+// - /usage(POST): 이용 패턴(Pages Function /api/usage가 내부·로봇을 거르고 검증한 숫자만, 서비스 바인딩으로). 오늘 방문 합계의 u에 더한다
 // - /retract(POST): 관리 화면 소급 제외(/admin/api/retract, Access 검증 뒤 서비스 바인딩으로만). 같은 기록 id는 그날 한 번만(그날 id 목록만 보관, 다음 날 버림)
 // - /stats: 관리 화면(/admin/api/live, Cloudflare Access로 잠금)이 서비스 바인딩으로만 부른다. 이 Worker는 공개 주소가 없다(workers_dev = false).
 import { DurableObject } from 'cloudflare:workers';
 import { applyMsg, countAtts, isInt, isBot, type Att } from './presence-count';
 import { emptyAgg, cleanV, addVisit, cleanRetract, retract, markRetract, type VisitAgg } from './visit-agg';
+import { cleanU, addU } from '../../../src/lib/usage';
 
 interface Env { DB: D1Database }
 
@@ -83,6 +85,17 @@ export class Presence extends DurableObject<Env> {
     }
     if (url.pathname === '/stats') return Response.json(this.snapshot(now));
     if (url.pathname === '/retract' && req.method === 'POST') return this.retract(req, now);
+    if (url.pathname === '/usage' && req.method === 'POST') {
+      const body = await req.text().catch(() => '');
+      let x: unknown = null;
+      if (body.length <= 4096) try { x = JSON.parse(body); } catch { /* 아래에서 거절 */ }
+      const u = cleanU(x); // 종목 목록 확인은 Pages Function이 했다
+      if (!u) return Response.json({ ok: false, error: 'bad' }, { status: 400 });
+      const agg = this.visits(now);
+      agg.u = addU(agg.u, u);
+      this.setSt('visits', agg);
+      return Response.json({ ok: true });
+    }
     if (url.pathname === '/tick') {
       const s = this.snapshot(now);
       await this.env.DB.prepare('INSERT OR REPLACE INTO presence_5m (ts, n, top, refs, peak, peak_ts, internal) VALUES (?, ?, ?, ?, ?, ?, ?)')
