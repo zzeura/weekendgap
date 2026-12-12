@@ -116,7 +116,7 @@ html[data-theme=light] .ht button[aria-selected=true]{color:var(--badge-tx)}
 .ix .ix-i{padding:0 10px;border-left:1px solid var(--line)}
 .ix .ix-i:first-child{border-left:0;padding-left:4px}
 .ix .ix-n{line-height:14px}
-.ix .ix-i .px{font-size:16px;line-height:18px;margin-top:0}
+.ix .ix-i .px{width:fit-content;font-size:16px;line-height:18px;margin-top:0}
 .ix .ix-i .chg{display:block;width:fit-content;font-size:13px;line-height:14px}
 /* 좁은 폭(320px): "26,333.00"이 칸 안에 들게 */
 @media (max-width:359px){.ix .ix-i{padding:0 6px}.ix .ix-i:first-child{padding-left:2px}.ix .ix-i .px{font-size:14px}}
