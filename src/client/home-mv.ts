@@ -6,6 +6,7 @@ import { lastClose } from '../lib/market';
 import { LEVERAGED_RE } from '../config';
 import { iconHtml } from '../lib/icon-color';
 import { seedBn } from './store';
+import { watchlist } from './prefs';
 import type { Hv } from './rows';
 
 interface Rows { ready: Promise<void>; base(t: string): number | null; rescan(): void }
@@ -23,9 +24,11 @@ export function startMovers(hv: Hv, rows: Rows, lang: 'ko' | 'en'): () => void {
     const ul = document.getElementById('mv');
     if (!ul || !ranked.length) return;
     const xs = (dirSel === 'up' ? ranked.filter((x) => x.c > 0) : [...ranked].reverse().filter((x) => x.c < 0)).slice(0, 5);
+    const w = new Set(watchlist()), ADD = ko ? '관심종목에 추가' : 'Add to watchlist';
+    // 별 = 다른 목록과 같은 관심 별(누르기는 common.ts가 문서 전체에서 처리, 채운 모양은 <head> 스타일)
     ul.innerHTML = xs.map(({ t }) => {
       const x = wld[t];
-      return `<li class="wr m-${x[1]}" data-t="${t}"><a class="wr-a" href="/${lang}/stock/${t}"${x[5] ? ` data-h="${x[5]}"` : ''}>${iconHtml(t, !!x[4], 36)}<span class="wr-n"><b>${esc(x[0])}</b><small>${t}</small></span><span class="wr-p"><span class="px sk"><span class="c-usd">${x[6]}</span><span class="c-krw">${x[7]}</span></span><span class="chg sk">▲0.00%</span></span></a></li>`;
+      return `<li class="wr m-${x[1]}" data-t="${t}"><a class="wr-a" href="/${lang}/stock/${t}"${x[5] ? ` data-h="${x[5]}"` : ''}>${iconHtml(t, !!x[4], 36)}<span class="wr-n"><b>${esc(x[0])}</b><small>${t}</small></span><span class="wr-p"><span class="px sk"><span class="c-usd">${x[6]}</span><span class="c-krw">${x[7]}</span></span><span class="chg sk">▲0.00%</span></span></a><button class="star" type="button" data-t="${t}" aria-pressed="${w.has(t)}" aria-label="${ADD}: ${esc(x[0])}"></button></li>`;
     }).join('') || `<li class="wr"><span class="wr-a" style="color:var(--mu)">${ko ? '해당 종목이 없어요' : 'None'}</span></li>`;
     rows.rescan();
   }

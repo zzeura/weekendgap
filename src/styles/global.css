@@ -151,6 +151,14 @@ html[data-theme=light] .ht button[aria-selected=true]{color:var(--badge-tx)}
   .l2>li:nth-child(2n){border-left:1px solid var(--line)}
 }
 .more{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:12px;color:var(--link);font-weight:600}
+/* 홈 넓은 화면(900px 이상): 탭 목록 | 많이 움직인 종목을 같은 폭 2단(간격 24px = 종목 상세 2단과 같음), 두 단의 제목 줄·카드 위쪽 끝이 같은 선.
+   오른쪽 단이 숨겨져도(평일 등) 왼쪽은 같은 한 단 폭 그대로(늘리지 않음 → 숨김·표시 때 왼쪽이 움직이지 않음). 900px 미만은 위아래로 쌓임 */
+@media (min-width:900px){
+  .hcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start;margin-top:24px}
+  .hcols>.sec{margin-top:0}
+}
+/* 많이 움직인 종목 빈 틀의 별 자리(보이지 않음): 값이 들어와도 가격 칸 위치가 그대로 */
+#mv .star:not([data-t])::before{content:none}
 .more:hover{color:var(--link-h)}
 .mk-l{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:14px}.mk-l a{color:var(--link);min-height:44px;display:inline-flex;align-items:center}
 

@@ -68,6 +68,8 @@ const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥10
       <p class="ixs num" id="ixs" aria-busy="true" data-f={c.home.summary('{n}', '{u}', '{d}')} data-n={c.home.summaryN(fut.length)}><span class="sk">{c.home.summary(fut.length, up, down)}</span><button class="ti" type="button" data-tip="sum" aria-label={ko ? '용어 설명' : 'Terms'}>ⓘ</button></p>
     </section>
 
+    {/* 넓은 화면(900px 이상): 왼쪽 = 탭 목록, 오른쪽 = 많이 움직인 종목(global.css .hcols). 폰은 위아래로 쌓임 */}
+    <div class="hcols">
     <section class="sec" aria-labelledby="h-wl">
       <div class="sec-h">
         <h2 id="h-wl" class="vh">{c.home.listTitle}</h2>
@@ -118,11 +120,12 @@ window.__wgRenderWL=R;window.__wgTab=R()})();
       </div>
       <ul class="list card" id="mv">
         {[0, 1, 2, 3, 4].map(() => (
-          <li class="wr"><span class="wr-a"><span class="ic ic36 sk"></span><span class="wr-n"><b class="sk">0000000000</b><small class="sk">0000 · 0000</small></span><span class="wr-p"><span class="px sk">$000.00</span><span class="chg sk">▲0.00%</span></span></span></li>
+          <li class="wr"><span class="wr-a"><span class="ic ic36 sk"></span><span class="wr-n"><b class="sk">0000000000</b><small class="sk">0000 · 0000</small></span><span class="wr-p"><span class="px sk">$000.00</span><span class="chg sk">▲0.00%</span></span></span><span class="star" aria-hidden="true"></span></li>
         ))}
       </ul>
       <p class="note" id="mvnote">{ko ? '레버리지·인버스 ETF 제외' : 'Excludes leveraged/inverse ETFs'}</p>
     </section>
+    </div>
 
     <div class="sec"><AdSlot lang={lang} slot="home-1" /></div>
 
