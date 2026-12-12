@@ -24,7 +24,7 @@ const main = list.filter((s) => s.t === 'SMSN' || s.t === 'SKHX');
     <div class="about card">{skIntro.map((x) => <p>{x}</p>)}</div>
     <section class="sec" aria-labelledby="h-skl">
       <h2 class="sec-h" id="h-skl">실시간 목록</h2>
-      <ul class="list card">{list.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
+      <ul class="list card l2">{list.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
     </section>
     <nav class="mk-l" aria-label="종목 페이지">{main.map((s) => <a href={`/ko/stock/${s.t}`}>{s.ko} 24시간 시세</a>)}</nav>
     <section class="sec" aria-labelledby="h-faq">

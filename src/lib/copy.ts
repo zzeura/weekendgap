@@ -145,8 +145,8 @@ const extra = {
   ko: {
     common: { close: '닫기', disclaimer: ko.disclaimer },
     home: {
-      /** 첫 방문 소개 한 줄(n = 지원 종목 수, 데이터에서) */
-      intro: (n: number) => `주말갭은 장이 닫힌 시간에도 ${n}종목의 가격을 체결되는 순간 보여줘요.`,
+      /** 첫 방문 소개 한 줄(n = 지원 종목 수, 데이터에서). 320px에서도 한 줄이 되는 길이. 검색용 문구(seo.ts)와 별개 */
+      intro: (n: number) => `장 닫힌 밤·주말에도 ${n}종목 실시간 가격`,
       byMarket: '시장별로 보기', usLink: '미국주식 24시간 시세', krLink: '한국주식 24시간 시세', skLink: '삼전닉스 시세',
       status: '장 상태', us: '미국', kr: '한국',
       // 홈 지수 타일 아래 요약. n = 실제로 센 종목 수(바이낸스 첫 값 가격과 기준가가 모두 있는 종목), 첫 값 전·실패 때는 summaryN(전체 수)
@@ -160,7 +160,7 @@ const extra = {
   en: {
     common: { close: 'Close', disclaimer: en.disclaimer },
     home: {
-      intro: (n: number) => `WeekendGap shows prices for ${n} tickers the moment a trade fills, even when the market is closed.`,
+      intro: (n: number) => `${n} tickers live, even nights & weekends`,
       byMarket: 'By market', usLink: 'US stocks, 24-hour prices', krLink: 'Korean stocks, 24-hour prices', skLink: '',
       status: 'Market status', us: 'US', kr: 'Korea',
       summary: (n: number | string, up: number | string, down: number | string) => `${n} stocks & ETFs (ex-leveraged) · ${up} up · ${down} down`,

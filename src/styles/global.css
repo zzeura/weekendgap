@@ -86,9 +86,10 @@ main{max-width:1120px;margin:0 auto;padding:12px 16px 32px}
 .crumb{margin-top:24px;font-size:13px;color:var(--lb)}.crumb ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0}.crumb li+li::before{content:"›";margin-right:4px}.crumb a{color:var(--link)}
 
 /* 첫 방문 소개 한 줄(닫기 가능) */
-.intro{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;color:var(--mu)}
-.intro span{flex:1;min-width:0}
-.intro-x{display:grid;place-items:center;width:32px;height:32px;flex:none;color:var(--lb);font-size:18px}
+.intro{display:flex;align-items:center;gap:0;margin:-6px 0 2px;font-size:13px;color:var(--tx)}
+.intro span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 닫기: 보이는 글자는 작게(14px), 누르는 영역 44px(오른쪽은 본문 여백으로 12px 내어 씀) */
+.intro-x{display:grid;place-items:center;width:44px;height:44px;margin-right:-12px;flex:none;color:var(--lb);font-size:14px}
 /* 장 상태 한 줄: "● 미국 주간거래 중 · ● 한국 정규장" */
 .mst{display:flex;align-items:center;gap:6px;min-height:24px;font-size:12px;line-height:1.35;color:var(--mu);white-space:nowrap;overflow:hidden}
 .mst-i{display:inline-flex;align-items:center;gap:6px;min-width:0}
@@ -99,7 +100,9 @@ main{max-width:1120px;margin:0 auto;padding:12px 16px 32px}
 .mst-i.soon .mb-s{color:var(--tx);font-weight:600}
 .mb-s{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ixs{margin:8px 4px 0;font-size:12px;color:var(--lb)}
-.ixs .ti{margin-left:5px}
+.ixs .ti{position:relative;margin-left:5px}
+/* 누르는 영역만 넓힘(보이지 않음): 위아래 13px·오른쪽 17px → 약 32×44px. 왼쪽은 글자 사이 간격(5px) 안에서 4px만 */
+.ixs .ti::after{content:"";position:absolute;inset:-13px -17px -13px -4px}
 /* 홈 종목 탭 */
 .tabs.ht{margin:0}
 .ht button[aria-selected=true]{color:var(--brand);background:var(--badge-bg)}
@@ -123,21 +126,30 @@ html[data-theme=light] .ht button[aria-selected=true]{color:var(--badge-tx)}
 
 /* 종목 행(관심종목·주말 움직임·전체 목록) */
 .list{list-style:none;margin:0;padding:0}
-.wr,.row{display:flex;align-items:center;min-height:64px;border-top:1px solid var(--line)}
+.wr,.row{display:flex;align-items:center;min-height:56px;border-top:1px solid var(--line)}
 .list>li:first-child{border-top:0}
-.wr-a,.row-a{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:10px 4px 10px 12px;min-height:64px}
+.wr-a,.row-a{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px 4px 6px 12px;min-height:55px}
+/* 줄 높이 56px = 위 가로선 1px + 내용 55px(border-box). 별·편집 손잡이·삭제도 55px */
 .wr-n,.row-n{flex:1;min-width:0}
 .wr-n b,.row-n b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wr-n small,.row-n small{display:block;color:var(--lb);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wr-p,.row-p{display:flex;flex-direction:column;align-items:flex-end;flex:none;min-width:84px;text-align:right}
 .wr-p .px,.row-p .px{font-size:15px;font-weight:600}
 .wr-p .chg,.row-p .chg{font-size:12px;font-weight:600}
-.wr .star,.row .star{width:44px;height:64px}
+.wr .star,.row .star{width:44px;height:55px}
 .wsp{display:block;width:56px;height:24px;flex:none}
 .wsp svg{display:block;width:100%;height:100%;overflow:visible}
 .wsp polyline{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
 .wsp line{stroke:var(--dash);stroke-width:1;stroke-dasharray:2 3}
 .wsp .up{color:var(--up)}.wsp .down{color:var(--down)}.wsp .flat{color:var(--mu)}
+/* 넓은 화면: 목록 카드(전체 종목·시장 묶음·삼전닉스, ul.l2) 안의 행을 2열(가로 먼저). 900px부터 한 칸 425px ≥ 폰 430px의 한 줄(396px), 이름 말줄임 0.
+   화면 높이 1100px 이하만: 더 높으면 한 화면에 보이는 행이 체결 구독 상한(40, src/lib/live-rows.ts)을 넘어 일부 행이 체결 즉시 갱신에서 빠진다(2560×1440 실측 43~50행).
+   열 사이 세로선, 행 사이 가로선 유지. 홀수면 마지막 오른쪽 칸은 비움. 홈 목록(.wl·#mv)은 1열 그대로 */
+@media (min-width:900px) and (max-height:1100px){
+  .l2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .l2>li:nth-child(2){border-top:0}
+  .l2>li:nth-child(2n){border-left:1px solid var(--line)}
+}
 .more{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:12px;color:var(--link);font-weight:600}
 .more:hover{color:var(--link-h)}
 .mk-l{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:14px}.mk-l a{color:var(--link);min-height:44px;display:inline-flex;align-items:center}
@@ -154,7 +166,8 @@ html[data-theme=light] .ht button[aria-selected=true]{color:var(--badge-tx)}
 html[data-theme=light] .seg button[aria-pressed=true]{color:var(--link)}
 
 /* 관심 별 */
-.star{display:grid;place-items:center;color:var(--lb);flex:none;font-size:20px;line-height:1}
+/* 보이는 크기 18px 안팎(누르는 영역은 행·상세마다 따로). 관심 아님 = 가는 윤곽선(☆) 흐린 색, 관심 = 브랜드 색 채운 별(★) */
+.star{display:grid;place-items:center;color:var(--lb);flex:none;font-size:17px;line-height:1;font-weight:400}
 .star::before{content:"☆"}
 .star[aria-pressed=true]{color:var(--brand)}
 .star[aria-pressed=true]::before{content:"★"}
@@ -261,6 +274,8 @@ html[data-theme=light] .tabs button[aria-pressed=true]{color:var(--badge-tx)}
 .tc .sk{border-radius:var(--rs)}
 /* 새 체결: 맨 윗줄 글자만 200ms 밝아졌다 돌아옴(배경·확대 없음) */
 .tc-i.nw>*{animation:tcf .2s ease-out}
+/* 넓은 화면: 세 칸(가격 | 수량 | 시각)을 내용 폭으로 왼쪽에 모음, 남는 공간은 오른쪽에 비움 */
+@media (min-width:640px){.tc-hd,.tc-i{grid-template-columns:140px 110px 110px}}
 @keyframes tcf{0%{filter:brightness(1.8)}}
 .tc.old .tc-i>*{color:var(--lb)}
 .ct{padding:16px 16px 4px;font-size:15px;font-weight:700}
@@ -344,8 +359,8 @@ html[data-theme=light] .star[aria-pressed=true]{color:#C98500}
 /* 관심종목 편집 모드: 손잡이·삭제 버튼, 별·가격·스파크라인 숨김 */
 .wl-ed{font-size:14px;font-weight:600;min-height:32px;padding:0 4px}
 .wh,.wdel{display:none}
-.wl.edit .wh{display:grid;place-items:center;width:40px;height:64px;color:var(--lb);font-size:18px;flex:none;cursor:grab;touch-action:none}
-.wl.edit .wdel{display:grid;place-items:center;width:44px;height:64px;color:var(--up);font-size:22px;font-weight:700;flex:none}
+.wl.edit .wh{display:grid;place-items:center;width:40px;height:55px;color:var(--lb);font-size:18px;flex:none;cursor:grab;touch-action:none}
+.wl.edit .wdel{display:grid;place-items:center;width:44px;height:55px;color:var(--up);font-size:22px;font-weight:700;flex:none}
 .wl.edit .star,.wl.edit .wsp,.wl.edit .wr-p{display:none}
 .wl.edit .wr{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .wr.drag{opacity:.6;background:var(--line)}
@@ -411,7 +426,7 @@ html[data-theme=light] .toast button[data-a=i]{color:var(--link)}
 /* 좁은 화면(375px 이하): 스파크라인 48px(목록의 모든 행·스켈레톤 같은 폭). 숨김 기준도 이름 칸 64px로(home.ts fitRows, 같은 미디어 쿼리) */
 @media (max-width:375px){.wl .wsp{width:48px}}
 .wl .wr-p{flex:none;min-width:0}
-.wl .star{width:40px;height:64px}
+.wl .star{width:44px;height:55px}
 /* 같은 목록의 가격 칸 폭 = 가장 넓은 행(subgrid: 열 폭을 목록 전체가 나눠 씀) → 스파크라인이 세로 한 줄. 값·통화·자릿수가 바뀌어도 CSS가 맞춘다(측정 없음).
    열: 로고 | 이름(남는 폭) | 스파크라인 | 가격 | ☆ | 편집 핸들 | 삭제. 칸 사이 8px는 여백으로(스파크라인을 숨겨도 빈 열에 간격이 두 번 생기지 않게) */
 @supports (grid-template-columns:subgrid){

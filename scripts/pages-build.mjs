@@ -43,9 +43,12 @@ if (process.env.WG_SKIP_REFRESH !== '1') {
   status.snapshot = sn;
   if (sn !== 0) { console.error('✗ build-snapshot 실패 → 옛 스냅샷으로 배포하지 않고 빌드를 멈춥니다'); process.exit(1); }
 }
-// 배포마다 다른 빌드 ID → Functions 미들웨어의 엣지 캐시 키(새 배포 직후 옛 HTML이 나가지 않게)
-const id = `${(process.env.CF_PAGES_COMMIT_SHA || 'local').slice(0, 12)}-${Date.now().toString(36)}`;
-fs.writeFileSync('functions/_build.ts', `// 빌드 ID: scripts/pages-build.mjs가 배포마다 덮어쓴다(미들웨어 캐시 키). 로컬 기본값은 'dev'\nexport const BUILD_ID = '${id}';\n`);
+// 배포마다 다른 빌드 ID → Functions 미들웨어의 엣지 캐시 키(새 배포 직후 옛 HTML이 나가지 않게), 응답 헤더 x-wg-build(scripts/wait-deploy.sh).
+// Cloudflare Pages 빌드(CF_PAGES=1)에서만 쓴다: 로컬 빌드가 커밋된 파일을 바꾸면 미커밋 변경이 남아 맥 예약 작업(mac-refresh.sh)이 그날 일을 건너뛴다
+if (process.env.CF_PAGES === '1') {
+  const id = `${(process.env.CF_PAGES_COMMIT_SHA || 'local').slice(0, 12)}-${Date.now().toString(36)}`;
+  fs.writeFileSync('functions/_build.ts', `// 빌드 ID: scripts/pages-build.mjs가 배포마다 덮어쓴다(미들웨어 캐시 키). 로컬 기본값은 'dev'\nexport const BUILD_ID = '${id}';\n`);
+}
 const b = run('npx', ['astro', 'build']);
 if (b !== 0) process.exit(b);
 writeStatus(status);

@@ -29,7 +29,7 @@ const jsonLd = { '@context': 'https://schema.org', ...crumbJsonLd(crumb) };
     <div class="about card">{bundleIntro(b, lang, liveStocks.length).map((x) => <p>{x}</p>)}</div>
     <section class="sec" aria-labelledby="h-ml">
       <h2 class="sec-h" id="h-ml">{b === 'us' ? (ko ? `거래대금 상위 ${list.length}종목` : `Top ${list.length} by volume`) : (ko ? `한국 관련 ${list.length}종목` : `${list.length} Korea-related tickers`)}</h2>
-      <ul class="list card">{list.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
+      <ul class="list card l2">{list.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
     </section>
     <a class="more" href={`/${lang}/stocks`}>{ko ? `전체 ${liveStocks.length}종목 보기 →` : `All ${liveStocks.length} tickers →`}</a>
     <nav class="mk-l" aria-label={ko ? '시장별로 보기' : 'By market'}><a href={`/${lang}/${other}`}>{bundleHead(other, lang)}</a>{ko && b === 'kr' && <a href="/ko/samsung-skhynix">{copy(lang).home.skLink}</a>}</nav>

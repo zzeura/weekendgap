@@ -39,10 +39,10 @@ import { STOCK_COPY } from '../../lib/copy';
       <section class="sec" data-m={m}>
         <h2 class="sec-h">{ko ? '대신 볼 수 있는 것' : 'Instead'}</h2>
         {idx[m] && (
-          <a class="ix-i card" href={`/${lang}/stock/${idx[m]!.t}`} data-t={idx[m]!.t} data-h={headOf(idx[m]!)} style="max-width:240px">
+          <div class="ix"><a class="ix-i" href={`/${lang}/stock/${idx[m]!.t}`} data-t={idx[m]!.t} data-h={headOf(idx[m]!)}>
             <span class="ix-n">{m === 'US' ? (ko ? '나스닥100 선물' : 'Nasdaq 100 futures') : (ko ? '코스피200 선물' : 'KOSPI 200 futures')}</span>
             <span class="px num sk">0,000.00</span><span class="chg num sk">▲0.00%</span>
-          </a>
+          </a></div>
         )}
         <h3 class="sec-h" style="font-size:15px;margin-top:16px">{ko ? '선물 있는 인기 종목' : 'Popular with futures'}</h3>
         <div class="chips">

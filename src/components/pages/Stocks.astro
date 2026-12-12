@@ -16,11 +16,11 @@ const hv = { fx: snapshot.fx.rate, q: Object.fromEntries(liveStocks.map((s) => {
   <div id="all">
     <section aria-labelledby="h-kr">
       <h1 class="sec-h" id="h-kr">{ko ? '한국 관련 종목' : 'Korea'}</h1>
-      <ul class="list card">{krStocks.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
+      <ul class="list card l2">{krStocks.map((s, i) => <StockRow s={s} lang={lang} eager={i < 6} />)}</ul>
     </section>
     <section class="sec" aria-labelledby="h-us">
       <h2 class="sec-h" id="h-us">{ko ? '미국 종목 · 거래대금 순' : 'US · by volume'}</h2>
-      <ul class="list card">{usStocks.map((s) => <StockRow s={s} lang={lang} />)}</ul>
+      <ul class="list card l2">{usStocks.map((s) => <StockRow s={s} lang={lang} />)}</ul>
     </section>
     <nav class="mk-l sec" aria-label={ko ? '시장별로 보기' : 'By market'}><a href={`/${lang}/us`}>{copy(lang).home.usLink}</a><a href={`/${lang}/kr`}>{copy(lang).home.krLink}</a></nav>
   </div>
