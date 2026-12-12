@@ -4,7 +4,7 @@
 import { marketStatus, isWeekendGap, untilText } from '../lib/market-session';
 import { lastClose } from '../lib/market';
 import { onPage, bag } from './page';
-import { watchlist, set } from './prefs';
+import { watchlist, set, syncStars } from './prefs';
 import * as clock from './clock';
 import { readHv, startRows, type Hv } from './rows';
 import { lang as getLang } from './state';
@@ -73,6 +73,7 @@ onPage('home', () => {
   const render = (next?: Tab | null) => {
     tab = w.__wgRenderWL?.(next === null ? null : next ?? tab) ?? tab;
     if (editing) $('wl')?.classList.add('edit');
+    syncStars(); // 다시 그린 줄의 별 aria-pressed를 관심 여부에 맞춤(색은 <head> 관심 별 스타일이 이미 맞춤)
     rows.rescan(); spark?.observe(); fitRows(); fillBases();
   };
   b.on($('tabs')!, 'click', (e) => {
