@@ -53,7 +53,7 @@ const tileName: Record<string, string> = { SPX: 'S&P500', NDX: ko ? '나스닥10
       <p class="mst"><span class="mst-i" id="mb-US"><i class="mb-d"></i><span class="mb-s">{c.home.us}</span></span><span class="mst-sep" aria-hidden="true">·</span><span class="mst-i" id="mb-KR"><i class="mb-d"></i><span class="mb-s">{c.home.kr}</span></span></p>
       <div class="ix">
         {tiles.map((s) => (
-          <a class="ix-i card" href={`/${lang}/stock/${s!.t}`} data-t={s!.t} data-h={headOf(s!)}>
+          <a class="ix-i" href={`/${lang}/stock/${s!.t}`} data-t={s!.t} data-h={headOf(s!)}>
             <span class="ix-n">{tileName[s!.t] ?? (ko ? s!.ko : s!.en)}</span>
             <span class="px num sk">{s!.rep !== null ? mask(pts(s!.rep)) : '0,000.00'}</span>
             <span class="chg num sk">▲0.00%</span>

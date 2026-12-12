@@ -99,18 +99,27 @@ main{max-width:1120px;margin:0 auto;padding:12px 16px 32px}
 .mst-i.soon .mb-s{color:var(--tx);font-weight:600}
 .mb-s{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ixs{margin:8px 4px 0;font-size:12px;color:var(--lb)}
+.ixs .ti{margin-left:5px}
 /* 홈 종목 탭 */
 .tabs.ht{margin:0}
 .ht button[aria-selected=true]{color:var(--brand);background:var(--badge-bg)}
 html[data-theme=light] .ht button[aria-selected=true]{color:var(--badge-tx)}
 .wl-hint{padding:16px;color:var(--mu);font-size:13px}
 
-/* 지수 타일 */
-.ix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+/* 지수 타일(기본: 종목 없음 안내의 카드) */
 .ix-i{display:block;padding:12px;min-width:0}
 .ix-n{display:block;font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ix-i .px{display:block;font-size:15px;font-weight:700;margin-top:2px;white-space:nowrap}
 .ix-i .chg{display:inline-block;font-size:12px;font-weight:600}
+/* 홈: 상자 없는 3칸, 칸 사이 가는 세로선만(첫 칸 왼쪽 없음). 칸 전체가 링크, 세 줄 46px(누르는 높이 44px 이상) */
+.ix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px}
+.ix .ix-i{padding:0 10px;border-left:1px solid var(--line)}
+.ix .ix-i:first-child{border-left:0;padding-left:4px}
+.ix .ix-n{line-height:14px}
+.ix .ix-i .px{font-size:16px;line-height:18px;margin-top:0}
+.ix .ix-i .chg{display:block;width:fit-content;font-size:13px;line-height:14px}
+/* 좁은 폭(320px): "26,333.00"이 칸 안에 들게 */
+@media (max-width:359px){.ix .ix-i{padding:0 6px}.ix .ix-i:first-child{padding-left:2px}.ix .ix-i .px{font-size:14px}}
 
 /* 종목 행(관심종목·주말 움직임·전체 목록) */
 .list{list-style:none;margin:0;padding:0}
