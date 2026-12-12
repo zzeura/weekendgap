@@ -4,7 +4,8 @@
 //  - 거래소 REST: 엔드포인트별 횟수·가중치 합(공식 문서 weight: ticker/price 2, ticker/24hr 1, aggTrades 20, ticker/bookTicker 2, klines limit<100 1·<500 2),
 //    같은 엔드포인트·같은 심볼이 5초 안에 다시 나가면 "중복"
 //  - 웹소켓: 연결 수, 구독·해제 메시지 수(Binance SUBSCRIBE/UNSUBSCRIBE, Hyperliquid subscribe/unsubscribe), 끝날 때 구독 중인 스트림
-//  - 자체 서버: /api/* 요청 수(sendBeacon 포함), 종목 페이지 HTML 미리 받기 수
+//  - 자체 서버: /api/* 요청 수(sendBeacon 포함), 종목 페이지 HTML 미리 받기 수, 새 배포 확인 /version.txt(5분 넘게 숨겼다 복귀할 때만.
+//    로컬 기본 빌드('dev')는 확인을 끈다 → 확인까지 보려면 WG_BUILD=x WG_SKIP_REFRESH=1 npm run build:pages)
 //  - 화면 갱신 콜백 호출 수(스토어 리스너 호출, window.__wgS.n)
 // 속도(ms, 진입은 탐색 시작부터, 사이트 내 이동은 누른 순간부터): 첫 가격, 체결 시각 표시, 실시간 카드 줄 전부(rows8: 키 이름은 예전 8줄 그대로, 지금 6줄), 호가 줄, 체결 메시지 → 큰 가격 반영 지연(중앙값)
 // 가짜 거래소(변경 전 빌드와 비교할 수 있게 지금 안 쓰는 호가 REST·bookTicker·l2Book 응답도 남겨 둠): REST 응답 100ms. Binance aggTrade 1초마다(헤드라인 가격이 바뀜)·@ticker 2초·miniTicker 2초·markPrice 1초, bookTicker는 구독 직후 1번(조용한 호가),
@@ -183,7 +184,7 @@ function diff(a, z, extra = {}) {
   const lat = z.lat.slice(a?.lat?.length ?? 0).sort((x, y) => x - y);
   return {
     rest: by, w, dup, ws: z.ws - (a?.ws ?? 0), sub: z.sub - (a?.sub ?? 0), unsub: z.unsub - (a?.unsub ?? 0),
-    api, html, cb: z.cb - (a?.cb ?? 0), lat: lat.length ? Math.round(lat[Math.floor(lat.length / 2)]) : null, ...extra,
+    api, html, ver: reqs.filter((r) => r.u.startsWith('/version.txt')).length, cb: z.cb - (a?.cb ?? 0), lat: lat.length ? Math.round(lat[Math.floor(lat.length / 2)]) : null, ...extra,
   };
 }
 const ms = (z, k, t0 = 0) => (z.m?.[k] != null ? Math.round(z.m[k] - t0) : null);
@@ -417,7 +418,7 @@ for (const s of results) {
   console.log(`\n■ ${s.name}${s.err ? `  (오류: ${s.err})` : ''}`);
   for (const [k, v] of s.rows) {
     const sp = ['px', 'tt', 'rows8', 'book', '첫행가격'].filter((x) => x in v).map((x) => `${x} ${v[x] ?? '-'}`).join(' · ');
-    console.log(`  ${k}: REST ${fmtRest(v.rest)} (w ${v.w}, 중복 ${v.dup}) | WS 연결 ${v.ws} · 구독 ${v.sub} · 해제 ${v.unsub} | api ${v.api} · html ${v.html} | 콜백 ${v.cb} | 반영 ${v.lat ?? '-'}ms${sp ? ` | ${sp}` : ''}${v.aggTrades != null ? ` | 그 종목 aggTrades ${v.aggTrades}` : ''}${v.첫5초뒤REST ? ` | 5초 뒤 REST ${fmtRest(v.첫5초뒤REST)}` : ''}${v.인기 != null ? ` | 인기 ${v.인기}개 · /api/popular ${v.popular요청}` : ''}`);
+    console.log(`  ${k}: REST ${fmtRest(v.rest)} (w ${v.w}, 중복 ${v.dup}) | WS 연결 ${v.ws} · 구독 ${v.sub} · 해제 ${v.unsub} | api ${v.api} · html ${v.html}${v.ver ? ` · 버전 확인 ${v.ver}` : ''} | 콜백 ${v.cb} | 반영 ${v.lat ?? '-'}ms${sp ? ` | ${sp}` : ''}${v.aggTrades != null ? ` | 그 종목 aggTrades ${v.aggTrades}` : ''}${v.첫5초뒤REST ? ` | 5초 뒤 REST ${fmtRest(v.첫5초뒤REST)}` : ''}${v.인기 != null ? ` | 인기 ${v.인기}개 · /api/popular ${v.popular요청}` : ''}`);
   }
   if (s.streams) console.log(`  스트림: ${s.streams.join(' ')}`);
 }

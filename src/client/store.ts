@@ -38,7 +38,9 @@ export type Level = 'row' | 'detail' | 'pre' | 'venue' | 'tape' | 'live';
 export interface Val { px: number; vol: number | null; kind: 'mark' | 'trade' | 'ticker' | 'rest'; at: number; xt: number; tt: number; gen: number; key: SockKey; live?: boolean; tid?: number; cont?: boolean }
 type SockKey = 'hl' | 'bn:market';
 
-const HEARTBEAT_MS = 15_000, PING_MS = 10_000, REFRESH_MS = 23 * 3600_000, HIDDEN_CLOSE_MS = 5 * 60_000, RELEASE_MS = 10_000, IDLE_CLOSE_MS = 30_000;
+/** 5분 넘게 숨김: 소켓을 닫는 기준(아래). 새 배포 확인(common.ts staleWatch)도 같은 값 */
+export const HIDDEN_CLOSE_MS = 5 * 60_000;
+const HEARTBEAT_MS = 15_000, PING_MS = 10_000, REFRESH_MS = 23 * 3600_000, RELEASE_MS = 10_000, IDLE_CLOSE_MS = 30_000;
 
 // ── 연결 통계(텔레메트리, 개인정보 없음)
 type Stat = { attempt: number; fail: number; reconnect: number };

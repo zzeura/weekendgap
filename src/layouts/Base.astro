@@ -4,6 +4,7 @@ import LazyRouter from '../components/LazyRouter.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { INTERNAL_HEAD_JS } from '../lib/internal';
+import { BUILD } from '../lib/build';
 import EarlyWs from '../components/EarlyWs.astro';
 import { SITE, EN_INDEXABLE, CF_ANALYTICS_TOKEN, NAVER_SITE_VERIFICATION, BING_SITE_VERIFICATION } from '../config';
 import { t } from '../lib/i18n';
@@ -29,6 +30,10 @@ const { lang, title, description = t(lang).siteDesc, path, jsonLd, early, stock,
 const noindex = Astro.props.noindex || (lang === 'en' && !EN_INDEXABLE);
 const href = (l: Lang) => `${SITE}/${l}${path === '/' ? '' : path}`;
 const canonical = path !== null ? href(lang) : undefined;
+const RELOAD_JS = `(function(){var B=window.__wgB=${JSON.stringify(BUILD)};
+window.__wgReload=function(k,nav){try{var S=sessionStorage,r=(S.getItem('wg:rl')||'').split('|'),ks=r[1]?r[1].split(','):[];k=k||B;if(Date.now()-(+r[0]||0)<6e4||ks.indexOf(k)>=0)return!1;ks.push(k);S.setItem('wg:rl',Date.now()+'|'+ks.slice(-6).join(','));history.scrollRestoration='auto';var h=history.state;nav||!h||typeof h!='object'||history.replaceState(Object.assign({},h,{scrollX:scrollX,scrollY:scrollY}),'');nav||S.setItem('wg:rly',location.pathname+location.search+'|'+Math.round(scrollY))}catch(e){return!1}nav||location.reload();return!0};
+addEventListener('load',function(){try{var S=sessionStorage,v=S.getItem('wg:rly'),i;if(!v)return;S.removeItem('wg:rly');i=v.lastIndexOf('|');if(v.slice(0,i)===location.pathname+location.search&&!scrollY)scrollTo(0,+v.slice(i+1))}catch(e){}});
+addEventListener('error',function(e){var s=e.target;if(s&&s.tagName==='SCRIPT'&&s.type==='module'&&/\\/_astro\\//.test(s.src))window.__wgReload()},true)})();`;
 ---
 <!doctype html>
 <html lang={lang} data-theme="dark" data-us="usd" data-kr="krw" transition:animate="none">
@@ -36,13 +41,13 @@ const canonical = path !== null ? href(lang) : undefined;
 <meta charset="utf-8" />
 {/* 내부 접속 표시(?wg_internal=1/0)는 어떤 연결보다 먼저(src/lib/internal.ts) */}
 <script is:inline set:html={INTERNAL_HEAD_JS} />
-{/* 배포 직후 옛 HTML이 사라진 해시 파일(/_astro)을 부르면 스크립트가 안 돌아 가격·체결이 빈 틀로 남는다(2026-12-12 NVDA 재현).
-    화면의 핵심(페이지 스크립트, 종목 상세의 차트·체결 카드 지연 청크: window.__wgReload)을 못 받으면 한 번만 전체 새로고침.
-    60초 안에 이미 한 번 했으면 그대로 둔다(무한 반복 금지). 스크롤은 브라우저 복원(라우터가 manual로 바꿨을 수 있어 auto로 되돌림) */}
-<script is:inline>
-(function(){window.__wgReload=function(){try{var S=sessionStorage,t=+S.getItem('wg:rl')||0;if(Date.now()-t<6e4)return;S.setItem('wg:rl',String(Date.now()));history.scrollRestoration='auto'}catch(e){return}location.reload()};
-addEventListener('error',function(e){var s=e.target;if(s&&s.tagName==='SCRIPT'&&s.type==='module'&&/\/_astro\//.test(s.src))window.__wgReload()},true)})();
-</script>
+{/* 새로고침 규칙 하나(window.__wgReload(k, nav)): 같은 빌드 값 k(기본 = 이 페이지의 빌드 값)로는 탭에서 1회만, 그리고 어떤 이유든 60초 안에 한 번만(무한 반복 금지).
+    스크롤은 브라우저 복원(라우터가 manual로 바꿨을 수 있어 auto로 되돌림) + 라우터가 history.state에 늦게 저장하는 위치를 지금 값으로 맞춤 + 복원이 안 됐으면 load 때 저장한 위치로(wg:rly, 같은 주소일 때만). nav=true면 표시만 하고 이동은 부른 쪽(라우터)이 한다. 실제로 하면 true.
+    1) 배포 직후 옛 HTML이 사라진 해시 파일(/_astro)을 부르면 스크립트가 안 돌아 가격·체결이 빈 틀로 남는다(2026-12-12 NVDA 재현):
+       화면의 핵심(페이지 스크립트, 종목 상세의 차트·체결 카드 지연 청크)을 못 받으면 새로고침.
+    2) 오래 열어 둔 탭이 새 배포를 알아챔(src/client/common.ts staleWatch): 빌드 값 = meta wg-build = window.__wgB = /version.txt */}
+<meta name="wg-build" content={BUILD} />
+<script is:inline set:html={RELOAD_JS} />
 {early && <EarlyWs plan={early.plan} home={early.home} />}
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 {/* 첫 페인트 전에 테마·통화·관심 별을 적용(깜빡임 없음). 사이트 내 이동 뒤에는 common.ts가 window.__wgP()를 다시 부른다 */}

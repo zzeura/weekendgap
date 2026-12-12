@@ -43,10 +43,12 @@ if (process.env.WG_SKIP_REFRESH !== '1') {
   status.snapshot = sn;
   if (sn !== 0) { console.error('✗ build-snapshot 실패 → 옛 스냅샷으로 배포하지 않고 빌드를 멈춥니다'); process.exit(1); }
 }
-// 배포마다 다른 빌드 ID → Functions 미들웨어의 엣지 캐시 키(새 배포 직후 옛 HTML이 나가지 않게), 응답 헤더 x-wg-build(scripts/wait-deploy.sh).
+// 배포마다 다른 빌드 ID → Functions 미들웨어의 엣지 캐시 키(새 배포 직후 옛 HTML이 나가지 않게), 응답 헤더 x-wg-build(scripts/wait-deploy.sh),
+// 그리고 같은 값을 WG_BUILD로 astro build에 넘겨 HTML(meta wg-build)·/version.txt에 심는다(오래 열어 둔 탭이 새 배포를 알아챔, src/lib/build.ts).
 // Cloudflare Pages 빌드(CF_PAGES=1)에서만 쓴다: 로컬 빌드가 커밋된 파일을 바꾸면 미커밋 변경이 남아 맥 예약 작업(mac-refresh.sh)이 그날 일을 건너뛴다
 if (process.env.CF_PAGES === '1') {
   const id = `${(process.env.CF_PAGES_COMMIT_SHA || 'local').slice(0, 12)}-${Date.now().toString(36)}`;
+  process.env.WG_BUILD = id; // 아래 astro build(자식 프로세스)가 물려받는다
   fs.writeFileSync('functions/_build.ts', `// 빌드 ID: scripts/pages-build.mjs가 배포마다 덮어쓴다(미들웨어 캐시 키). 로컬 기본값은 'dev'\nexport const BUILD_ID = '${id}';\n`);
 }
 const b = run('npx', ['astro', 'build']);
