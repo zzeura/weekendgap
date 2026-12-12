@@ -1,9 +1,8 @@
 // 모든 페이지 공통(한 번만 실행, 사이트 내 이동에도 유지): 테마, 관심 별, 통화 토글, 검색, 뒤로/검색 버튼,
 // 종목 링크 미리 구독(pointerdown·hover, REST 없음)·누를 때 진입 REST, 용어 ⓘ, PWA(서비스워커·홈 화면 추가 안내).
+// 첫 화면과 무관한 상시 감시(새 배포 알아채기, 푸터 "내부 접속" 표시)는 late.ts(라우터와 함께 유휴 시간에 불러옴)
 import { get, set, syncStars, toggleWatch } from './prefs';
-import { watch, warm, HIDDEN_CLOSE_MS, type Ex } from './store';
-import { applyInternalParam } from '../lib/internal';
-import { watchInternalMark } from './internal-mark';
+import { watch, warm, type Ex } from './store';
 // 첫 가격과 무관한 기능은 필요할 때 불러온다(동적 import): 검색(포커스·첫 입력·'/' 키), 용어 ⓘ, PWA 안내
 const initSearch = () => {
   const q = document.getElementById('q') as HTMLInputElement | null;
@@ -13,17 +12,6 @@ const initSearch = () => {
   q.addEventListener('focus', load, { once: true });
   q.addEventListener('pointerdown', () => { import('./search-ui'); }, { once: true });
 };
-
-// 내부 접속 표시(?wg_internal=1/0): 쿠키·localStorage 저장 후 주소에서 쿼리 제거(src/lib/internal.ts)
-watchInternalMark(); // 푸터 "· 내부 접속": pageshow·탭 복귀·이동마다 다시 확인
-// 첫 진입은 <head> 인라인 스크립트가 이미 처리했다. 여기서는 사이트 내 이동으로 쿼리가 붙은 주소에 온 경우만
-document.addEventListener('astro:page-load', () => {
-  if (!location.search.includes('wg_internal=')) return;
-  let ls: Storage | null = null;
-  try { ls = localStorage; } catch { /* 저장소 불가 */ }
-  const next = applyInternalParam(location.href, { setCookie: (c) => { document.cookie = c; }, ls });
-  if (next !== null) { history.replaceState(history.state, '', next); w.__wgP?.(); }
-});
 
 const root = document.documentElement;
 const w = window as any;
@@ -138,41 +126,6 @@ set('wg:visits', visits);
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); w.__wgInstall = e; if (visits >= 2) import('./pwa').then((m) => m.showInstall()); });
 if (visits >= 2 && !get<number>('wg:pwa', 0)) setTimeout(() => import('./pwa').then((m) => m.showInstall()), 4000);
 
-// ── 오래 열어 둔 탭이 새 배포를 알아챔(옛 HTML·CSS·JS가 오류 없이 계속 도는 경우: 2026-12-12 아이폰 사파리 재현).
-// 기준 = 지금 돌고 있는 코드의 빌드 값(<head> 인라인 window.__wgB, src/layouts/Base.astro). 새로고침 규칙은 window.__wgReload 하나(같은 빌드 값 1회·60초).
-//  1) 사이트 안 이동: 라우터가 받은 새 HTML의 meta wg-build가 다르면 화면 교체 대신 그 주소로 전체 이동(라우터가 location.href, 추가 요청 없음)
-//  2) 5분 넘게(store.ts HIDDEN_CLOSE_MS) 숨겼다 복귀: /version.txt(정적·no-cache·Functions 안 거침) 1회 → 다르면 새로고침. 짧은 숨김은 확인 안 함, 실패는 조용히
-//  검색 입력 중(검색창 포커스·검색 화면 열림)이면 끝날 때까지 미룬다. 로컬 빌드('dev')·관리 화면은 끔. 가격·구독 흐름은 건드리지 않는다
-function staleWatch() {
-  const B = w.__wgB as string | undefined, rl = w.__wgReload as ((k?: string, nav?: boolean) => boolean) | undefined;
-  if (!B || B === 'dev' || !rl || location.pathname.startsWith('/admin')) return;
-  document.addEventListener('astro:before-preparation', (e) => {
-    const ev = e as Event & { loader: () => Promise<void>; newDocument: Document };
-    const load = ev.loader;
-    ev.loader = async () => {
-      await load();
-      const nb = ev.newDocument?.querySelector<HTMLMetaElement>('meta[name="wg-build"]')?.content;
-      if (!ev.defaultPrevented && nb && nb !== B && rl(nb, true)) ev.preventDefault();
-    };
-  });
-  const typing = () => document.activeElement?.id === 'q' || !!document.querySelector('.hd.sx,.hd.sopen');
-  const reload = (v: string) => { if (typing()) setTimeout(reload, 1000, v); else rl(v); };
-  let hidAt = 0, busy = false;
-  const back = () => {
-    const long = hidAt > 0 && Date.now() - hidAt > HIDDEN_CLOSE_MS;
-    hidAt = 0;
-    if (!long || busy) return;
-    busy = true;
-    fetch('/version.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((v) => {
-      v = v.trim();
-      if (/^[\w-]{1,40}$/.test(v) && v !== 'dev' && v !== B) reload(v);
-    }).catch(() => {}).finally(() => { busy = false; });
-  };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt ||= Date.now(); else back(); });
-  addEventListener('pagehide', () => { hidAt ||= Date.now(); });
-  addEventListener('pageshow', (e) => { if (e.persisted) back(); });
-}
-staleWatch();
 
 syncStars();
 syncCur();

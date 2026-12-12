@@ -8,7 +8,8 @@ import { related, clientQuote, snapshot, listing, hvRow, headOf, type StockVM } 
 import { stockFaq, faqJsonLd } from '../lib/faq';
 import { pricePair, rateFor, pts, mask, compactUsd, type Lang } from '../lib/format';
 import { localParts, marketTz } from '../lib/market';
-import { marketStatus, segLabels, usDayNote, basisWord, tradeCard, sessionSummary } from '../lib/market-session';
+import { marketStatus, basisWord } from '../lib/market-session';
+import { segLabels, usDayNote, tradeCard, sessionSummary } from '../lib/market-session-stock';
 import { venueShort, dupEx } from '../lib/venues';
 import { copy, STOCK_COPY, TAPE_COPY, HOURS_COPY, GUIDE_COPY } from '../lib/copy';
 import { guides } from '../lib/guides';
@@ -255,7 +256,8 @@ const [pxU, pxK] = s.rep !== null ? pair(s.rep).map(mask) : ['$00.00', '₩00,00
   <Crumbs lang={lang} xs={crumb} />
   <p class="disc">{copy(lang).common.disclaimer}</p>
 
-  <script type="application/json" id="qd" set:html={JSON.stringify({ ...clientQuote(s), name, baseDate, logo: hasIcon(s.t) })} />
+  {/* c: 종목 상세 스크립트가 쓰는 문구(이 페이지 언어만, STOCK_COPY 그대로. 정확도 한 줄은 {m} 자리에 값을 넣는다) — 두 언어 문구를 JS 묶음에 싣지 않게 */}
+  <script type="application/json" id="qd" set:html={JSON.stringify({ ...clientQuote(s), name, baseDate, logo: hasIcon(s.t), c: { ...STOCK_COPY[lang], acc: [STOCK_COPY[lang].acc('{m}', false), STOCK_COPY[lang].acc('{m}', true)] } })} />
   <script>
     import '../client/stock';
   </script>

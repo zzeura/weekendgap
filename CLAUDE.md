@@ -22,13 +22,15 @@
 
 ## 코드 규칙
 - **등락·병기 통화는 화면 표시값 기준 공용 함수**: `src/lib/format.ts`의 `move` / `moveOf` / `pricePair`. 등락률·금액·색·화살표를 따로 계산하지 않는다. 한국 원화는 KRX 호가 단위 반올림.
-- **장 시간·개장 문구는 `src/lib/market-session.ts` 함수만**(하드코딩된 KST 시각 금지). 휴장·특수일은 `src/lib/holidays.ts` 한 곳. 확인 못 한 값은 추측하지 말고 TODO 주석.
+- **장 시간·개장 문구는 `src/lib/market-session.ts` 함수만**(종목 상세 전용 문구는 같은 함수로 계산하는 `market-session-stock.ts`, 하드코딩된 KST 시각 금지). 휴장·특수일은 `src/lib/holidays.ts` 한 곳. 확인 못 한 값은 추측하지 말고 TODO 주석.
 - **화면 문구는 `src/lib/copy.ts`**(검색창 문구만 `src/lib/copy-search.ts`: 첫 화면 묶음에 안 섞이게, copy.ts가 다시 내보냄): 일상어, 해요체(약관·개인정보처리방침 본문 예외). 전문 용어는 ⓘ 설명·가격 안내 페이지 안에서만. ⓘ 설명 문구는 `src/lib/terms.ts`(팝업과 함께 지연 로드).
 - 기준가는 "지금 기준 직전 정규장 마감"의 값만(미국 16:00 ET, 한국 15:30 추정 종가 · "종가 · 추정").
 - 가격 스토어(`src/client/store.ts`): 엔드포인트당 소켓 1개, 첫 값 즉시·이후 rAF당 1회, 숨김 탭에선 화면 갱신 정지(15초 넘으면 구독·수신도 정지, 위 짧은 숨김 규칙). 주기 작업은 `src/client/clock.ts`(숨김 시 정지).
 - 사이트 내 이동(Astro ClientRouter, `src/components/LazyRouter.astro`가 첫 가격 뒤 지연 로딩 — 첫 페이지 초기화를 라우터의 첫 `astro:page-load`에 기대지 말 것): 페이지 초기화는 `onPage`(`src/client/page.ts`), 정리 함수 반환.
 - **Astro 업그레이드 시 `src/client/router.ts`를 Astro 원본 ClientRouter(`node_modules/astro/components/ClientRouter.astro`의 스크립트)와 동기화**한다(지연 로딩용으로 옮겨 둔 사본).
-- **JS 예산 26KB**(gzip, 페이지별, `scripts/check-budget.mjs`가 빌드에서 검사). 첫 가격과 무관한 코드는 동적 import. 데이터는 인라인 JS가 아니라 `application/json` 태그로.
+- **JS 예산 26KB**(gzip, 페이지별, `scripts/check-budget.mjs`가 빌드에서 검사, 2026-12-12 기준 최대 24.5KB). 첫 가격과 무관한 코드는 동적 import. 데이터는 인라인 JS가 아니라 `application/json` 태그로(문구도 그 페이지 언어만 — 예: 종목 상세 `#qd`의 `c`).
+  - 기능을 넣을 때 **처음 받는 묶음**에는 첫 가격·체결·차트를 그리는 코드, 그리기 전에 정해야 하는 것(테마·통화·탭·순서 — `<head>` 인라인), 누르자마자 반응해야 하는 작은 처리만. 그 밖(상시 감시·안내·편집·설명·공유 등)은 **나중에**: 누를 때 import, 늘 필요하면 `src/client/late.ts`(첫 가격 뒤 유휴 시간, 라우터보다 먼저).
+  - 첫 묶음 공용 파일에 한 페이지 전용 함수를 넣지 않는다(공용 청크에 섞여 다른 페이지도 받게 됨: 예 `market-session-stock.ts`). 나중 묶음이 첫 묶음 모듈(store 등)을 새로 import하면 청크가 쪼개져 커질 수 있으니 빌드 크기를 확인.
 
 ## 테스트
 - 필수: `npm test`(장 상태·문구, 관심종목 상태 등), `npm run typecheck`, `npm run build:pages`. 호출·구독·속도를 바꾸면 `npm run check:calls`(가짜 거래소로 시나리오별 REST·구독·콜백·첫 가격 시각, 전후 비교). 장 시간 로직을 바꾸면 `tests/market-session.test.ts`에 경계 시각 테스트 추가.

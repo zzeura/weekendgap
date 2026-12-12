@@ -7,10 +7,10 @@
 // - 접근성: 가격 요소에 aria-live 없음. aria-label 최신 값은 5초에 한 번.
 import { pricePair, moveOf, rateFor, compactUsd, type Lang, type Dir } from '../lib/format';
 import type { FxInfo } from '../lib/fx';
-import { STOCK_COPY } from '../lib/copy';
 import { pushRecent } from '../lib/watchlist';
 import { get as pget, set as pset } from './prefs';
-import { marketStatus, segLabels, usDayNote, basisWord, tradeCard, isWeekendClosure, sessionSummary } from '../lib/market-session';
+import { marketStatus, basisWord } from '../lib/market-session';
+import { segLabels, usDayNote, tradeCard, isWeekendClosure, sessionSummary } from '../lib/market-session-stock';
 import { lastClose, type Market } from '../lib/market';
 import { venueShort, dupEx } from '../lib/venues';
 import { API_BASE } from '../config';
@@ -32,6 +32,8 @@ interface Q {
   t: string; mkt: Market; lst: Market; kind: 'stock' | 'etf' | 'index'; head: string | null; bm: BaseMethod;
   base: number | null; baseTs: number | null; baseKind: 'official' | 'provisional' | 'fallback' | null; baseFx?: number | null;
   venues: V[]; fx: FxInfo; name: string; baseDate: string | null;
+  /** 문구(이 페이지 언어의 STOCK_COPY, StockPage.astro가 넣음). acc = [종목 기록, 전체 평균] 문장, {m} = 평균 차이(%) */
+  c: { fut: string; main: string; vsMain: string; now: string; next: string; acc: [string, string] };
 }
 
 onPage('stock', (root) => {
@@ -40,7 +42,7 @@ onPage('stock', (root) => {
   const q = JSON.parse(el('qd')!.textContent!) as Q;
   const lang: Lang = getLang();
   const ko = lang === 'ko';
-  const C = STOCK_COPY[lang];
+  const C = q.c;
   const isIdx = q.kind === 'index', isKR = q.lst === 'KR';
   let rate = q.fx.rate;
   let fx: FxInfo = q.fx;
@@ -485,7 +487,7 @@ onPage('stock', (root) => {
       const s = d?.summary?.n ? d.summary : d?.overall?.n ? d.overall : null;
       const a = el('accl'), t = el('acct');
       if (!s || !a || !t) return;
-      t.textContent = C.acc((s.mae * 100).toFixed(2), !d?.summary?.n);
+      t.textContent = C.acc[d?.summary?.n ? 0 : 1].replace('{m}', (s.mae * 100).toFixed(2));
       a.hidden = false;
     })
     .catch(() => {});

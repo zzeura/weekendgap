@@ -1,6 +1,7 @@
 // [필수 테스트] 장 상태·다음 개장 계산(src/lib/market-session.ts). 시각은 KST로 적고 UTC로 바꿔 넣는다.
 import { describe, expect, it } from 'vitest';
-import { sessionSummary, marketStatus, countdownText, segLabels, tradeCard , isWeekendClosure } from '../src/lib/market-session';
+import { marketStatus, countdownText } from '../src/lib/market-session';
+import { sessionSummary, segLabels, tradeCard, isWeekendClosure } from '../src/lib/market-session-stock';
 
 /** 'YYYY-MM-DD HH:MM' (KST) → UTC ms */
 const kst = (s: string) => Date.parse(s.replace(' ', 'T') + ':00+09:00');

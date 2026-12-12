@@ -1,6 +1,6 @@
 ---
 // 사이트 내 이동(Astro ClientRouter, fallback="none")을 지연 로딩: 메타 태그·안내 스타일은 원본과 같고,
-// 라우터 스크립트(src/client/router.ts, 원본 복사)는 첫 가격 표시(wg:first-price) 뒤 또는 3초 뒤 유휴 시간에 불러온다.
+// 라우터 스크립트(src/client/router.ts, 원본 복사)는 첫 가격 표시(wg:first-price) 뒤 또는 3초 뒤 유휴 시간에 불러온다(router-boot.ts: 상시 감시 late.ts와 함께).
 // 불러오기 전 클릭은 일반 페이지 이동(가격 소켓을 새로 연다). 첫 페이지의 초기화는 라우터의 첫 astro:page-load에 기대지 않는다(common.ts·page.ts가 직접 실행)
 ---
 <style is:global>
@@ -13,7 +13,7 @@
   const go = () => {
     if (on) return;
     on = true;
-    const f = () => import('../client/router');
+    const f = () => import('../client/router-boot'); // late.ts(상시 감시) → router.ts 순서
     if ('requestIdleCallback' in window) requestIdleCallback(f, { timeout: 2000 }); else setTimeout(f, 200);
   };
   document.addEventListener('wg:first-price', go, { once: true });
