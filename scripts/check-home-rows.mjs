@@ -1,5 +1,5 @@
 // 화면 확인(수동): 홈 종목 목록의 (1) 행 정렬·말줄임·스파크라인 스켈레톤(로컬 빌드만) (2) 보이는 바이낸스 행의 체결(aggTrade) 구독
-//   (3) 같은 종목의 목록 행과 종목 상세 대표가가 같은 체결에서 함께 바뀌는지.
+//   (3) 같은 종목의 목록 행과 종목 상세 대표가가 같은 체결에서 함께 바뀌는지(두 쪽이 처음 같은 값을 보인 뒤부터, 0.5초 안 — 진입 직후 한 틱 차이·목록 약 150ms 먼저는 정상).
 //   WG_SKIP_REFRESH=1 npm run build:pages && node scripts/check-home-rows.mjs [--only=layout,subs,same] [티커,…(layout의 최근 탭)]
 //   운영 측정(맥): node scripts/check-home-rows.mjs --prod  → (2)(3)만, weekendgap.com + 실제 바이낸스 웹소켓, markInternal.
 //     거래소 REST는 페이지 진입분만(홈 ticker/price 폭마다 1회·탭당 60초 캐시, 종목 상세 2쪽 진입 REST 각 1회). 접속이 안 되는 환경(클라우드)은 "건너뜀"
@@ -267,15 +267,23 @@ async function sameCheck() {
   await home.waitForTimeout(MS);
   let fail = 0;
   for (const [i, [t, kind]] of PAIRS.entries()) {
-    const row = (await home.evaluate(() => window.__ch)).filter((x) => x[0] === t), d = await det[i].evaluate(() => window.__ch);
+    const row0 = (await home.evaluate(() => window.__ch)).filter((x) => x[0] === t), d0 = await det[i].evaluate(() => window.__ch);
+    // 판정 기준(docs/row-detail-mismatch.md 조사 결과에 맞춤, 가격 코드는 그대로):
+    //  · 진입 직후: 행의 첫 값은 ticker/price, 상세의 첫 값은 aggTrades 최신 → 다음 체결까지 한 틱 다를 수 있다.
+    //    그래서 두 쪽이 처음 같은 가격을 보인 순간(맞춤 시작) 이후의 변화만 비교한다. 맞춤 시작이 없으면 실패
+    //  · 이어서: 목록(miniTicker)이 같은 체결의 aggTrade보다 약 150ms 먼저 움직인다 → 같은 가격으로 0.5초 안이면 같은 체결
+    const at = (a, ts) => { let v; for (const x of a) if (x[1] <= ts) v = x[2]; return v; };
+    const t0 = [...d0, ...row0].map((x) => x[1]).sort((a, z) => a - z).find((ts) => { const a = at(d0, ts); return a !== undefined && a === at(row0, ts); });
+    const d = t0 === undefined ? [] : d0.filter((x) => x[1] > t0), row = t0 === undefined ? [] : row0.filter((x) => x[1] > t0);
     // 상세의 가격 변화마다 같은 가격으로 바뀐 행 변화가 0.5초 안에 있는지(양쪽 다 기록 구간 안). 반대 방향도
     const near = (a, b) => a.filter(([, at, px]) => b.some(([, bt, bp]) => bp === px && Math.abs(bt - at) <= 500)).length;
     const sync = { detail: d.length, row: row.length, detailMatched: near(d, row), rowMatched: near(row, d) };
     const lag = d.map(([, at, px]) => row.find(([, bt, bp]) => bp === px && Math.abs(bt - at) <= 500)).filter(Boolean).map((r, j) => r[1] - d.filter(([, at, px]) => row.some(([, bt, bp]) => bp === px && Math.abs(bt - at) <= 500))[j][1]);
-    const ok = sync.detail > 0 && sync.detailMatched >= sync.detail - 1 && sync.rowMatched >= sync.row - 1;
+    const ok = t0 !== undefined && sync.detail > 0 && sync.detailMatched >= sync.detail - 1 && sync.rowMatched >= sync.row - 1;
     if (!ok) fail++;
+    const first = Math.min(...[...d0, ...row0].map((x) => x[1]));
     lag.sort((a, z) => a - z);
-    console.log(`${ok ? '✓' : '✗'} 행·상세 같은 체결 ${t}(${kind}, ${MS / 1000}초): 상세 변화 ${sync.detail} · 행 변화 ${sync.row} · 같은 가격으로 0.5초 안 함께 바뀜 상세 ${sync.detailMatched}/${sync.detail}, 행 ${sync.rowMatched}/${sync.row} · 행−상세 시차 중앙값 ${lag.length ? lag[lag.length >> 1] : '—'}ms`);
+    console.log(`${ok ? '✓' : '✗'} 행·상세 같은 체결 ${t}(${kind}, ${MS / 1000}초): 상세 변화 ${sync.detail} · 행 변화 ${sync.row} · 같은 가격으로 0.5초 안 함께 바뀜 상세 ${sync.detailMatched}/${sync.detail}, 행 ${sync.rowMatched}/${sync.row} · 행−상세 시차 중앙값 ${lag.length ? lag[lag.length >> 1] : '—'}ms · 맞춤 시작 ${t0 === undefined ? '없음' : `첫 값 뒤 ${((t0 - first) / 1000).toFixed(1)}초(그 전 변화 상세 ${d0.length - d.length}·행 ${row0.length - row.length} 제외)`}`);
   }
   await ctx.close();
   return fail;
